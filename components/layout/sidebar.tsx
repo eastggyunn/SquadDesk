@@ -43,7 +43,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       initial={false}
       animate={{ width: isCollapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
       transition={SPRING.collapse}
-      className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0 flex-col overflow-hidden whitespace-nowrap rounded-3xl border border-zinc-800/80 bg-zinc-900/80 shadow-[var(--panel-shadow)] backdrop-blur-xl"
+      className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0 flex-col overflow-hidden whitespace-nowrap rounded-2xl border border-zinc-800/80 bg-zinc-900/80 shadow-[var(--panel-shadow)] backdrop-blur-xl"
     >
       {/* 로고 + 접기 버튼. 버튼은 오른쪽 끝에 붙어 있어 패널이 말려 들어가면 함께 왼쪽으로 와서
           접힌 폭(80px)의 정가운데에 멈춘다 — 접힌 상태에서는 로고 대신 이 버튼이 맨 위에 남는다.
@@ -74,7 +74,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
               key={href}
               href={href}
               title={isCollapsed ? label : undefined}
-              className={`group relative flex items-center gap-3 overflow-hidden rounded-xl py-2.5 pl-[17px] pr-3 text-sm font-medium transition-colors ${
+              className={`group relative flex items-center gap-3 overflow-hidden rounded-lg py-2.5 pl-[17px] pr-3 text-sm font-medium transition-colors ${
                 isActive ? "bg-zinc-800/70 text-zinc-50" : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-100"
               }`}
             >
@@ -88,7 +88,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
                 <>
                   <Reveal
                     show={!isCollapsed}
-                    className="ml-auto rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-cyan-300"
+                    className="ml-auto rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-medium tabular-nums text-cyan-300"
                   >
                     {badge}
                   </Reveal>
@@ -117,7 +117,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       <div className="flex items-center gap-2.5 border-t border-zinc-800/80 py-3 pl-[23px] pr-4">
         <span
           title={displayName}
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarColor(
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${getAvatarColor(
             displayName
           )}`}
         >

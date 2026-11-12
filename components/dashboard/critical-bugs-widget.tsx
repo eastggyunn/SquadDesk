@@ -23,7 +23,7 @@ export function CriticalBugsWidget({ bugs, isLoading, error }: CriticalBugsWidge
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 text-red-400" />
-          <h2 className="text-sm font-semibold text-zinc-200">치명적 버그</h2>
+          <h2 className="text-sm font-medium text-zinc-200">치명적 버그</h2>
         </div>
         <Link href="/bugs" className="text-xs text-zinc-500 hover:text-red-400">
           전체보기 →

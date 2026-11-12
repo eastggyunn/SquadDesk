@@ -164,7 +164,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     <div className="flex flex-col gap-6">
       <PageHeader
         title="칸반 보드"
-        description={selectedSprint ? describeSprint(selectedSprint) : "진행 중인 작업을 상태별로 확인하세요."}
+        description={selectedSprint ? describeSprint(selectedSprint) : "진행 중인 작업을 상태별로 확인하세요"}
         action={
           <button
             onClick={() => setFormState({ mode: "create" })}
@@ -198,7 +198,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                 <span className="flex items-center gap-2">
                   {sprint.name}
                   {sprint.id === currentSprint?.id && (
-                    <span className="rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-semibold text-cyan-300">
+                    <span className="rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-medium text-cyan-300">
                       진행 중
                     </span>
                   )}
@@ -242,7 +242,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
               <div key={status} className="flex max-h-[calc(100vh-240px)] min-w-0 flex-col gap-2">
                 <div className="flex items-center gap-2 px-1 py-1">
                   <StatusIcon status={status} />
-                  <h2 className="text-sm font-semibold text-zinc-200">{STATUS_LABELS[status]}</h2>
+                  <h2 className="text-sm font-medium text-zinc-200">{STATUS_LABELS[status]}</h2>
                   <span className="text-sm text-zinc-500">{columnTasks.length}</span>
                 </div>
 

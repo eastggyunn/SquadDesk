@@ -108,7 +108,7 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
           title="버그 리포트"
           description={
             <>
-              플레이 테스트 중 발견된 이슈를 등록하고 관리하세요.
+              플레이 테스트 중 발견된 이슈를 등록하고 관리하세요
               {blockerCount > 0 && (
                 <span className="ml-2 font-medium text-red-400">Blocker {blockerCount}건 확인 필요</span>
               )}

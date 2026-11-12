@@ -122,7 +122,7 @@ export function SyncedAssetsWidget() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <RefreshCw className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-zinc-200">최신 통합 에셋</h2>
+          <h2 className="text-sm font-medium text-zinc-200">최신 통합 에셋</h2>
         </div>
         <div className="flex items-center gap-3">
           {hasHiddenCategories && (

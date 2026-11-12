@@ -233,11 +233,11 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-6 text-center backdrop-blur">
+    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900 p-6 text-center">
       <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800/60">
         {icon}
       </span>
-      <h1 className="mt-4 text-base font-semibold text-zinc-50">{title}</h1>
+      <h1 className="mt-4 text-base font-medium text-zinc-50">{title}</h1>
       <div className="mt-2 text-sm text-zinc-400">{children}</div>
     </div>
   );

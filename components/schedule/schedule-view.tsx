@@ -91,7 +91,7 @@ export function ScheduleView() {
   const header = (
     <PageHeader
       title="일정 관리"
-      description="작업 기간을 로드맵 형태로 한눈에 확인하세요."
+      description="작업 기간을 로드맵 형태로 한눈에 확인하세요"
       action={
         <button type="button" onClick={() => setFormState({ mode: "create" })} className={primaryButton}>
           <Plus className="h-4 w-4" />

@@ -124,7 +124,7 @@ function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onD
           className="pointer-events-auto flex max-h-[85vh] w-full max-w-lg flex-col rounded-3xl border border-zinc-800 bg-zinc-900 shadow-2xl"
         >
           <div className="flex items-center justify-between border-b border-zinc-800/60 px-6 py-4">
-            <h2 className="text-base font-semibold text-zinc-50">스프린트 관리</h2>
+            <h2 className="text-base font-medium text-zinc-50">스프린트 관리</h2>
             <button
               type="button"
               onClick={onClose}
@@ -153,7 +153,7 @@ function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onD
                     <p className="flex items-center gap-2 text-sm font-medium text-zinc-100">
                       <span className="truncate">{sprint.name}</span>
                       {isRunning && (
-                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-semibold text-cyan-300">
+                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-medium text-cyan-300">
                           진행 중
                         </span>
                       )}
@@ -167,7 +167,7 @@ function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onD
                       <button
                         type="button"
                         onClick={() => handleDelete(sprint.id)}
-                        className="rounded-lg bg-red-500/15 px-2 py-1 font-semibold text-red-400 transition-colors hover:bg-red-500/25"
+                        className="rounded-lg bg-red-500/15 px-2 py-1 font-medium text-red-400 transition-colors hover:bg-red-500/25"
                       >
                         삭제
                       </button>

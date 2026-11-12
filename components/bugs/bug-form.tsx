@@ -94,7 +94,7 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-zinc-50">
+        <h2 className="text-base font-medium text-zinc-50">
           {mode === "create" ? "새 버그 리포트 작성" : "버그 리포트 수정"}
         </h2>
         <button

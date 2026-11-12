@@ -143,7 +143,7 @@ function DeleteConfirmModalContent({
               type="button"
               onClick={onConfirm}
               disabled={isConfirming}
-              className={`flex-1 rounded-md py-2 text-sm font-semibold transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${styles.confirmButton}`}
+              className={`flex-1 rounded-md py-2 text-sm font-medium transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${styles.confirmButton}`}
             >
               {isConfirming ? "삭제 중..." : confirmLabel}
             </button>

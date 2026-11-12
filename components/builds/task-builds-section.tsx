@@ -36,7 +36,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
   return (
     <section className="mt-8 border-t border-zinc-800 pt-6" aria-label="빌드">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
           <Package className="h-4 w-4 text-zinc-500" />
           빌드
           {taskLinks.length > 0 && <span className="text-xs font-medium text-zinc-500">{taskLinks.length}</span>}
@@ -73,7 +73,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
                 className="overflow-hidden"
               >
                 <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
-                  <span className="font-mono text-xs font-semibold text-cyan-400">{build.version_label}</span>
+                  <span className="font-mono text-xs font-medium text-cyan-400">{build.version_label}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs text-zinc-200">{buildTitle(build)}</p>
                     <p className="text-[11px] text-zinc-500">
@@ -131,7 +131,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
                 }}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-zinc-800"
               >
-                <span className="w-9 shrink-0 font-mono text-xs font-semibold text-cyan-400">
+                <span className="w-9 shrink-0 font-mono text-xs font-medium text-cyan-400">
                   {build.version_label}
                 </span>
                 <span className="min-w-0 flex-1">

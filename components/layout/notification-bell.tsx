@@ -80,7 +80,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.5, opacity: 0, transition: SPRING.exit }}
               transition={SPRING.popover}
-              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[10px] font-bold text-zinc-950"
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[11px] font-medium text-zinc-950"
             >
               {unreadCount > 9 ? "9+" : unreadCount}
             </motion.span>
@@ -108,7 +108,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            <p className="text-sm font-semibold text-zinc-100">{view === "settings" ? "알림 설정" : "알림"}</p>
+            <p className="text-sm font-medium text-zinc-100">{view === "settings" ? "알림 설정" : "알림"}</p>
           </div>
           {view === "list" && (
             <button
@@ -214,7 +214,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                     >
                       {notification.actorName ? (
                         <span
-                          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+                          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                             notification.actorName
                           )}`}
                         >

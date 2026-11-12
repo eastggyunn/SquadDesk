@@ -56,7 +56,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
       transition={
-        shouldReduceMotion ? { duration: 0.15 } : { type: "spring", duration: 0.4, bounce: 0.15 }
+        shouldReduceMotion ? { duration: 0.15 } : { type: "spring", duration: 0.4, bounce: 0 }
       }
       whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
       // whileTap auto-adds tabIndex=0; keep cards out of the tab order as before.
@@ -183,7 +183,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
 
         <span
           title={`${task.assignee.name} · ${task.assignee.role}`}
-          className={`ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+          className={`ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
             task.assignee.name
           )}`}
         >

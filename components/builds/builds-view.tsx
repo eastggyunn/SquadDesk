@@ -108,7 +108,7 @@ export function BuildsView() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="빌드"
-        description="GitHub에 push하면 성공한 CI 빌드가 자동으로 올라옵니다."
+        description="GitHub에 push하면 성공한 CI 빌드가 자동으로 올라옵니다"
         action={
           <button type="button" onClick={openModal} disabled={isGuest} className={primaryButton}>
             <Plus className="h-4 w-4" />
@@ -154,7 +154,7 @@ export function BuildsView() {
         )
       ) : (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-zinc-300">연결된 저장소</h2>
+          <h2 className="text-sm font-medium text-zinc-300">연결된 저장소</h2>
           <ul className="grid gap-2 sm:grid-cols-2">
             {repositories.map((repo) => (
               <li

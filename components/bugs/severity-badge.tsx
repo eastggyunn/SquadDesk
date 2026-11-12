@@ -17,7 +17,7 @@ export const SEVERITY_STYLES: Record<BugSeverity, string> = {
 export function SeverityBadge({ severity }: { severity: BugSeverity }) {
   return (
     <span
-      className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium tracking-wide ${SEVERITY_STYLES[severity]}`}
+      className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${SEVERITY_STYLES[severity]}`}
     >
       {severity}
     </span>

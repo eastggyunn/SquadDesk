@@ -67,7 +67,7 @@ function GanttChartComponent({ tasks, viewMode, range, onSelectTask, expandedTas
               <div
                 key={group.key}
                 style={{ width: group.width }}
-                className="flex shrink-0 items-center justify-center border-r border-zinc-800/40 text-[11px] font-medium uppercase tracking-wide text-zinc-500"
+                className="flex shrink-0 items-center justify-center border-r border-zinc-800/40 text-[11px] font-medium text-zinc-500"
               >
                 {group.label}
               </div>
@@ -85,7 +85,7 @@ function GanttChartComponent({ tasks, viewMode, range, onSelectTask, expandedTas
               } ${
                 viewMode === "week"
                   ? `text-[11px] font-medium ${column.isCurrent ? "text-cyan-400" : "text-zinc-400"}`
-                  : `text-sm font-semibold ${column.isCurrent ? "text-cyan-400" : "text-zinc-200"}`
+                  : `text-sm font-medium ${column.isCurrent ? "text-cyan-400" : "text-zinc-200"}`
               }`}
             >
               {column.label}

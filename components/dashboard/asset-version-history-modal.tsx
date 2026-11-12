@@ -137,7 +137,7 @@ function AssetVersionHistoryModalContent({
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
               <History className="h-4 w-4 shrink-0 text-cyan-400" />
-              <h2 id="asset-history-title" className="min-w-0 truncate text-sm font-semibold text-zinc-100">
+              <h2 id="asset-history-title" className="min-w-0 truncate text-sm font-medium text-zinc-100">
                 버전 이력 — {categoryLabel}
               </h2>
             </div>

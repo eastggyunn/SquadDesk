@@ -32,7 +32,7 @@ export function LatestBuildsWidget({ projectId }: { projectId: string }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Package className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-zinc-200">최신 빌드</h2>
+          <h2 className="text-sm font-medium text-zinc-200">최신 빌드</h2>
         </div>
         <Link href="/builds" className="text-xs text-zinc-500 hover:text-cyan-400">
           전체보기 →
@@ -55,7 +55,7 @@ export function LatestBuildsWidget({ projectId }: { projectId: string }) {
                 {build ? (
                   <>
                     <p className="mt-0.5 truncate text-sm text-zinc-100">
-                      <span className="mr-1.5 font-mono font-semibold text-cyan-400">{build.version_label}</span>
+                      <span className="mr-1.5 font-mono font-medium text-cyan-400">{build.version_label}</span>
                       {buildTitle(build)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-zinc-500">

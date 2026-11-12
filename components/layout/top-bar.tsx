@@ -61,14 +61,14 @@ export function TopBar() {
               // 아바타 색이 반투명이라 겹친 부분이 비치지 않도록 불투명 바탕을 한 겹 깐다.
               <span key={name} title={name} className="-ml-1.5 rounded-full bg-zinc-950 ring-2 ring-zinc-950 first:ml-0">
                 <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(name)}`}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(name)}`}
                 >
                   {name.slice(0, 1)}
                 </span>
               </span>
             ))}
             {hiddenCount > 0 && (
-              <span className="-ml-1.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] font-semibold text-zinc-300 ring-2 ring-zinc-950">
+              <span className="-ml-1.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] font-medium text-zinc-300 ring-2 ring-zinc-950">
                 +{hiddenCount}
               </span>
             )}

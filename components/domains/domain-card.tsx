@@ -64,15 +64,15 @@ export const DomainCard = memo(function DomainCard({
           </motion.span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="truncate text-sm font-semibold text-zinc-100">{domain.label}</h2>
+              <h2 className="truncate text-sm font-medium text-zinc-100">{domain.label}</h2>
               <span className="shrink-0 text-xs text-zinc-500">
                 {done}/{total} 완료 · {progress}%
               </span>
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full rounded-full bg-cyan-400 transition-all"
-                style={{ width: `${progress}%` }}
+                className="h-full rounded-full bg-cyan-400 transition-transform duration-300 ease-out"
+                style={{ transform: `translateX(${progress - 100}%)` }}
               />
             </div>
           </div>

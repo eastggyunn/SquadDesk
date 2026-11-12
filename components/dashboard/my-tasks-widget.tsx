@@ -25,7 +25,7 @@ export function MyTasksWidget({ tasks, currentUserName, isLoading, error }: MyTa
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ListChecks className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-zinc-200">내 작업</h2>
+          <h2 className="text-sm font-medium text-zinc-200">내 작업</h2>
         </div>
         <Link href="/kanban" className="text-xs text-zinc-500 hover:text-cyan-400">
           전체보기 →

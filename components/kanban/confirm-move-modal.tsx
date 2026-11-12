@@ -61,7 +61,7 @@ function ConfirmMoveModalContent({
             <ArrowRight className="h-5 w-5" />
           </span>
           <p className="mt-3 text-sm text-zinc-200">
-            정말로 <span className="font-semibold text-zinc-50">{targetLabel}</span> 단계로
+            정말로 <span className="font-medium text-zinc-50">{targetLabel}</span> 단계로
             이동하시겠습니까?
           </p>
 

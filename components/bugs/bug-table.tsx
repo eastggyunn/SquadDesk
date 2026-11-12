@@ -28,7 +28,7 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus, expandedBugId }: B
   return (
     <div className="overflow-hidden rounded-xl border border-zinc-800">
       <div
-        className={`grid ${GRID_COLS} gap-2 border-b border-zinc-800/60 bg-zinc-900/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500`}
+        className={`grid ${GRID_COLS} gap-2 border-b border-zinc-800/60 bg-zinc-900/60 px-3 py-2 text-[11px] font-medium text-zinc-500`}
       >
         <span className="text-center">상태</span>
         <span>치명도</span>
@@ -86,7 +86,7 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus, expandedBugId }: B
               <span className="truncate text-xs text-zinc-500">{bug.location}</span>
               <span className="flex min-w-0 items-center gap-2">
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                     bug.reporter.name
                   )}`}
                 >

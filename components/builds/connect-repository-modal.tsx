@@ -144,7 +144,7 @@ function ConnectRepositoryModalContent({
               <Github className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h2 id="connect-repository-title" className="text-sm font-semibold text-zinc-100">
+              <h2 id="connect-repository-title" className="text-sm font-medium text-zinc-100">
                 GitHub 저장소 연결
               </h2>
               <p className="truncate text-xs text-zinc-500">

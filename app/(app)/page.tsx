@@ -93,7 +93,7 @@ export default function HomePage() {
             <DashboardTitle />
           </HydrationGate>
         }
-        description="팀 프로젝트 현황을 한눈에 확인하세요."
+        description="팀 프로젝트 현황을 한눈에 확인하세요"
       />
 
       <HydrationGate>

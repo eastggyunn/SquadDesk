@@ -240,7 +240,7 @@ export function ChatRoom({
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-900/20">
       <div className="flex items-center gap-2 border-b border-zinc-800/60 px-5 py-3.5">
         <Hash className="h-4 w-4 text-zinc-500" />
-        <h1 className="text-sm font-semibold text-zinc-50">{channelName}</h1>
+        <h1 className="text-sm font-medium text-zinc-50">{channelName}</h1>
       </div>
 
       {supabaseMode && supabaseChat.error && (

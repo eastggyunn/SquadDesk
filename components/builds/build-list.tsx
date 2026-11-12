@@ -91,7 +91,7 @@ export function BuildList({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-zinc-300">빌드</h2>
+        <h2 className="text-sm font-medium text-zinc-300">빌드</h2>
         <div className="flex flex-wrap items-center gap-2">
           {sprints.length > 0 && (
             <Select
@@ -154,7 +154,7 @@ export function BuildList({
                     isHighlighted ? "bg-cyan-500/10" : ""
                   }`}
                 >
-                  <span className="w-12 shrink-0 font-mono text-sm font-semibold text-cyan-400">
+                  <span className="w-12 shrink-0 font-mono text-sm font-medium text-cyan-400">
                     {build.version_label}
                   </span>
                   <div className={`min-w-0 flex-1 ${unavailableReason ? "opacity-50" : ""}`}>

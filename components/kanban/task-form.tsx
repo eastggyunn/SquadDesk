@@ -198,7 +198,7 @@ export function TaskForm({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-zinc-50">
+        <h2 className="text-base font-medium text-zinc-50">
           {mode === "create" ? "새 작업 추가" : "작업 수정"}
         </h2>
         <button

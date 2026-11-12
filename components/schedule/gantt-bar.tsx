@@ -64,7 +64,7 @@ export function GanttBar({ layout, colorClassName, surfaceLayoutId, isExpanded, 
                 }}
                 className="pointer-events-none z-50 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs shadow-xl"
               >
-                <p className="font-semibold text-zinc-50">{layout.title}</p>
+                <p className="font-medium text-zinc-50">{layout.title}</p>
                 <p className="mt-0.5 text-zinc-400">{layout.rangeLabel}</p>
               </motion.div>
             )}

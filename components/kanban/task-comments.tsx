@@ -67,7 +67,7 @@ const CommentList = memo(function CommentList({ comments, nameById, currentUserI
             className="group flex gap-3"
           >
             <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                 comment.author.name
               )}`}
             >
@@ -178,7 +178,7 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
 
   return (
     <section className="mt-8 border-t border-zinc-800 pt-6" aria-label="댓글">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+      <h3 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
         <MessageSquare className="h-4 w-4 text-zinc-500" />
         댓글
         {comments.length > 0 && <span className="text-xs font-medium text-zinc-500">{comments.length}</span>}

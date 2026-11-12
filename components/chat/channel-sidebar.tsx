@@ -84,7 +84,7 @@ export function ChannelSidebar({
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-900/50">
       <div className="border-b border-zinc-800/60 px-4 py-4">
-        <h2 className="truncate text-sm font-semibold text-zinc-50" title={projectName}>
+        <h2 className="truncate text-sm font-medium text-zinc-50" title={projectName}>
           {projectName}
         </h2>
         <p className="text-xs text-zinc-500">팀 워크스페이스</p>
@@ -98,7 +98,7 @@ export function ChannelSidebar({
         )}
 
         <div className="flex items-center justify-between px-2 pb-1.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">채팅 채널</p>
+          <p className="text-[11px] font-medium text-zinc-500">채팅 채널</p>
           <button
             type="button"
             onClick={() => setIsAdding((prev) => !prev)}

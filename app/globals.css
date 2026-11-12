@@ -170,3 +170,13 @@
 .scrollbar-subtle:hover {
   scrollbar-color: rgb(var(--neutral-700)) transparent;
 }
+
+/* 숫자는 어디서나 같은 폭(고정폭 숫자) — 날짜·건수·퍼센트가 세로로 줄이 맞고, 값이 바뀌어도 흔들리지 않는다. */
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 아이콘(lucide)은 전부 같은 선 굵기 1.5 — 14~20px 크기에서 기본값 2는 글자보다 무겁게 보인다. */
+.lucide {
+  stroke-width: 1.5;
+}

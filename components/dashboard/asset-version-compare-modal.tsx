@@ -82,7 +82,7 @@ function AssetVersionCompareModalContent({
                 ← 목록으로
               </button>
               <span className="text-zinc-700">|</span>
-              <h2 className="text-sm font-semibold text-zinc-100">버전 비교</h2>
+              <h2 className="text-sm font-medium text-zinc-100">버전 비교</h2>
             </div>
             <button
               type="button"

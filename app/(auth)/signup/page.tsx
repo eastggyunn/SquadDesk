@@ -11,7 +11,7 @@ export default function SignupPage({
 
   return (
     <div>
-      <h1 className="text-lg font-semibold text-zinc-50">회원가입</h1>
+      <h1 className="text-lg font-medium text-zinc-50">회원가입</h1>
       <p className="mt-1 text-sm text-zinc-500">이메일과 비밀번호로 SquadDesk 계정을 만드세요.</p>
 
       <div className="mt-6">

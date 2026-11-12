@@ -12,7 +12,7 @@ export default function LoginPage({
 
   return (
     <div>
-      <h1 className="text-lg font-semibold text-zinc-50">로그인</h1>
+      <h1 className="text-lg font-medium text-zinc-50">로그인</h1>
       <p className="mt-1 text-sm text-zinc-500">SquadDesk 팀 계정으로 로그인하세요.</p>
 
       <div className="mt-6">

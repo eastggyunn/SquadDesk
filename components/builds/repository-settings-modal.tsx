@@ -133,7 +133,7 @@ function RepositorySettingsContent({
               <Github className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h2 id="repository-settings-title" className="text-sm font-semibold text-zinc-100">
+              <h2 id="repository-settings-title" className="text-sm font-medium text-zinc-100">
                 저장소 설정
               </h2>
               <p className="truncate text-xs text-zinc-500">{repository.repo_full_name}</p>
@@ -148,7 +148,7 @@ function RepositorySettingsContent({
               <button
                 type="button"
                 onClick={() => setIsConfirmingDisconnect(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-red-400 transition-[transform,background-color] duration-150 hover:bg-red-500/10 active:scale-[0.97]"
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-red-400 transition-[transform,background-color] duration-150 hover:bg-red-500/10 active:scale-[0.97]"
               >
                 <Unplug className="h-4 w-4" />
                 연결 해제

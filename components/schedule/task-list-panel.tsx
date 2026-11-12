@@ -28,7 +28,7 @@ export function TaskListPanel({ tasks, onSelectTask, barlessTaskIds, expandedTas
         className="sticky top-0 z-30 flex items-center border-b border-zinc-800/60 bg-zinc-900/95 px-4 backdrop-blur"
         style={{ height: HEADER_HEIGHT }}
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">작업</span>
+        <span className="text-xs font-medium text-zinc-500">작업</span>
       </div>
 
       {tasks.map((task) => {
@@ -45,7 +45,7 @@ export function TaskListPanel({ tasks, onSelectTask, barlessTaskIds, expandedTas
             className="flex cursor-pointer items-center gap-2.5 border-b border-zinc-800/60 bg-zinc-900 px-4 transition-colors hover:bg-zinc-800/60"
           >
             <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                 task.assignee.name
               )}`}
             >

@@ -34,7 +34,7 @@ export function MemberList({ members, isOwner, currentUserId, onChangeRole, onRe
         return (
           <li key={member.user_id} className="flex flex-wrap items-center gap-3 py-3">
             <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarColor(
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${getAvatarColor(
                 member.name
               )}`}
             >

@@ -31,7 +31,7 @@ export function EmojiPopover({ onSelect }: EmojiPopoverProps) {
       </button>
 
       <AnchoredPopover open={open} onClose={() => setOpen(false)} anchorRef={triggerRef} placement="top" widthClassName="w-64">
-        <p className="px-1 pb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">이모지</p>
+        <p className="px-1 pb-2 text-[11px] font-medium text-zinc-500">이모지</p>
         <div className="grid grid-cols-6 gap-1">
           {EMOJIS.map((emoji) => (
             <button

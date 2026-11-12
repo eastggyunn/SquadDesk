@@ -65,7 +65,7 @@ export function MembersView() {
 
       {isOwner && (
         <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
             <ShieldCheck className="h-4 w-4 text-cyan-400" />팀원 초대
           </h2>
           <p className="mt-1 text-xs text-zinc-500">
@@ -93,7 +93,7 @@ export function MembersView() {
       )}
 
       <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
-        <h2 className="text-sm font-semibold text-zinc-200">
+        <h2 className="text-sm font-medium text-zinc-200">
           멤버 <span className="ml-1 text-xs font-normal text-zinc-500">{access.members.length}명</span>
         </h2>
 
@@ -114,7 +114,7 @@ export function MembersView() {
 
       {isOwner && (
         <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
-          <h2 className="text-sm font-semibold text-zinc-200">보낸 초대</h2>
+          <h2 className="text-sm font-medium text-zinc-200">보낸 초대</h2>
           <div className="mt-2">
             <InvitationList invitations={access.invitations} onRevoke={access.revokeInvitation} />
           </div>

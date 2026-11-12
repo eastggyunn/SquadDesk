@@ -184,7 +184,7 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택" }: D
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="text-sm font-semibold text-zinc-100">
+                  <span className="text-sm font-medium text-zinc-100">
                     {year}년 {month + 1}월
                   </span>
                   <button

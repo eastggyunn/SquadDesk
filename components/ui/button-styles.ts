@@ -1,6 +1,6 @@
 // 버튼 스타일 단일 출처 — 화면마다 조금씩 달랐던 primary/secondary 버튼을 여기로 모은다.
 const BASE =
-  "inline-flex items-center justify-center gap-1.5 font-semibold transition-[transform,background-color,color,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
+  "inline-flex items-center justify-center gap-1.5 font-medium transition-[transform,background-color,color,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
 /** 화면 상단 "+ 추가" 같은 주요 액션, 폼 제출. */
 export const primaryButton = `${BASE} rounded-xl bg-cyan-500 px-4 py-2 text-sm text-zinc-950 hover:bg-cyan-400 disabled:hover:bg-cyan-500`;

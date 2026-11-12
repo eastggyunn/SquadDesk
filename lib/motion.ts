@@ -3,19 +3,19 @@ import type { Transition } from "framer-motion";
 /**
  * 앱 전체 모션 프리셋 — 시간+곡선 대신 스프링을 쓴다(iOS 방식).
  * 스프링은 도중에 목표가 바뀌어도 현재 속도를 이어받아 끊기지 않는다.
- * visualDuration = 눈에 보이는 도착 시간, bounce = 튕김(0이면 없음).
+ * visualDuration = 눈에 보이는 도착 시간, bounce = 튕김. 모든 프리셋이 0이다 — 넘쳤다 돌아오는 움직임 없이 감속만 한다.
  * 새 모션은 여기서 고르고, 값을 화면마다 따로 만들지 않는다.
  */
 export const SPRING = {
-  /** 서랍·시트 — 묵직하게 미끄러져 들어와 거의 튕기지 않고 멈춘다. */
-  sheet: { type: "spring", visualDuration: 0.42, bounce: 0.08 },
-  /** 가운데 모달 — 살짝 커지며 톡 자리 잡는다. */
-  modal: { type: "spring", visualDuration: 0.32, bounce: 0.18 },
+  /** 서랍·시트 — 묵직하게 미끄러져 들어와 멈춘다. */
+  sheet: { type: "spring", visualDuration: 0.42, bounce: 0 },
+  /** 가운데 모달 — 살짝 커지며 자리 잡는다. */
+  modal: { type: "spring", visualDuration: 0.32, bounce: 0 },
   /** 팝오버·달력·드롭다운 — 누른 버튼 쪽에서 빠르게 펼쳐진다. */
-  popover: { type: "spring", visualDuration: 0.24, bounce: 0.12 },
-  /** 높이·너비가 바뀌는 접기/펼치기 — 튕기면 주변 레이아웃이 흔들리므로 bounce 0. */
+  popover: { type: "spring", visualDuration: 0.24, bounce: 0 },
+  /** 높이·너비가 바뀌는 접기/펼치기 — 주변 레이아웃이 함께 움직인다. */
   collapse: { type: "spring", visualDuration: 0.3, bounce: 0 },
-  /** 닫힘 — 열림보다 짧고 튕김 없이 사라진다. */
+  /** 닫힘 — 열림보다 짧게 사라진다. */
   exit: { type: "spring", visualDuration: 0.22, bounce: 0 },
 } as const satisfies Record<string, Transition>;
 

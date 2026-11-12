@@ -115,7 +115,7 @@ function MessageRowComponent({
           </span>
         ) : (
           <span
-            className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${getAvatarColor(
+            className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium ${getAvatarColor(
               message.author.name
             )}`}
           >
@@ -127,7 +127,7 @@ function MessageRowComponent({
       <div className="min-w-0 flex-1">
         {!isGrouped && (
           <div className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold text-zinc-100">{message.author.name}</span>
+            <span className="text-sm font-medium text-zinc-100">{message.author.name}</span>
             <span className="text-[11px] text-zinc-500">{message.author.role}</span>
             <span className="text-[11px] text-zinc-600">{message.timestamp}</span>
           </div>

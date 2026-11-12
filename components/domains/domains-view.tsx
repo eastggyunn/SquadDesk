@@ -28,7 +28,7 @@ import { surfaceLayoutId } from "@/lib/motion";
 const NO_TASKS: Task[] = [];
 
 const DOMAINS_TITLE = "업무 영역";
-const DOMAINS_DESCRIPTION = "업무 영역별로 작업을 묶어서 진행 상황을 확인하세요.";
+const DOMAINS_DESCRIPTION = "업무 영역별로 작업을 묶어서 진행 상황을 확인하세요";
 
 interface FormState {
   mode: "create" | "edit";
@@ -211,7 +211,7 @@ export function DomainsView() {
 
       {unclassifiedTasks.length > 0 && (
         <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
-          <h2 className="text-sm font-semibold text-zinc-400">미분류 작업</h2>
+          <h2 className="text-sm font-medium text-zinc-400">미분류 작업</h2>
           <div className="mt-3">
             <DomainTaskTable
               tasks={unclassifiedTasks}

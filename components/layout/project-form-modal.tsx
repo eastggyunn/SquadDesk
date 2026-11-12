@@ -125,7 +125,7 @@ function ProjectFormModalContent({
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 text-cyan-400">
                 {mode === "create" ? <FolderPlus className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
               </span>
-              <h2 id="project-form-title" className="text-sm font-semibold text-zinc-100">
+              <h2 id="project-form-title" className="text-sm font-medium text-zinc-100">
                 {copy.title}
               </h2>
             </div>

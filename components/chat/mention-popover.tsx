@@ -32,7 +32,7 @@ interface MentionPopoverProps {
 export function MentionPopover({ open, onClose, anchorRef, onSelect, members, isLoading }: MentionPopoverProps) {
   return (
     <AnchoredPopover open={open} onClose={onClose} anchorRef={anchorRef} placement="top" widthClassName="w-56">
-      <p className="px-1 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+      <p className="px-1 pb-1.5 text-[11px] font-medium text-zinc-500">
         멤버 멘션
       </p>
       {isLoading ? (
@@ -49,7 +49,7 @@ export function MentionPopover({ open, onClose, anchorRef, onSelect, members, is
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-200 transition-colors hover:bg-zinc-800"
               >
                 <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${getAvatarColor(
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                     member.name
                   )}`}
                 >
