@@ -32,7 +32,6 @@ export function DepthContainer({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="motion-reduce:!transform-none"
       style={{
         transform: isOverlayOpen ? `scale(${DEPTH_SCALE})` : isSettling ? "scale(1)" : undefined,
         transformOrigin: "50% 0%",

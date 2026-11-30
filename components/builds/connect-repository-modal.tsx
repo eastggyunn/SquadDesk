@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Github, Lock, Plus } from "lucide-react";
 import type { GitHubInstallationRow } from "@/lib/supabase/schema";
 import {
@@ -63,7 +63,6 @@ function ConnectRepositoryModalContent({
   onClose,
   onConnected,
 }: Omit<ConnectRepositoryModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
   useEscapeKey(onClose);
 
   const [installationId, setInstallationId] = useState<number | null>(
@@ -126,9 +125,9 @@ function ConnectRepositoryModalContent({
       <motion.div
         key="connect-repository-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

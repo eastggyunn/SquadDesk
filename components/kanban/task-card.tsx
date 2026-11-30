@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type PointerEvent } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
@@ -39,7 +39,6 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   { task, domainLabel, isExpanded = false, isFirstColumn, isLastColumn, onEdit, onRequestMove },
   ref
 ) {
-  const shouldReduceMotion = useReducedMotion();
   const initials = task.assignee.name.slice(0, 1);
   const figmaAttachment = task.attachments?.find((item) => item.kind === "figma");
   const spineAttachment = task.attachments?.find((item) => item.kind === "spine");
@@ -52,13 +51,11 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       ref={ref}
       layout
       layoutId={task.id}
-      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+      initial={{ opacity: 0, scale: 0.95, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
-      transition={
-        shouldReduceMotion ? { duration: 0.15 } : { type: "spring", duration: 0.4, bounce: 0 }
-      }
-      whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ type: "spring", duration: 0.4, bounce: 0 }}
+      whileTap={{ scale: 0.98 }}
       // whileTap auto-adds tabIndex=0; keep cards out of the tab order as before.
       tabIndex={-1}
       onPointerDownCapture={stopButtonPress}

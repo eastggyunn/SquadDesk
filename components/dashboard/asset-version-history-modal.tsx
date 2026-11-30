@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Columns2, Download, Eye, History, Loader2, X } from "lucide-react";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { createAttachmentPreviewUrl, downloadAttachment } from "@/lib/supabase/repositories/attachments";
@@ -65,7 +65,6 @@ function AssetVersionHistoryModalContent({
   onClose,
   onCompare,
 }: Omit<AssetVersionHistoryModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
   const { entries, isLoading, error, load } = useAssetVersionHistory(categoryId);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewingEntry, setPreviewingEntry] = useState<AssetSyncHistoryEntry | null>(null);
@@ -121,9 +120,9 @@ function AssetVersionHistoryModalContent({
       <motion.div
         key="asset-history-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+        initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.97, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

@@ -3,7 +3,7 @@
 import { MotionConfig } from "framer-motion";
 import type { ReactNode } from "react";
 
-/** 시스템의 '동작 줄이기'를 켠 사용자에게는 이동·크기 애니메이션을 끄고 투명도만 남긴다. */
+/** OS의 '동작 줄이기'(윈도우 '애니메이션 효과' 끔 등)와 상관없이 항상 모든 애니메이션을 재생한다. */
 export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return <MotionConfig reducedMotion="never">{children}</MotionConfig>;
 }

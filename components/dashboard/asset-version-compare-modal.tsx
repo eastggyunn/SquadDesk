@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Loader2, X } from "lucide-react";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { createAttachmentPreviewUrl } from "@/lib/supabase/repositories/attachments";
@@ -41,7 +41,6 @@ function AssetVersionCompareModalContent({
   onBack,
   onClose,
 }: Omit<AssetVersionCompareModalProps, "open"> & { entries: [AssetSyncHistoryEntry, AssetSyncHistoryEntry] }) {
-  const shouldReduceMotion = useReducedMotion();
   useEscapeKey(onClose);
 
   return (
@@ -59,9 +58,9 @@ function AssetVersionCompareModalContent({
       <motion.div
         key="asset-compare-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+        initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.97, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

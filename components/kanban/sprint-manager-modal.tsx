@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Pencil, Trash2, X } from "lucide-react";
 import type { Sprint } from "@/lib/types";
 import type { SprintWriteInput } from "@/lib/supabase/repositories/sprints";
@@ -53,7 +53,6 @@ function suggestNextSprint(sprints: Sprint[]): SprintWriteInput {
 }
 
 function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onDelete }: Omit<SprintManagerModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<SprintWriteInput>(() => suggestNextSprint(sprints));
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -112,9 +111,9 @@ function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onD
       <motion.div
         key="sprint-panel"
         className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
       >
         <div

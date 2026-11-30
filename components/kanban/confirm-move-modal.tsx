@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { FADE, SPRING } from "@/lib/motion";
@@ -30,8 +30,6 @@ function ConfirmMoveModalContent({
   onCancel,
   onConfirm,
 }: Omit<ConfirmMoveModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
-
   return (
     <>
       <motion.div
@@ -47,9 +45,9 @@ function ConfirmMoveModalContent({
       <motion.div
         key="confirm-panel"
         className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
       >
         <div

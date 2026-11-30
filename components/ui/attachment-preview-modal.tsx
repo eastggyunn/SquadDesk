@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Loader2, X } from "lucide-react";
 import { ModalPortal } from "./modal-portal";
 import { useSignedPreviewUrl } from "@/lib/hooks/use-signed-preview-url";
@@ -44,7 +44,6 @@ function AttachmentPreviewModalContent({
   resolveUrl,
   onClose,
 }: Omit<AttachmentPreviewModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
   const state = useSignedPreviewUrl(resolveUrl);
   useEscapeKey(onClose);
 
@@ -63,9 +62,9 @@ function AttachmentPreviewModalContent({
       <motion.div
         key="attachment-preview-panel"
         className="fixed inset-0 z-[80] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+        initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.97, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

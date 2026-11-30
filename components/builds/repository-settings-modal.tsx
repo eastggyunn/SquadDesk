@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Github, Unplug } from "lucide-react";
 import type { ProjectRepositoryRow } from "@/lib/supabase/schema";
 import { listRepositoryWorkflowOptions, type RepositoryWorkflow } from "@/lib/github/connect-actions";
@@ -46,7 +46,6 @@ function RepositorySettingsContent({
   onClose,
   onChanged,
 }: Omit<RepositorySettingsModalProps, "repository"> & { repository: ProjectRepositoryRow }) {
-  const shouldReduceMotion = useReducedMotion();
   const [filters, setFilters] = useState<RepositoryFilterValues>({
     buildSource: repository.build_source,
     workflowPath: repository.workflow_path ?? ALL_WORKFLOWS,
@@ -115,9 +114,9 @@ function RepositorySettingsContent({
       <motion.div
         key="repository-settings-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

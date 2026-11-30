@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Archive } from "lucide-react";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
@@ -91,7 +91,6 @@ function DeleteConfirmModalContent({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const shouldReduceMotion = useReducedMotion();
   const styles = TONE_STYLES[tone];
   const Icon = tone === "neutral" ? Archive : AlertTriangle;
   useEscapeKey(onCancel);
@@ -111,9 +110,9 @@ function DeleteConfirmModalContent({
       <motion.div
         key="delete-confirm-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onCancel}
       >

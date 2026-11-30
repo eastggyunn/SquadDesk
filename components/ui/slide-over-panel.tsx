@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { FADE, SPRING } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
@@ -59,20 +59,17 @@ function SlideOverPanelContent({
   ariaLabel,
   originLayoutId,
 }: Omit<SlideOverPanelProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
-  const morphs = Boolean(originLayoutId) && !shouldReduceMotion;
+  const morphs = Boolean(originLayoutId);
   useEscapeKey(onClose);
 
-  const presence = shouldReduceMotion
-    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : morphs
-      ? // 배경(layoutId)이 항목에서 이어지므로 서랍 틀은 제자리에 두고, 닫을 때는 함께 사라진다.
-        { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: SPRING.exit } }
-      : {
-          initial: { x: "calc(100% + 1.5rem)" },
-          animate: { x: 0 },
-          exit: { x: "calc(100% + 1.5rem)", transition: SPRING.exit },
-        };
+  const presence = morphs
+    ? // 배경(layoutId)이 항목에서 이어지므로 서랍 틀은 제자리에 두고, 닫을 때는 함께 사라진다.
+      { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: SPRING.exit } }
+    : {
+        initial: { x: "calc(100% + 1.5rem)" },
+        animate: { x: 0 },
+        exit: { x: "calc(100% + 1.5rem)", transition: SPRING.exit },
+      };
 
   return (
     <>
@@ -106,7 +103,7 @@ function SlideOverPanelContent({
         <motion.div
           className="relative flex-1 overflow-y-auto rounded-3xl p-6"
           initial={morphs ? { opacity: 0 } : false}
-          animate={{ opacity: 1, transition: morphs ? { duration: 0.2, delay: 0.14 } : { duration: 0 } }}
+          animate={morphs ? { opacity: 1, transition: { duration: 0.15, delay: 0.06 } } : { opacity: 1 }}
           exit={morphs ? { opacity: 0, transition: { duration: 0.08 } } : undefined}
         >
           {children}

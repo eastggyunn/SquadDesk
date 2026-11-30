@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { FolderPlus, Pencil } from "lucide-react";
 import { PROJECT_NAME_MAX_LENGTH, validateProjectName } from "@/lib/supabase/repositories/projects";
 import { ErrorAlert } from "@/components/ui/error-alert";
@@ -67,7 +67,6 @@ function ProjectFormModalContent({
   onSubmit,
   onClose,
 }: Omit<ProjectFormModalProps, "open">) {
-  const shouldReduceMotion = useReducedMotion();
   // 모달이 닫히면 이 컴포넌트 자체가 언마운트되므로, 입력값은 열릴 때마다 초기화된다.
   const [name, setName] = useState(initialName);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -107,9 +106,9 @@ function ProjectFormModalContent({
       <motion.div
         key="project-form-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, transition: SPRING.exit }}
+        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
         transition={SPRING.modal}
         onClick={onClose}
       >

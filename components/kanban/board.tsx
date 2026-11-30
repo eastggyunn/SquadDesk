@@ -248,7 +248,8 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
 
                 {/* 좌우 여백은 카드 가장자리에 걸친 이동 버튼이 잘리지 않게 하기 위함이다. */}
                 <div className="scrollbar-subtle -mx-3 flex-1 space-y-2 overflow-y-auto px-3 pb-2 pt-0.5">
-                  <AnimatePresence mode="popLayout">
+                  {/* 보드에 들어올 때는 카드가 바로 보이고, 추가·이동·삭제될 때만 움직인다. */}
+                  <AnimatePresence mode="popLayout" initial={false}>
                     {columnTasks.map((task) => (
                       <TaskCard
                         key={task.id}
