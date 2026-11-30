@@ -15,18 +15,15 @@ import {
   type ViewMode,
 } from "./gantt-utils";
 import { GanttBar } from "./gantt-bar";
-import { surfaceLayoutId } from "@/lib/motion";
 
 interface GanttChartProps {
   tasks: Task[];
   viewMode: ViewMode;
   range: TimelineRange;
   onSelectTask: (task: Task) => void;
-  /** 지금 서랍으로 열려 있는 작업 — 그 막대는 서랍으로 이어지고 잠시 사라진다. */
-  expandedTaskId?: string;
 }
 
-function GanttChartComponent({ tasks, viewMode, range, onSelectTask, expandedTaskId }: GanttChartProps) {
+function GanttChartComponent({ tasks, viewMode, range, onSelectTask }: GanttChartProps) {
   const { columnsWithOffset, secondaryGroups, totalWidth } = useMemo(() => {
     const primaryColumns = getPrimaryColumns(viewMode, range);
 
@@ -54,9 +51,8 @@ function GanttChartComponent({ tasks, viewMode, range, onSelectTask, expandedTas
   const totalHeight = tasks.length * ROW_HEIGHT;
 
   return (
-    // overflow-clip: 열린 서랍과 이어진 막대 배경(SurfaceAnchor)이 스크롤 영역을 키우지 않게 한다.
     // hidden과 달리 clip은 스크롤 컨테이너를 만들지 않아 안쪽 sticky 헤더가 그대로 동작한다.
-    <div className="relative shrink-0 overflow-clip" style={{ width: totalWidth }}>
+    <div className="relative shrink-0" style={{ width: totalWidth }}>
       <div
         className="sticky top-0 z-10 flex flex-col border-b border-zinc-800/60 bg-zinc-900/95 backdrop-blur"
         style={{ height: HEADER_HEIGHT }}
@@ -114,8 +110,6 @@ function GanttChartComponent({ tasks, viewMode, range, onSelectTask, expandedTas
               <GanttBar
                 layout={layout}
                 colorClassName={STATUS_BAR_COLORS[task.status]}
-                surfaceLayoutId={surfaceLayoutId("task", task.id)}
-                isExpanded={task.id === expandedTaskId}
                 onClick={() => onSelectTask(task)}
               />
             )}

@@ -10,7 +10,7 @@ import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { DatePicker } from "./date-picker";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE, MODAL_MOTION } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 const SPRINT_LENGTH_DAYS = 14;
@@ -111,10 +111,7 @@ function SprintManagerContent({ sprints, error, onClose, onCreate, onUpdate, onD
       <motion.div
         key="sprint-panel"
         className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
-        transition={SPRING.modal}
+        {...MODAL_MOTION}
       >
         <div
           role="dialog"

@@ -4,8 +4,6 @@ import type { Bug } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { SeverityBadge } from "./severity-badge";
 import { BugStatusIcon } from "./bug-status-icon";
-import { SurfaceAnchor } from "@/components/ui/surface-anchor";
-import { surfaceLayoutId } from "@/lib/motion";
 
 const GRID_COLS = "grid-cols-[40px_92px_minmax(0,1fr)_120px_130px_90px_60px]";
 
@@ -13,11 +11,9 @@ interface BugTableProps {
   bugs: Bug[];
   onSelectBug: (bug: Bug) => void;
   onToggleStatus: (bug: Bug) => void;
-  /** 지금 서랍으로 열려 있는 버그 — 그 행은 칸반 카드처럼 서랍으로 이어지고 내용이 잠시 사라진다. */
-  expandedBugId?: string;
 }
 
-export function BugTable({ bugs, onSelectBug, onToggleStatus, expandedBugId }: BugTableProps) {
+export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
   function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>, bug: Bug) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -44,20 +40,14 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus, expandedBugId }: B
           <p className="text-sm text-zinc-600">조건에 일치하는 버그 리포트가 없습니다.</p>
         </div>
       ) : (
-        <div className="divide-y divide-zinc-800/60 overflow-clip">
-        {/* overflow-clip: 서랍이 열린 동안 framer가 행 배경(SurfaceAnchor)을 서랍 크기로 옮겨 두는데, 그게 스크롤 영역을 키워 스크롤바가 생겼다 사라지며 화면이 튀지 않도록 여기서 잘라 둔다(clip은 스크롤 영역을 만들지 않는다). */}
+        <div className="divide-y divide-zinc-800/60">
         {bugs.map((bug) => {
           const isBlocker = bug.severity === "Blocker";
           const initials = bug.reporter.name.slice(0, 1);
 
           return (
-            <SurfaceAnchor
-              key={bug.id}
-              layoutId={surfaceLayoutId("bug", bug.id)}
-              radius={8}
-              isExpanded={bug.id === expandedBugId}
-            >
             <div
+              key={bug.id}
               role="button"
               tabIndex={0}
               onClick={() => onSelectBug(bug)}
@@ -96,7 +86,6 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus, expandedBugId }: B
               </span>
               <span className="truncate text-xs text-zinc-500">{bug.createdAt}</span>
             </div>
-            </SurfaceAnchor>
           );
         })}
         </div>

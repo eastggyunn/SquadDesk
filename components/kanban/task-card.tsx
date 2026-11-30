@@ -6,7 +6,6 @@ import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide
 import type { Task } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { PriorityBadge } from "./priority-badge";
-import { SPRING, expandedContentTransition, surfaceLayoutId } from "@/lib/motion";
 
 // Keeps a press on an inner button from also triggering the card's whileTap. Must run in
 // the capture phase: React's bubble handlers fire only after framer's native card listener.
@@ -24,8 +23,6 @@ function describeDue(dueDate: string, isDone: boolean) {
 
 interface TaskCardProps {
   task: Task;
-  /** 이 카드가 지금 서랍으로 열려 있는지. 열린 동안은 카드 내용을 감춘다(배경은 서랍으로 넘어가 있다). */
-  isExpanded?: boolean;
   /** 카드에 태그로 보여줄 업무 영역 이름. 없으면 태그를 숨긴다. */
   domainLabel?: string;
   isFirstColumn: boolean;
@@ -36,7 +33,7 @@ interface TaskCardProps {
 
 // forwardRef: AnimatePresence popLayout's PopChild attaches a ref to measure exiting cards.
 export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard(
-  { task, domainLabel, isExpanded = false, isFirstColumn, isLastColumn, onEdit, onRequestMove },
+  { task, domainLabel, isFirstColumn, isLastColumn, onEdit, onRequestMove },
   ref
 ) {
   const initials = task.assignee.name.slice(0, 1);
@@ -62,12 +59,9 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       onClick={() => onEdit(task)}
       className="group relative cursor-pointer p-3.5 outline-none"
     >
-      {/* 카드 배경 — 서랍 배경과 layoutId를 공유해 카드가 그대로 커지며 서랍이 된다. */}
-      <motion.div
-        layoutId={surfaceLayoutId("task", task.id)}
-        transition={SPRING.sheet}
-        style={{ borderRadius: 12 }}
-        className="absolute inset-0 border border-zinc-800/80 bg-zinc-900 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] transition-colors group-hover:border-zinc-700"
+      {/* 카드 배경 — 이동 버튼이 카드 가장자리에 걸치도록 내용과 분리된 층으로 둔다. */}
+      <div
+        className="absolute inset-0 rounded-xl border border-zinc-800/80 bg-zinc-900 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] transition-colors group-hover:border-zinc-700"
       />
 
       {!isFirstColumn && (
@@ -98,12 +92,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         </button>
       )}
 
-      <motion.div
-        className="relative"
-        initial={false}
-        animate={{ opacity: isExpanded ? 0 : 1 }}
-        transition={expandedContentTransition(isExpanded)}
-      >
+      <div className="relative">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium leading-snug text-zinc-100">{task.title}</p>
         <PriorityBadge priority={task.priority} showLabel={false} />
@@ -187,7 +176,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
           {initials}
         </span>
       </div>
-      </motion.div>
+      </div>
     </motion.div>
   );
 });

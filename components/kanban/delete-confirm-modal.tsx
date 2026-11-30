@@ -6,7 +6,7 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { withObjectParticle } from "@/lib/format";
 import { secondaryButton } from "@/components/ui/button-styles";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE, MODAL_MOTION } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 /** "danger"는 되돌릴 수 없는 삭제(기본값), "neutral"은 되돌릴 수 있는 동작(예: 채널 보관)의 시각 언어를 쓴다. */
@@ -110,10 +110,7 @@ function DeleteConfirmModalContent({
       <motion.div
         key="delete-confirm-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
-        transition={SPRING.modal}
+        {...MODAL_MOTION}
         onClick={onCancel}
       >
         <div

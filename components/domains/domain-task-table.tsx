@@ -5,8 +5,6 @@ import type { Task } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { PriorityBadge } from "@/components/kanban/priority-badge";
 import { StatusBadge } from "@/components/schedule/status-badge";
-import { SurfaceAnchor } from "@/components/ui/surface-anchor";
-import { surfaceLayoutId } from "@/lib/motion";
 
 const GRID_COLS = "grid-cols-[64px_minmax(160px,1fr)_120px_170px_150px_56px_56px]";
 
@@ -23,11 +21,9 @@ interface DomainTaskTableProps {
   tasks: Task[];
   bugCountsByTask: Map<string, number>;
   onSelectTask: (task: Task) => void;
-  /** 지금 서랍으로 열려 있는 작업 — 그 행은 칸반 카드처럼 서랍으로 이어지고 내용이 잠시 사라진다. */
-  expandedTaskId?: string;
 }
 
-export function DomainTaskTable({ tasks, bugCountsByTask, onSelectTask, expandedTaskId }: DomainTaskTableProps) {
+export function DomainTaskTable({ tasks, bugCountsByTask, onSelectTask }: DomainTaskTableProps) {
   if (tasks.length === 0) {
     return <p className="py-4 text-center text-xs text-zinc-600">아직 등록된 작업이 없습니다</p>;
   }
@@ -52,21 +48,15 @@ export function DomainTaskTable({ tasks, bugCountsByTask, onSelectTask, expanded
           </span>
         </div>
 
-        {/* overflow-clip: 서랍이 열린 동안 framer가 행 배경(SurfaceAnchor)을 서랍 크기로 옮겨 두는데, 그게 스크롤 영역을 키워 스크롤바가 생겼다 사라지며 화면이 튀지 않도록 여기서 잘라 둔다(clip은 스크롤 영역을 만들지 않는다). */}
-        <div className="divide-y divide-zinc-800/60 overflow-clip">
+        <div className="divide-y divide-zinc-800/60">
           {tasks.map((task) => {
             const attachmentCount = task.attachments?.length ?? 0;
             const bugCount = bugCountsByTask.get(task.id) ?? 0;
             const initials = task.assignee.name.slice(0, 1);
 
             return (
-              <SurfaceAnchor
-                key={task.id}
-                layoutId={surfaceLayoutId("task", task.id)}
-                radius={8}
-                isExpanded={task.id === expandedTaskId}
-              >
               <button
+                key={task.id}
                 type="button"
                 onClick={() => onSelectTask(task)}
                 className={`grid ${GRID_COLS} w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-zinc-800/40`}
@@ -107,7 +97,6 @@ export function DomainTaskTable({ tasks, bugCountsByTask, onSelectTask, expanded
                   {bugCount > 0 && <BugIcon className="h-3.5 w-3.5 text-rose-400" />}
                 </span>
               </button>
-              </SurfaceAnchor>
             );
           })}
         </div>

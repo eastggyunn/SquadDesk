@@ -5,7 +5,7 @@ import { AlertCircle, Loader2, X } from "lucide-react";
 import { ModalPortal } from "./modal-portal";
 import { useSignedPreviewUrl } from "@/lib/hooks/use-signed-preview-url";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE, MODAL_MOTION } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 interface AttachmentPreviewModalProps {
@@ -62,10 +62,7 @@ function AttachmentPreviewModalContent({
       <motion.div
         key="attachment-preview-panel"
         className="fixed inset-0 z-[80] flex items-center justify-center p-4"
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.97, transition: SPRING.exit }}
-        transition={SPRING.modal}
+        {...MODAL_MOTION}
         onClick={onClose}
       >
         <div

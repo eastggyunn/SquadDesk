@@ -7,17 +7,28 @@ import type { Transition } from "framer-motion";
  * 새 모션은 여기서 고르고, 값을 화면마다 따로 만들지 않는다.
  */
 export const SPRING = {
-  /** 서랍·시트 — 묵직하게 미끄러져 들어와 멈춘다. */
-  sheet: { type: "spring", visualDuration: 0.42, bounce: 0 },
-  /** 가운데 모달 — 살짝 커지며 자리 잡는다. */
-  modal: { type: "spring", visualDuration: 0.32, bounce: 0 },
+  /** 서랍 — 오른쪽에서 짧게(24px) 들어오며 나타난다. 협업툴이라 공간 이동 연출은 쓰지 않는다. */
+  sheet: { type: "spring", visualDuration: 0.2, bounce: 0 },
+  /** 가운데 모달 — 거의 보이지 않게(98%→100%) 또렷해진다. 쓰임은 MODAL_MOTION. */
+  modal: { type: "spring", visualDuration: 0.18, bounce: 0 },
   /** 팝오버·달력·드롭다운 — 누른 버튼 쪽에서 빠르게 펼쳐진다. */
-  popover: { type: "spring", visualDuration: 0.24, bounce: 0 },
+  popover: { type: "spring", visualDuration: 0.16, bounce: 0 },
   /** 높이·너비가 바뀌는 접기/펼치기 — 주변 레이아웃이 함께 움직인다. */
   collapse: { type: "spring", visualDuration: 0.3, bounce: 0 },
   /** 닫힘 — 열림보다 짧게 사라진다. */
   exit: { type: "spring", visualDuration: 0.22, bounce: 0 },
 } as const satisfies Record<string, Transition>;
+
+/** 서랍·모달 닫힘 — 열림보다 짧게, 그 자리에서 사라진다. */
+export const OVERLAY_EXIT = { duration: 0.12, ease: "easeOut" } as const satisfies Transition;
+
+/** 가운데 모달 패널의 등장·퇴장. 모든 모달이 이 값을 그대로 펼쳐 쓴다({...MODAL_MOTION}). */
+export const MODAL_MOTION = {
+  initial: { opacity: 0, scale: 0.98 },
+  animate: { opacity: 1, scale: 1 },
+  exit: { opacity: 0, scale: 0.98, transition: OVERLAY_EXIT },
+  transition: SPRING.modal,
+} as const;
 
 /** 배경 딤처럼 투명도만 바뀌는 요소. */
 export const FADE = { duration: 0.2, ease: "easeOut" } as const satisfies Transition;
@@ -27,19 +38,3 @@ export const FADE = { duration: 0.2, ease: "easeOut" } as const satisfies Transi
  * CSS transition을 쓴다. 곡선은 iOS 시트 곡선 — 튕김 없는 스프링과 같은 느낌이다.
  */
 export const DEPTH_CSS_TRANSITION = "transform 450ms cubic-bezier(0.32, 0.72, 0, 1)";
-
-/**
- * 기존 항목(칸반 카드·표 행·일정 막대)의 배경과 그 항목을 여는 서랍(SlideOverPanel originLayoutId)
- * 배경이 공유하는 layoutId. 칸반 카드에서 시작한 전환 방식을 모든 화면이 똑같이 쓴다.
- */
-export function surfaceLayoutId(kind: "task" | "bug", id: string) {
-  return `${kind}-surface-${id}`;
-}
-
-/**
- * 서랍으로 열려 있는 항목(칸반 카드·표 행·일정 막대)의 내용 페이드 타이밍(framer transition):
- * 열 때 0.08초 만에 사라지고, 닫으면 0.15초 뒤 0.2초에 걸쳐 돌아온다. 모든 항목이 이 값을 공유한다.
- */
-export function expandedContentTransition(isExpanded: boolean): Transition {
-  return isExpanded ? { duration: 0.08 } : { duration: 0.2, delay: 0.15 };
-}

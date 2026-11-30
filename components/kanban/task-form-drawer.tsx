@@ -17,8 +17,6 @@ interface TaskFormDrawerProps {
   task?: Task;
   defaultDomainId?: string;
   defaultSprintId?: string;
-  /** 칸반 카드에서 열 때 카드 배경과 공유하는 layoutId — 카드 자체가 커지며 서랍이 된다. */
-  originLayoutId?: string;
   projectMembers?: ProjectMemberOption[];
   domains?: WorkDomain[];
   projectId?: string | null;
@@ -33,7 +31,6 @@ export function TaskFormDrawer({
   task,
   defaultDomainId,
   defaultSprintId,
-  originLayoutId,
   projectMembers,
   domains,
   projectId,
@@ -46,7 +43,6 @@ export function TaskFormDrawer({
       open={open}
       onClose={onClose}
       ariaLabel={mode === "create" ? "새 작업 추가" : "작업 수정"}
-      originLayoutId={originLayoutId}
     >
       <TaskForm
         mode={mode}

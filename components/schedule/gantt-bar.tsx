@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import type { BarLayout } from "./gantt-utils";
 import { SPRING } from "@/lib/motion";
-import { SurfaceAnchor } from "@/components/ui/surface-anchor";
 
 /** 막대를 스쳐 지나갈 때 툴팁이 깜빡이지 않도록 첫 표시 전에 기다리는 시간. */
 const TOOLTIP_DELAY_MS = 300;
@@ -15,14 +14,10 @@ let lastTooltipHiddenAt = 0;
 interface GanttBarProps {
   layout: BarLayout;
   colorClassName: string;
-  /** 서랍 배경과 공유하는 layoutId(surfaceLayoutId) — 칸반 카드와 같은 방식으로 막대에서 서랍이 이어진다. */
-  surfaceLayoutId: string;
-  /** 이 막대의 작업이 지금 서랍으로 열려 있는지 — 열린 동안 막대가 잠시 사라진다. */
-  isExpanded: boolean;
   onClick: () => void;
 }
 
-export function GanttBar({ layout, colorClassName, surfaceLayoutId, isExpanded, onClick }: GanttBarProps) {
+export function GanttBar({ layout, colorClassName, onClick }: GanttBarProps) {
   /** 툴팁 위치 — 값이 있으면 툴팁이 떠 있다. */
   const [tooltipPos, setTooltipPos] = useState<{ left: number; top: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -59,7 +54,6 @@ export function GanttBar({ layout, colorClassName, surfaceLayoutId, isExpanded, 
       className="absolute inset-y-0 flex items-center"
       style={{ left: layout.left, width: layout.width }}
     >
-      <SurfaceAnchor layoutId={surfaceLayoutId} radius={12} isExpanded={isExpanded} className="w-full">
       <motion.div
         ref={barRef}
         onMouseEnter={handleMouseEnter}
@@ -69,7 +63,6 @@ export function GanttBar({ layout, colorClassName, surfaceLayoutId, isExpanded, 
         transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
         className={`h-6 w-full cursor-pointer rounded-full shadow-sm ${colorClassName}`}
       />
-      </SurfaceAnchor>
 
       {typeof document !== "undefined" &&
         createPortal(

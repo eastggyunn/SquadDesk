@@ -18,8 +18,6 @@ interface DomainCardProps {
   // 해당 작업이 든 카드만 다시 그려지게 하기 위함이다.
   onRemoveDomain: (domainId: string) => void;
   onSelectTask: (task: Task) => void;
-  /** 이 카드에 든 작업이 서랍으로 열려 있을 때만 주어진다. */
-  expandedTaskId?: string;
   onAddTask: (domainId: string) => void;
 }
 
@@ -30,7 +28,6 @@ export const DomainCard = memo(function DomainCard({
   dragHandleProps,
   onRemoveDomain,
   onSelectTask,
-  expandedTaskId,
   onAddTask,
 }: DomainCardProps) {
   const [isOpen, setIsOpen] = useState(true);
@@ -102,7 +99,6 @@ export const DomainCard = memo(function DomainCard({
                 tasks={tasks}
                 bugCountsByTask={bugCountsByTask}
                 onSelectTask={onSelectTask}
-                expandedTaskId={expandedTaskId}
               />
 
               <button

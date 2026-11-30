@@ -22,7 +22,6 @@ import { DomainCard } from "./domain-card";
 import { AddDomainControl } from "./add-domain-control";
 import { DomainTaskTable } from "./domain-task-table";
 import { PageHeader } from "@/components/layout/page-header";
-import { surfaceLayoutId } from "@/lib/motion";
 
 /** 작업이 없는 영역에 매번 새 빈 배열을 넘기면 memo된 DomainCard가 다시 그려지므로 하나를 공유한다. */
 const NO_TASKS: Task[] = [];
@@ -68,8 +67,6 @@ export function DomainsView() {
   );
 
   const [formState, setFormState] = useState<FormState | null>(null);
-  const expandedTaskId = formState?.mode === "edit" ? formState.task?.id : undefined;
-  const expandedDomainId = formState?.mode === "edit" ? formState.task?.domainId : undefined;
   const handleSelectTask = useCallback((task: Task) => setFormState({ mode: "edit", task }), []);
   const handleAddTask = useCallback(
     (domainId: string) => setFormState({ mode: "create", defaultDomainId: domainId }),
@@ -195,7 +192,6 @@ export function DomainsView() {
                           dragHandleProps={dragProvided.dragHandleProps}
                           onRemoveDomain={setPendingDomainDeleteId}
                           onSelectTask={handleSelectTask}
-                          expandedTaskId={expandedDomainId === domain.id ? expandedTaskId : undefined}
                           onAddTask={handleAddTask}
                         />
                       </div>
@@ -217,7 +213,6 @@ export function DomainsView() {
               tasks={unclassifiedTasks}
               bugCountsByTask={bugCountsByTask}
               onSelectTask={handleSelectTask}
-              expandedTaskId={expandedTaskId}
             />
           </div>
         </div>
@@ -228,7 +223,6 @@ export function DomainsView() {
         mode={formState?.mode ?? "create"}
         task={formState?.task}
         defaultDomainId={formState?.defaultDomainId}
-        originLayoutId={formState?.mode === "edit" && formState.task ? surfaceLayoutId("task", formState.task.id) : undefined}
         projectMembers={supabaseMode ? projectMembers : undefined}
         domains={supabaseMode ? domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}

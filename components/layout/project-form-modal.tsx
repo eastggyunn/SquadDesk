@@ -7,7 +7,7 @@ import { PROJECT_NAME_MAX_LENGTH, validateProjectName } from "@/lib/supabase/rep
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE, MODAL_MOTION } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 export type ProjectFormMode = "create" | "rename";
@@ -106,10 +106,7 @@ function ProjectFormModalContent({
       <motion.div
         key="project-form-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
-        transition={SPRING.modal}
+        {...MODAL_MOTION}
         onClick={onClose}
       >
         <div

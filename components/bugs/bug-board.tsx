@@ -19,7 +19,6 @@ import { BugFormDrawer } from "./bug-form-drawer";
 import { SEVERITY_ORDER } from "./severity-badge";
 import { primaryButton } from "@/components/ui/button-styles";
 import { PageHeader } from "@/components/layout/page-header";
-import { surfaceLayoutId } from "@/lib/motion";
 
 interface FormState {
   mode: "create" | "edit";
@@ -148,14 +147,12 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
         bugs={visibleBugs}
         onSelectBug={(bug) => setFormState({ mode: "edit", bug })}
         onToggleStatus={handleToggleStatus}
-        expandedBugId={formState?.mode === "edit" ? formState.bug?.id : undefined}
       />
 
       <BugFormDrawer
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         bug={formState?.bug}
-        originLayoutId={formState?.mode === "edit" && formState.bug ? surfaceLayoutId("bug", formState.bug.id) : undefined}
         taskOptions={taskOptions}
         projectId={supabaseMode ? activeProjectId : undefined}
         onClose={() => setFormState(null)}

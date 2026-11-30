@@ -16,7 +16,7 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE, MODAL_MOTION, SPRING } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 import { ALL_WORKFLOWS, RepositoryFilterFields, type RepositoryFilterValues } from "./repository-filter-fields";
 
@@ -125,10 +125,7 @@ function ConnectRepositoryModalContent({
       <motion.div
         key="connect-repository-panel"
         className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, transition: SPRING.exit }}
-        transition={SPRING.modal}
+        {...MODAL_MOTION}
         onClick={onClose}
       >
         <div

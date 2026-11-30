@@ -20,7 +20,6 @@ import { ViewModeControls } from "./view-mode-controls";
 import { getBarLayout, getDateX, getTimelineRange, type ViewMode } from "./gantt-utils";
 import { primaryButton } from "@/components/ui/button-styles";
 import { PageHeader } from "@/components/layout/page-header";
-import { surfaceLayoutId } from "@/lib/motion";
 
 interface FormState {
   mode: "create" | "edit";
@@ -73,7 +72,6 @@ export function ScheduleView() {
   }, [hasMounted, viewMode, isGanttVisible]);
 
   const handleSelectTask = useCallback((task: Task) => setFormState({ mode: "edit", task }), []);
-  const expandedTaskId = formState?.mode === "edit" ? formState.task?.id : undefined;
 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
     supabaseMode,
@@ -146,14 +144,12 @@ export function ScheduleView() {
             tasks={tasks}
             onSelectTask={handleSelectTask}
             barlessTaskIds={barlessTaskIds}
-            expandedTaskId={expandedTaskId}
           />
           <GanttChart
             tasks={tasks}
             viewMode={viewMode}
             range={range}
             onSelectTask={handleSelectTask}
-            expandedTaskId={expandedTaskId}
           />
         </div>
       )}
@@ -162,7 +158,6 @@ export function ScheduleView() {
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         task={formState?.task}
-        originLayoutId={formState?.mode === "edit" && formState.task ? surfaceLayoutId("task", formState.task.id) : undefined}
         projectMembers={supabaseMode ? projectMembers : undefined}
         domains={supabaseMode ? supabaseDomains.domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}

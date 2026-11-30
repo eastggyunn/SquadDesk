@@ -31,7 +31,6 @@ import { SprintManagerModal } from "./sprint-manager-modal";
 import { SprintBuildsLink } from "@/components/builds/sprint-builds-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Select } from "@/components/ui/select";
-import { surfaceLayoutId } from "@/lib/motion";
 
 interface FormState {
   mode: "create" | "edit";
@@ -255,7 +254,6 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                         key={task.id}
                         task={task}
                         domainLabel={task.domainId ? domainLabels.get(task.domainId) : undefined}
-                        isExpanded={formState?.mode === "edit" && formState.task?.id === task.id}
                         isFirstColumn={index === 0}
                         isLastColumn={index === STATUS_ORDER.length - 1}
                         onEdit={(selectedTask) => setFormState({ mode: "edit", task: selectedTask })}
@@ -282,7 +280,6 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         domains={supabaseMode ? supabaseDomains.domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}
         defaultSprintId={selectedSprint?.id}
-        originLayoutId={formState?.mode === "edit" && formState.task ? surfaceLayoutId("task", formState.task.id) : undefined}
         onClose={() => setFormState(null)}
         onSubmit={handleFormSubmit}
         onRequestDelete={formState?.mode === "edit" ? () => setIsDeleteConfirmOpen(true) : undefined}
