@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { HoverHighlight } from "@/components/ui/hover-highlight";
 import { DROPDOWN_SPRING, RAIL_ICON_HOVER } from "@/lib/motion";
@@ -23,22 +23,9 @@ interface ContextPanelState {
 
 const ContextPanelContext = createContext<ContextPanelState | null>(null);
 
-/**
- * 패널이 빠진 뒤 실제로 접기까지 기다리는 시간(ms). 화면을 옮길 때 새 화면의 패널이 데이터를 불러온 뒤에야
- * 붙는 경우(빌드 등) 패널이 닫혔다 곧바로 다시 열리지 않게 한다. 패널이 없는 화면은 이만큼 늦게 접힌다.
- */
-const PANEL_CLOSE_GRACE_MS = 250;
-
 export function ContextPanelProvider({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const [hasPanel, setHasPanelNow] = useState(false);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const setHasPanel = useCallback((value: boolean) => {
-    window.clearTimeout(closeTimer.current);
-    if (value) setHasPanelNow(true);
-    else closeTimer.current = window.setTimeout(() => setHasPanelNow(false), PANEL_CLOSE_GRACE_MS);
-  }, []);
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  const [hasPanel, setHasPanel] = useState(false);
   return (
     <ContextPanelContext.Provider value={{ slot, setSlot, hasPanel, setHasPanel }}>
       {children}
@@ -88,7 +75,8 @@ export function ContextPanel({ children }: { children: ReactNode }) {
   const { slot, setHasPanel } = useContextPanelState();
 
   // 화면을 옮길 때 이전 화면의 정리(false)와 새 화면의 등록(true)이 같은 커밋에서 일어나
-  // 패널이 닫혔다 열리며 깜빡이지 않는다.
+  // 패널이 닫혔다 열리며 깜빡이지 않는다. 그러려면 패널이 있는 화면은 데이터를 기다리지 말고 첫 그림부터
+  // <ContextPanel>을 그려야 한다(빌드 화면 참고). 접기를 늦추면 패널 없는 화면이 좁게 떴다가 넓어진다.
   useEffect(() => {
     setHasPanel(true);
     return () => setHasPanel(false);
