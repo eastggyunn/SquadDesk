@@ -63,63 +63,65 @@ export function MembersView() {
         </div>
       )}
 
-      {isOwner && (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
-            <ShieldCheck className="h-4 w-4 text-cyan-400" />팀원 초대
+      {/* 넓은 화면에서는 멤버 카드를 왼쪽에, 초대·보낸 초대를 오른쪽 열에 나란히 둔다. */}
+      <div className={`grid items-start gap-6 ${isOwner ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+          <h2 className="text-sm font-medium text-zinc-200">
+            멤버 <span className="ml-1 text-xs font-normal text-zinc-500">{access.members.length}명</span>
           </h2>
-          <p className="mt-1 text-xs text-zinc-500">
-            초대 링크를 만들어 대상자에게 직접 전달하세요. 링크는 입력한 이메일 계정으로 로그인한 경우에만
-            수락할 수 있고, 7일 뒤 만료됩니다.
-          </p>
 
           <div className="mt-4">
-            <InviteForm
-              onInvite={access.invite}
-              onInvited={(token, email) => setNewInvite({ token, email })}
-            />
-          </div>
-
-          {newInvite && (
-            <div className="mt-4">
-              <InviteLinkCallout
-                token={newInvite.token}
-                email={newInvite.email}
-                onClose={() => setNewInvite(null)}
+            {access.isLoading ? (
+              <p className="py-6 text-center text-sm text-zinc-600">불러오는 중입니다...</p>
+            ) : (
+              <MemberList
+                members={access.members}
+                isOwner={isOwner}
+                currentUserId={currentUser.id}
+                onChangeRole={(userId, role: ProjectMemberRole) => access.changeRole(userId, role)}
+                onRemove={setPendingRemoval}
               />
-            </div>
-          )}
-        </section>
-      )}
-
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
-        <h2 className="text-sm font-medium text-zinc-200">
-          멤버 <span className="ml-1 text-xs font-normal text-zinc-500">{access.members.length}명</span>
-        </h2>
-
-        <div className="mt-2">
-          {access.isLoading ? (
-            <p className="py-6 text-center text-sm text-zinc-600">불러오는 중입니다...</p>
-          ) : (
-            <MemberList
-              members={access.members}
-              isOwner={isOwner}
-              currentUserId={currentUser.id}
-              onChangeRole={(userId, role: ProjectMemberRole) => access.changeRole(userId, role)}
-              onRemove={setPendingRemoval}
-            />
-          )}
-        </div>
-      </section>
-
-      {isOwner && (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
-          <h2 className="text-sm font-medium text-zinc-200">보낸 초대</h2>
-          <div className="mt-2">
-            <InvitationList invitations={access.invitations} onRevoke={access.revokeInvitation} />
+            )}
           </div>
         </section>
-      )}
+
+        {isOwner && (
+          <aside className="flex flex-col gap-6">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+              <h2 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+                <ShieldCheck className="h-4 w-4 text-cyan-400" />팀원 초대
+              </h2>
+              <p className="mt-1 text-xs text-zinc-500">
+                초대 링크를 만들어 대상자에게 직접 전달하세요. 링크는 입력한 이메일 계정으로 로그인한 경우에만
+                수락할 수 있고, 7일 뒤 만료됩니다.
+              </p>
+
+              <div className="mt-4">
+                <InviteForm
+                  onInvite={access.invite}
+                  onInvited={(token, email) => setNewInvite({ token, email })}
+                />
+              </div>
+
+              {newInvite && (
+                <div className="mt-4">
+                  <InviteLinkCallout
+                    token={newInvite.token}
+                    email={newInvite.email}
+                    onClose={() => setNewInvite(null)}
+                  />
+                </div>
+              )}
+            </section>
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+              <h2 className="text-sm font-medium text-zinc-200">보낸 초대</h2>
+              <div className="mt-2">
+                <InvitationList invitations={access.invitations} onRevoke={access.revokeInvitation} />
+              </div>
+            </section>
+          </aside>
+        )}
+      </div>
 
       <DeleteConfirmModal
         open={pendingRemoval !== null}
