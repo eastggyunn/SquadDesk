@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { animate, motion, stagger } from "framer-motion";
+import { motion } from "framer-motion";
 import { ChevronsLeft, LogOut, UserRound } from "lucide-react";
-import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
+import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, PANEL_ROW_MS, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
 import { useFullMotion } from "@/lib/hooks/use-glass";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 import type { CurrentUser } from "@/lib/supabase/current-user";
@@ -56,6 +56,8 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   );
   const wasPanelOpen = useRef(isPanelOpen);
   const slides = useRef<Animation[]>([]);
+  // 접기 버튼으로 바뀐 것인지(화면 이동이 아니라) — 패널 줄 시차 등장은 이때만 한다.
+  const toggledByUser = useRef(false);
   // 처음 그릴 때(새로고침 직후 패널 등록·좁은 화면에서 접힌 채로 시작)는 움직이지 않는다.
   const canAnimate = useRef(false);
 
@@ -74,66 +76,58 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     if (panelRef.current) panelRef.current.inert = !isPanelOpen;
   }, [isPanelOpen]);
 
-  // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 그 대신 본문은 원래 자리에서 새 자리로
-  // transform만으로 미끄러지고(FLIP), 패널은 투명도·12px 이동으로 나타나고 사라진다 — 매 프레임 너비를 바꾸지 않는다.
-  // 접기 버튼이든 화면 이동(대시보드처럼 패널 없는 화면)이든 같다.
+  // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 본문은 원래 자리에서 새 자리로 transform만으로
+  // 미끄러지고(FLIP), 패널은 그 아래에 가만히 있다가 본문이 덮는 만큼만 잘려 보인다(clip-path) — 본문 판이 반투명(글래스)이라
+  // 패널을 흐리게 사라지게 하면 본문 너머로 패널 글자가 비쳐 잔상처럼 보였다. 접기 버튼이든 화면 이동이든 같다.
   // 애니메이션은 만들자마자 멈춰 첫 장면(이전 자리)에 붙잡아 두고, 새 화면이 실제로 그려진 다음 프레임부터 돌린다.
   // 그리기 전에 시간이 흐르면 새 화면을 그리는 동안 앞부분이 통째로 건너뛰어져 미끄러짐 대신 한 번 뚝 튄다.
   useLayoutEffect(() => {
     if (wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
+    const byUser = toggledByUser.current;
+    toggledByUser.current = false;
     const main = document.getElementById("app-main");
     const panel = panelRef.current;
     if (!main || !panel || !canAnimate.current) return;
 
-    // 움직이는 도중에 다시 바뀌면 지금 보이는 자리·투명도에서 이어 간다.
+    // 움직이는 도중에 다시 바뀌면 지금 보이는 자리에서 이어 간다.
     let mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
-    let panelFrom = isPanelOpen ? { opacity: 0, x: -12 } : { opacity: 1, x: 0 };
     if (slides.current.some((slide) => slide.playState !== "finished")) {
       mainFrom += new DOMMatrix(getComputedStyle(main).transform).m41;
-      const panelStyle = getComputedStyle(panel);
-      panelFrom = { opacity: Number(panelStyle.opacity), x: new DOMMatrix(panelStyle.transform).m41 };
     }
     slides.current.forEach((slide) => slide.cancel());
 
+    // 본문을 옮기기 전에(제자리에서) 재야 한다.
+    const panelKeyframes = coverKeyframes(main, panel, mainFrom);
     const timing = { duration: PANEL_MS, easing: PANEL_CSS_EASE };
     slides.current = [
       main.animate([{ transform: `translateX(${mainFrom}px)` }, { transform: "none" }], timing),
-      panel.animate(
-        [
-          { opacity: panelFrom.opacity, transform: `translateX(${panelFrom.x}px)` },
-          isPanelOpen ? { opacity: 1, transform: "none" } : { opacity: 0, transform: "translateX(-12px)" },
-        ],
-        timing
-      ),
+      panel.animate(panelKeyframes, timing),
     ];
     slides.current.forEach((slide) => slide.pause());
 
-    // 펼칠 때 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다. 「애니메이션 줄이기」를 켜면 건너뛴다.
+    // 접기 버튼으로 펼칠 때만 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다(화면 이동 때는 새 화면 페이드인과
+    // 겹치지 않게 뺀다). 「애니메이션 줄이기」를 켜면 건너뛴다. 합성 스레드에서 돌도록 WAAPI로 돌린다.
     const slot = slotElementRef.current;
     const rows =
-      isPanelOpen && fullMotion && slot
+      byUser && isPanelOpen && fullMotion && slot
         ? slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)")
         : null;
-    // 차례를 기다리는 줄이 먼저 보였다 사라지지 않게, 시작 상태를 그리기 전에 깔아 둔다.
-    rows?.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
 
-    let rowsAnimation: ReturnType<typeof animate> | undefined;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         slides.current.forEach((slide) => slide.play());
-        if (rows)
-          rowsAnimation = animate(
-            rows,
-            { opacity: [0, 1], x: [-10, 0] },
-            { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
-          );
+        rows?.forEach((row, index) => {
+          row.animate([{ opacity: 0, transform: "translateX(-10px)" }, { opacity: 1, transform: "none" }], {
+            duration: PANEL_ROW_MS,
+            easing: PANEL_CSS_EASE,
+            delay: (SIDEBAR_ROW_STAGGER.start + index * SIDEBAR_ROW_STAGGER.step) * 1000,
+            fill: "backwards",
+          });
+        });
       });
     });
-    return () => {
-      cancelAnimationFrame(frame);
-      rowsAnimation?.stop();
-    };
+    return () => cancelAnimationFrame(frame);
     // fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
   }, [isPanelOpen]);
 
@@ -165,7 +159,10 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
               <button
                 type="button"
-                onClick={() => setIsCollapsed((prev) => !prev)}
+                onClick={() => {
+                  toggledByUser.current = true;
+                  setIsCollapsed((prev) => !prev);
+                }}
                 aria-label={isCollapsed ? "패널 펼치기" : "패널 접기"}
                 aria-expanded={!isCollapsed}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg active:scale-95"
@@ -187,8 +184,8 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         </div>
       </nav>
 
-      {/* 자리(너비)는 바로 바뀌고, 패널은 그 위에 떠서 투명도·12px 이동만으로 나타나고 사라진다.
-          접을 때는 본문이 미끄러져 와 사라지는 패널을 덮는다. */}
+      {/* 자리(너비)는 바로 바뀌고, 패널은 그 자리에 떠 있다 — 접을 때는 본문이 미끄러져 와 패널을 덮고,
+          펼칠 때는 본문이 비켜나며 패널이 드러난다(coverKeyframes). */}
       <div className="relative shrink-0" style={{ width: isPanelOpen ? PANEL_WIDTH + PANEL_GAP : 0 }}>
         <aside
           aria-hidden={!isPanelOpen || undefined}
@@ -200,7 +197,6 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             left: PANEL_GAP,
             width: PANEL_WIDTH,
             opacity: isPanelOpen ? 1 : 0,
-            transform: isPanelOpen ? "none" : "translateX(-12px)",
           }}
         >
           <div ref={setSlotElement} className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]" />
@@ -328,4 +324,36 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
       </AnchoredPopover>
     </>
   );
+}
+
+/** 패널 그림자가 퍼지는 범위(px) — 잘라 낼 때 위·아래·왼쪽 그림자까지 잘리지 않게 이만큼 넓게 둔다(--panel-shadow 0 24px 60px). */
+const PANEL_SHADOW_REACH = 96;
+
+/**
+ * 본문이 from만큼 떨어진 자리에서 제자리로 미끄러지는 동안, 패널에서 본문 판에 가려진 만큼을 오른쪽부터 잘라 내는 키프레임.
+ * 본문 왼쪽 끝은 진행도(p)에 따라 곧게 움직이므로 잘라 낼 폭도 p에 곧게 비례하고, 다 드러나거나 다 가려지는 지점만 꺾인다
+ * (키프레임 offset은 easing을 거친 진행도라 본문과 같은 곡선으로 맞물린다). 끝나면 잘림을 풀고 원래 스타일로 돌아간다.
+ */
+function coverKeyframes(main: HTMLElement, panel: HTMLElement, mainFrom: number): Keyframe[] {
+  const mainLeft = main.getBoundingClientRect().left;
+  const { right: panelRight, width: panelWidth } = panel.getBoundingClientRect();
+  // p일 때 본문 왼쪽 끝 = mainLeft + mainFrom * (1 - p). 가려진 폭 = panelRight - 그 값.
+  const coveredAt = (progress: number) => panelRight - (mainLeft + mainFrom * (1 - progress));
+  const clamp = (value: number) => Math.min(panelWidth, Math.max(-PANEL_SHADOW_REACH, value));
+  const slope = coveredAt(1) - coveredAt(0);
+  const breakpoints = [0, 1];
+  if (slope !== 0) {
+    for (const edge of [-PANEL_SHADOW_REACH, panelWidth]) {
+      const progress = (edge - coveredAt(0)) / slope;
+      if (progress > 0 && progress < 1) breakpoints.push(progress);
+    }
+  }
+  const reach = `-${PANEL_SHADOW_REACH}px`;
+  return breakpoints
+    .sort((a, b) => a - b)
+    .map((offset) => ({
+      offset,
+      opacity: 1,
+      clipPath: `inset(${reach} ${clamp(coveredAt(offset))}px ${reach} ${reach} round 24px)`,
+    }));
 }

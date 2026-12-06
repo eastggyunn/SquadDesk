@@ -24,8 +24,6 @@ export const SPRING = {
  * 위 SPRING들과 달리 살짝 넘쳤다 자리 잡는다(감쇠비 0.7~0.75). 사용자가 이 움직임을 골랐다.
  */
 export const SIDEBAR_SPRING = {
-  /** 패널 줄들이 차례로 들어오는 투명도·10px 미끄러짐. */
-  row: { type: "spring", stiffness: 300, damping: 26 },
   /** 접기 버튼 화살표가 뒤집히는 회전. */
   arrow: { type: "spring", stiffness: 300, damping: 22 },
   /** 선택된 메뉴 뒤 배경이 새 항목으로 따라가는 움직임. */
@@ -33,13 +31,16 @@ export const SIDEBAR_SPRING = {
 } as const satisfies Record<string, Transition>;
 
 /**
- * 사이드 패널 열고 닫기 — 너비를 매 프레임 바꾸지 않고, 자리는 한 번에 바꾼 뒤 본문(FLIP)과 패널을
- * transform·opacity로만 옮긴다(합성 스레드에서 돈다). 빠르게 출발해 부드럽게 멈추는 ease-out, 넘침 없음.
+ * 사이드 패널 열고 닫기 — 너비를 매 프레임 바꾸지 않고, 자리는 한 번에 바꾼 뒤 본문 판을 transform으로 옮긴다(FLIP).
+ * 화면 너비만 한 큰 판이 254px를 움직이므로 출발이 너무 빠른 곡선(0.23,1,0.32,1)은 첫 몇 프레임에 크게 건너뛰어
+ * 겹쳐 보였다 — 출발이 부드러운 iOS 서랍 곡선(DEPTH_CSS_TRANSITION과 같은 곡선)을 0.3초로 쓴다.
  */
-export const PANEL_MS = 240;
-export const PANEL_CSS_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
+export const PANEL_MS = 300;
+export const PANEL_CSS_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+/** 접기 버튼으로 펼칠 때 패널 줄 하나가 10px 미끄러지며 또렷해지는 시간. */
+export const PANEL_ROW_MS = 260;
 
-/** 패널이 펼쳐질 때 줄마다 들어오는 시차 — 첫 줄 0.06초 뒤, 그다음부터 0.04초씩. 접힐 때는 한꺼번에 빠진다. */
+/** 접기 버튼으로 패널을 펼칠 때 줄마다 들어오는 시차(초) — 첫 줄 0.06초 뒤, 그다음부터 0.04초씩. */
 export const SIDEBAR_ROW_STAGGER = { start: 0.06, step: 0.04 } as const;
 
 /** 레일·패널 아이콘에 마우스를 올리면 살짝 커지며 기울었다 돌아온다(DROPDOWN_SPRING.check로 톡 튄다). */

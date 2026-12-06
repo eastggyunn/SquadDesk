@@ -391,7 +391,7 @@ body {
   background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
   /* 1분마다 바뀌는 아주 작은 색 차이만 2초에 걸쳐 넘긴다(계속 전환 중이면 매 프레임 다시 그려야 한다). */
   transition: --sky-a 2s linear, --sky-b 2s linear, --sky-c 2s linear, --sky-top 2s linear, --sky-bottom 2s linear;
-  animation: live-backdrop-in 800ms ease-out both;
+  animation: live-backdrop-in 800ms ease-out backwards;
 }
 /* 번짐은 계속 움직이지 않고 1분에 한 번 2초 동안만 조금 옮긴다(live-backdrop.tsx). 계속 움직이면
    위의 유리 패널이 매 프레임 흐림을 다시 계산해 GPU가 쉬지 못하고 앱 전체가 무거워진다. */
@@ -418,17 +418,13 @@ body {
 }
 
 /* 화면 전환 — 메뉴를 옮길 때 새 화면(app/(app)/template.tsx)과 사이드 패널 내용(ContextPanel)이 뚝 나타나지 않게
-   짧게 또렷해지며 4px 올라온다. 합성(투명도·transform)만 써서 레이아웃·페인트를 다시 하지 않는다.
-   끝 상태를 transform: none으로 둬 화면 안 고정(fixed) 요소의 기준이 바뀌지 않게 한다. */
-@keyframes content-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes content-fade { from { opacity: 0; } to { opacity: 1; } }
+   짧게 또렷해진다. 투명도만 쓴다 — 패널을 여닫을 때 본문 판이 옆으로 미끄러지는 것과 겹쳐 대각선으로 번져 보이지 않게.
+   채우기는 backwards만 — 끝난 애니메이션을 붙잡아 두면 화면 전체가 계속 따로 합성되는 층으로 남는다. */
+@keyframes content-in { from { opacity: 0; } to { opacity: 1; } }
 .animate-content-in {
-  animation: content-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: content-in 180ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
 }
-/* 「애니메이션 줄이기」 — 움직임 없이 더 짧게 흐려지기만 한다(완전히 끄면 다시 뚝뚝 바뀐다). */
+/* 「애니메이션 줄이기」 — 더 짧게(완전히 끄면 다시 뚝뚝 바뀐다). */
 :root[data-motion="off"] .animate-content-in {
-  animation: content-fade 120ms ease-out both;
+  animation-duration: 120ms;
 }
