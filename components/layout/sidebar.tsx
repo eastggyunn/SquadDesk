@@ -55,21 +55,17 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     [slotRef]
   );
   const wasPanelOpen = useRef(isPanelOpen);
-  const mainSlide = useRef<Animation | null>(null);
-
-  // 패널을 움직이는 건 사용자가 접기 버튼을 눌렀을 때뿐이다. 화면을 옮기며 패널이 생기거나 빠질 때는
-  // 새 화면을 그리느라 바쁜 사이 애니메이션 시간이 먼저 흘러 버려, 미끄러짐 대신 한 번 뚝 튀어 보였다 —
-  // 그때는 자리를 바로 바꾸고 새 화면의 페이드인(animate-content-in)에 맡긴다. 처음 그릴 때도 움직이지 않는다.
-  const [animateToggle, setAnimateToggle] = useState(false);
-  const [prevHasPanel, setPrevHasPanel] = useState(hasPanel);
-  if (hasPanel !== prevHasPanel) {
-    setPrevHasPanel(hasPanel);
-    setAnimateToggle(false);
-  }
+  const slides = useRef<Animation[]>([]);
+  // 처음 그릴 때(새로고침 직후 패널 등록·좁은 화면에서 접힌 채로 시작)는 움직이지 않는다.
+  const canAnimate = useRef(false);
 
   // 좁은 화면(노트북 분할 등)에서는 패널이 본문을 너무 눌러 접힌 채로 시작한다 — 레일 버튼으로 펼칠 수 있다.
   useEffect(() => {
     if (window.matchMedia(`(max-width: ${NARROW_SCREEN_MAX}px)`).matches) setIsCollapsed(true);
+    const frame = requestAnimationFrame(() => {
+      canAnimate.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   // 가려진 패널은 inert로 포커스·클릭을 막는다. React 18은 inert 속성을 DOM에 쓰지 않고,
@@ -78,40 +74,67 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     if (panelRef.current) panelRef.current.inert = !isPanelOpen;
   }, [isPanelOpen]);
 
-  // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 그 대신 본문을 원래 자리에서
-  // 새 자리로 transform만으로 미끄러뜨린다(FLIP) — 매 프레임 너비가 바뀌며 간트·칸반 전체가 다시 배치되던 끊김이 없다.
-  // 그리기 전에 시작해야 본문이 새 자리로 한 번 튀었다 돌아오지 않는다. 처음 그릴 때와 열린 채로 화면만 바뀔 때는 움직이지 않는다.
+  // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 그 대신 본문은 원래 자리에서 새 자리로
+  // transform만으로 미끄러지고(FLIP), 패널은 투명도·12px 이동으로 나타나고 사라진다 — 매 프레임 너비를 바꾸지 않는다.
+  // 접기 버튼이든 화면 이동(대시보드처럼 패널 없는 화면)이든 같다.
+  // 애니메이션은 만들자마자 멈춰 첫 장면(이전 자리)에 붙잡아 두고, 새 화면이 실제로 그려진 다음 프레임부터 돌린다.
+  // 그리기 전에 시간이 흐르면 새 화면을 그리는 동안 앞부분이 통째로 건너뛰어져 미끄러짐 대신 한 번 뚝 튄다.
   useLayoutEffect(() => {
     if (wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
     const main = document.getElementById("app-main");
-    if (!main || !animateToggle) return;
-    let from = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
-    // 움직이는 도중에 다시 누르면 지금 보이는 자리에서 이어 간다.
-    if (mainSlide.current?.playState === "running") {
-      from += new DOMMatrix(getComputedStyle(main).transform).m41;
-      mainSlide.current.cancel();
-    }
-    mainSlide.current = main.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], {
-      duration: PANEL_MS,
-      easing: PANEL_CSS_EASE,
-    });
+    const panel = panelRef.current;
+    if (!main || !panel || !canAnimate.current) return;
 
-    // 펼칠 때 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다(접을 때는 패널째 흐려진다).
-    // 「애니메이션 줄이기」를 켜면 건너뛴다.
+    // 움직이는 도중에 다시 바뀌면 지금 보이는 자리·투명도에서 이어 간다.
+    let mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
+    let panelFrom = isPanelOpen ? { opacity: 0, x: -12 } : { opacity: 1, x: 0 };
+    if (slides.current.some((slide) => slide.playState !== "finished")) {
+      mainFrom += new DOMMatrix(getComputedStyle(main).transform).m41;
+      const panelStyle = getComputedStyle(panel);
+      panelFrom = { opacity: Number(panelStyle.opacity), x: new DOMMatrix(panelStyle.transform).m41 };
+    }
+    slides.current.forEach((slide) => slide.cancel());
+
+    const timing = { duration: PANEL_MS, easing: PANEL_CSS_EASE };
+    slides.current = [
+      main.animate([{ transform: `translateX(${mainFrom}px)` }, { transform: "none" }], timing),
+      panel.animate(
+        [
+          { opacity: panelFrom.opacity, transform: `translateX(${panelFrom.x}px)` },
+          isPanelOpen ? { opacity: 1, transform: "none" } : { opacity: 0, transform: "translateX(-12px)" },
+        ],
+        timing
+      ),
+    ];
+    slides.current.forEach((slide) => slide.pause());
+
+    // 펼칠 때 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다. 「애니메이션 줄이기」를 켜면 건너뛴다.
     const slot = slotElementRef.current;
-    if (!isPanelOpen || !fullMotion || !slot) return;
-    // 섹션은 제목·항목 한 줄씩, 그 밖의 덩어리(구분선·진행률 블록·채널 목록)는 통째로 한 줄로 친다.
-    const rows = slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)");
+    const rows =
+      isPanelOpen && fullMotion && slot
+        ? slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)")
+        : null;
     // 차례를 기다리는 줄이 먼저 보였다 사라지지 않게, 시작 상태를 그리기 전에 깔아 둔다.
-    rows.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
-    const controls = animate(
-      rows,
-      { opacity: [0, 1], x: [-10, 0] },
-      { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
-    );
-    return () => controls.stop();
-    // animateToggle·fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
+    rows?.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
+
+    let rowsAnimation: ReturnType<typeof animate> | undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        slides.current.forEach((slide) => slide.play());
+        if (rows)
+          rowsAnimation = animate(
+            rows,
+            { opacity: [0, 1], x: [-10, 0] },
+            { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
+          );
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      rowsAnimation?.stop();
+    };
+    // fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
   }, [isPanelOpen]);
 
   return (
@@ -142,10 +165,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
               <button
                 type="button"
-                onClick={() => {
-                  setAnimateToggle(true);
-                  setIsCollapsed((prev) => !prev);
-                }}
+                onClick={() => setIsCollapsed((prev) => !prev)}
                 aria-label={isCollapsed ? "패널 펼치기" : "패널 접기"}
                 aria-expanded={!isCollapsed}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg active:scale-95"
@@ -181,7 +201,6 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             width: PANEL_WIDTH,
             opacity: isPanelOpen ? 1 : 0,
             transform: isPanelOpen ? "none" : "translateX(-12px)",
-            transition: animateToggle ? `opacity ${PANEL_MS}ms ${PANEL_CSS_EASE}, transform ${PANEL_MS}ms ${PANEL_CSS_EASE}` : undefined,
           }}
         >
           <div ref={setSlotElement} className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]" />
