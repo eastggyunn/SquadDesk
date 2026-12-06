@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { RefreshCw, Trash2, X } from "lucide-react";
-import type { Attachment, Task, TaskPriority } from "@/lib/types";
+import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
+import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { DatePicker } from "./date-picker";
 import { AttachmentPicker } from "./attachment-picker";
 import { AttachmentSyncToggle, type PendingSync } from "./attachment-sync-toggle";
@@ -17,10 +18,11 @@ import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { formatSprintRange } from "@/lib/sprint-utils";
 import { Select } from "@/components/ui/select";
-import { UploadingLabel } from "@/components/ui/uploading-label";
 
 export interface TaskFormValues {
   title: string;
+  description: string;
+  status: TaskStatus;
   assigneeName: string;
   assigneeRole: string;
   /** 활성 프로젝트 멤버 중에서 고른 담당자 id. projectMembers 모드(Supabase)에서만 채워진다. */
@@ -91,10 +93,14 @@ export function TaskForm({
     pendingFiles,
     uploadError,
     handleFilesAdded,
-    isPending,
+    uploadStates,
+    isUploading,
+    retryUpload,
     handleDownload,
     resolvePreviewUrl,
-  } = useAttachmentUploadState(task?.attachments ?? []);
+  } = useAttachmentUploadState(task?.attachments ?? [], {
+    stageProjectId: isSupabaseMode ? projectId : null,
+  });
 
   const mockDomains = useWorkDomainsStore((state) => state.domains);
   const domains = domainsOverride ?? mockDomains;
@@ -133,6 +139,8 @@ export function TaskForm({
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const title = String(formData.get("title") ?? "");
+    const description = String(formData.get("description") ?? "").trim();
+    const status = (String(formData.get("status") ?? "") || "Todo") as TaskStatus;
 
     const domainId = String(formData.get("domainId") ?? "") || undefined;
     const sprintId = String(formData.get("sprintId") ?? "") || undefined;
@@ -152,6 +160,8 @@ export function TaskForm({
 
     const values: TaskFormValues = {
       title,
+      description,
+      status,
       assigneeName,
       assigneeRole,
       assigneeId,
@@ -226,6 +236,20 @@ export function TaskForm({
           />
         </div>
 
+        <div>
+          <label htmlFor="description" className="text-sm font-medium text-zinc-400">
+            설명
+          </label>
+          <textarea
+            id="description"
+            name="description"
+            rows={4}
+            defaultValue={task?.description}
+            placeholder="완료 기준, 사양, 참고 링크 등을 적어 두세요"
+            className={`${FIELD_CLASSNAME} min-h-[6rem] resize-y leading-relaxed`}
+          />
+        </div>
+
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor={projectMembers ? "assigneeId" : "assigneeName"} className="text-sm font-medium text-zinc-400">
@@ -280,11 +304,24 @@ export function TaskForm({
           <div>
             <label className="text-sm font-medium text-zinc-400">마감일</label>
             <div className="mt-1.5">
-              <DatePicker value={dueDate} onChange={setDueDate} placeholder="마감일 선택" />
+              <DatePicker value={dueDate} onChange={setDueDate} placeholder="마감일 선택" defaultMonth={startDate} />
             </div>
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="status" className="text-sm font-medium text-zinc-400">
+            상태
+          </label>
+          <Select
+            id="status"
+            name="status"
+            defaultValue={task?.status ?? "Todo"}
+            options={STATUS_ORDER.map((status) => ({ value: status, label: STATUS_LABELS[status] }))}
+            className={FIELD_CLASSNAME}
+          />
+        </div>
         <div>
           <label htmlFor="sprintId" className="text-sm font-medium text-zinc-400">
             스프린트
@@ -307,6 +344,7 @@ export function TaskForm({
             className={FIELD_CLASSNAME}
           />
         </div>
+        </div>
 
         <div>
           <span className="text-sm font-medium text-zinc-400">첨부파일</span>
@@ -323,6 +361,8 @@ export function TaskForm({
                 onFilesAdded={isSupabaseMode ? handleFilesAdded : undefined}
                 onDownload={isSupabaseMode ? handleDownload : undefined}
                 onResolvePreviewUrl={isSupabaseMode ? resolvePreviewUrl : undefined}
+                uploadStates={isSupabaseMode ? uploadStates : undefined}
+                onRetryUpload={isSupabaseMode ? retryUpload : undefined}
                 itemClassName={(attachment) => {
                   const synced = syncedCategoryByAttachmentId.get(attachment.id);
                   return synced
@@ -331,22 +371,12 @@ export function TaskForm({
                 }}
                 renderItemBadge={(attachment) => {
                   const synced = syncedCategoryByAttachmentId.get(attachment.id);
-                  const pending = isSupabaseMode && isPending(attachment.id);
-                  if (!synced && !pending) return null;
+                  if (!synced) return null;
                   return (
-                    <>
-                      {synced && (
-                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-400">
-                          <RefreshCw className="h-3 w-3" />
-                          {synced.label}
-                        </span>
-                      )}
-                      {pending && (
-                        <span className="shrink-0 rounded-full bg-zinc-700/60 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
-                          {isSubmitting ? <UploadingLabel attachmentId={attachment.id} /> : "업로드 대기"}
-                        </span>
-                      )}
-                    </>
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-400">
+                      <RefreshCw className="h-3 w-3" />
+                      {synced.label}
+                    </span>
                   );
                 }}
                 renderItemExtra={(attachment) => (
@@ -416,10 +446,10 @@ export function TaskForm({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isUploading}
               className={primaryButton}
             >
-              {isSubmitting ? "저장 중..." : submitError ? "다시 시도" : mode === "create" ? "작업 추가" : "저장"}
+              {isSubmitting ? "저장 중..." : isUploading ? "파일 올리는 중..." : submitError ? "다시 시도" : mode === "create" ? "작업 추가" : "저장"}
             </button>
           </div>
         </div>

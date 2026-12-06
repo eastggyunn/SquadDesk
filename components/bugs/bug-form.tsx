@@ -8,7 +8,6 @@ import { useAttachmentUploadState } from "@/lib/hooks/use-attachment-upload-stat
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
-import { UploadingLabel } from "@/components/ui/uploading-label";
 
 export interface BugFormValues {
   title: string;
@@ -62,10 +61,14 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
     pendingFiles,
     uploadError,
     handleFilesAdded,
-    isPending,
+    uploadStates,
+    isUploading,
+    retryUpload,
     handleDownload,
     resolvePreviewUrl,
-  } = useAttachmentUploadState(bug?.attachments ?? []);
+  } = useAttachmentUploadState(bug?.attachments ?? [], {
+    stageProjectId: isSupabaseMode ? projectId : null,
+  });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -229,13 +232,8 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
                 onFilesAdded={isSupabaseMode ? handleFilesAdded : undefined}
                 onDownload={isSupabaseMode ? handleDownload : undefined}
                 onResolvePreviewUrl={isSupabaseMode ? resolvePreviewUrl : undefined}
-                renderItemBadge={(attachment) =>
-                  isSupabaseMode && isPending(attachment.id) ? (
-                    <span className="shrink-0 rounded-full bg-zinc-700/60 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
-                      {isSubmitting ? <UploadingLabel attachmentId={attachment.id} /> : "업로드 대기"}
-                    </span>
-                  ) : null
-                }
+                uploadStates={isSupabaseMode ? uploadStates : undefined}
+                onRetryUpload={isSupabaseMode ? retryUpload : undefined}
               />
             )}
             {uploadError && <p className="mt-2 text-sm text-red-400">{uploadError}</p>}
@@ -274,10 +272,10 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isUploading}
               className={primaryButton}
             >
-              {isSubmitting ? "저장 중..." : submitError ? "다시 시도" : mode === "create" ? "버그 등록" : "저장"}
+              {isSubmitting ? "저장 중..." : isUploading ? "파일 올리는 중..." : submitError ? "다시 시도" : mode === "create" ? "버그 등록" : "저장"}
             </button>
           </div>
         </div>

@@ -16,6 +16,7 @@ import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
 import { BugTable } from "./bug-table";
 import { BugToolbar, type SeverityFilter, type StatusFilter } from "./bug-toolbar";
 import { BugFormDrawer } from "./bug-form-drawer";
+import { BugFilterPanel } from "./bug-filter-panel";
 import { SEVERITY_ORDER } from "./severity-badge";
 import { primaryButton } from "@/components/ui/button-styles";
 import { PageHeader } from "@/components/layout/page-header";
@@ -135,12 +136,16 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
       <BugToolbar
         search={search}
         onSearchChange={setSearch}
-        severityFilter={severityFilter}
-        onSeverityFilterChange={setSeverityFilter}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
         hideResolved={hideResolved}
         onHideResolvedChange={setHideResolved}
+      />
+
+      <BugFilterPanel
+        bugs={bugs}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        severityFilter={severityFilter}
+        onSeverityFilterChange={setSeverityFilter}
       />
 
       <BugTable

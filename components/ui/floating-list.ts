@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { SPRING } from "@/lib/motion";
+import { revealFrom } from "@/lib/motion";
 
 // Select(드롭다운)와 Combobox(입력 + 추천 목록)가 같은 모양·동작의 떠 있는 목록을 쓰도록 모은 부분.
 
@@ -10,11 +10,13 @@ const MAX_LIST_HEIGHT = 280;
 const ESTIMATED_ITEM_HEIGHT = 40;
 
 export const FLOATING_LIST_CLASSNAME =
-  "z-[90] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900/95 p-1 shadow-2xl backdrop-blur-xl";
+  "z-[90] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900/95 p-1 shadow-2xl";
 
-export function floatingOptionClassName(isActive: boolean, isDisabled = false) {
-  return `flex cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm ${
-    isDisabled ? "cursor-default text-zinc-600" : isActive ? "bg-zinc-800 text-zinc-50" : "text-zinc-300"
+/** hasIndicator: 줄 배경을 따로 미끄러지는 하이라이트(layoutId)로 그릴 때는 줄 자체 배경을 빼 둔다. */
+export function floatingOptionClassName(isActive: boolean, isDisabled = false, hasIndicator = false) {
+  const activeClass = hasIndicator ? "text-zinc-50" : "bg-zinc-800 text-zinc-50";
+  return `relative flex cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm ${
+    isDisabled ? "cursor-default text-zinc-600" : isActive ? activeClass : "text-zinc-300"
   }`;
 }
 
@@ -88,10 +90,7 @@ export function useFloatingList({
 
   const motionProps = position
     ? {
-        initial: { opacity: 0, scale: 0.96, y: position.openUp ? 4 : -4 },
-        animate: { opacity: 1, scale: 1, y: 0 },
-        exit: { opacity: 0, scale: 0.96, transition: SPRING.exit },
-        transition: SPRING.popover,
+        ...revealFrom(position.openUp ? "bottom" : "top"),
         style: {
           position: "fixed",
           left: position.left,

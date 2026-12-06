@@ -77,8 +77,9 @@ export type SprintRow = {
   id: string;
   project_id: string;
   name: string;
-  start_date: string;
-  end_date: string;
+  /** 기간 미정 스프린트는 둘 다 null(00000000000032). */
+  start_date: string | null;
+  end_date: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -406,6 +407,11 @@ export type Database = {
       latest_asset_syncs: View<AssetSyncRow>;
     };
     Functions: {
+      // 00000000000032_undated_sprints.sql — 일정 일괄 이동(스프린트 + 선택적으로 소속 작업). 옮긴 스프린트 행을 돌려준다.
+      shift_sprints: {
+        Args: { p_from_sprint_id: string; p_days: number; p_with_tasks: boolean };
+        Returns: SprintRow[];
+      };
       // 00000000000016_project_creation_and_rename.sql — 프로젝트 생성/이름 변경.
       // 두 함수 모두 `returns setof public.projects`라 결과 행은 ProjectRow 그대로다.
       create_project: {

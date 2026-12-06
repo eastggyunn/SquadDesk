@@ -1,14 +1,21 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useFormState } from "react-dom";
 import { signup } from "@/lib/supabase/auth-actions";
 import { INITIAL_AUTH_FORM_STATE } from "@/lib/supabase/auth-form-state";
-import { AUTH_FIELD_CLASSNAME } from "./field-classname";
+import { SpringyInput } from "./springy-input";
+import { PasswordField } from "./password-field";
 import { AuthSubmitButton } from "./auth-submit-button";
 import { AuthErrorAlert } from "./auth-error-alert";
 
 export function SignupForm({ redirectTo }: { redirectTo?: string }) {
   const [state, formAction] = useFormState(signup, INITIAL_AUTH_FORM_STATE);
+  // 제출이 실패해 돌아올 때마다(새 state 객체) 입력칸이 흔들린다.
+  const [shakeKey, setShakeKey] = useState(0);
+  useEffect(() => {
+    if (state.error) setShakeKey((key) => key + 1);
+  }, [state]);
 
   if (state.message) {
     return (
@@ -19,45 +26,14 @@ export function SignupForm({ redirectTo }: { redirectTo?: string }) {
   }
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-3">
       {redirectTo && <input type="hidden" name="redirectTo" value={redirectTo} />}
 
-      <div>
-        <label htmlFor="name" className="text-sm font-medium text-zinc-400">
-          이름 <span className="text-zinc-600">(선택)</span>
-        </label>
-        <input id="name" name="name" placeholder="예: 김도윤" className={AUTH_FIELD_CLASSNAME} />
-      </div>
+      <SpringyInput id="name" name="name" autoComplete="name" label="이름 (선택)" />
 
-      <div>
-        <label htmlFor="email" className="text-sm font-medium text-zinc-400">
-          이메일
-        </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          required
-          autoComplete="email"
-          placeholder="you@example.com"
-          className={AUTH_FIELD_CLASSNAME}
-        />
-      </div>
+      <SpringyInput id="email" name="email" type="email" required autoComplete="email" label="이메일" shakeKey={shakeKey} />
 
-      <div>
-        <label htmlFor="password" className="text-sm font-medium text-zinc-400">
-          비밀번호
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          required
-          autoComplete="new-password"
-          placeholder="6자 이상"
-          className={AUTH_FIELD_CLASSNAME}
-        />
-      </div>
+      <PasswordField id="password" name="password" required autoComplete="new-password" label="비밀번호" showStrength shakeKey={shakeKey} />
 
       <AuthErrorAlert message={state.error} />
 

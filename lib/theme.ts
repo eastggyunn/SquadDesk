@@ -11,8 +11,16 @@ export function applyTheme(preference: ThemePreference) {
   else root.dataset.theme = preference;
 }
 
+// 글래스 효과 — 기본은 켬. 끄면 html[data-glass="off"]가 붙어 패널이 불투명해지고 흐림 효과가 빠진다(globals.css).
+export const GLASS_STORAGE_KEY = "squaddesk-glass";
+
+
+
+// 시간대 라이브 배경 — 기본은 켬. 끄면 html[data-live="off"]가 붙어 고정된 바탕으로 돌아간다(LiveBackdrop).
+export const LIVE_BACKDROP_STORAGE_KEY = "squaddesk-live-backdrop";
+
 /**
- * 첫 화면을 그리기 전에 <head>에서 실행하는 스크립트. 저장된 선택을 미리 적용해,
- * 라이트를 고른 사용자가 새로고침할 때 다크 화면이 잠깐 번쩍이지 않게 한다.
+ * 첫 화면을 그리기 전에 <head>에서 실행하는 스크립트. 저장된 테마·글래스 선택을 미리 적용해,
+ * 새로고침할 때 다른 모습이 잠깐 번쩍이지 않게 한다.
  */
-export const THEME_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}})();`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var d=document.documentElement,t=localStorage.getItem("${THEME_STORAGE_KEY}");if(t==="light"||t==="dark")d.dataset.theme=t;if(localStorage.getItem("${GLASS_STORAGE_KEY}")==="off")d.dataset.glass="off";if(localStorage.getItem("${LIVE_BACKDROP_STORAGE_KEY}")==="off")d.dataset.live="off";}catch(e){}})();`;

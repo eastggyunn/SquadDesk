@@ -1,20 +1,20 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Bell, CalendarClock, Settings, X } from "lucide-react";
+import { ArrowLeft, Bell, Settings } from "lucide-react";
 import type { AppNotification } from "@/lib/types";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { segmentedGroup, segmentedItem } from "@/components/ui/button-styles";
-import { getAvatarColor } from "@/lib/avatar-color";
-import { formatRelativeTime } from "@/lib/format";
-import { SPRING } from "@/lib/motion";
+import { BELL_SWING, SPRING } from "@/lib/motion";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { describeNotification, notificationHref } from "@/lib/notifications";
 import { isBrowserNotificationOn } from "@/lib/hooks/use-browser-notifications";
 import { useNotifications, type NotificationFilter } from "@/lib/supabase/hooks/use-notifications";
 import { NotificationSettings } from "./notification-settings";
+import { NotificationStack } from "./notification-stack";
 
 const FILTERS: { value: NotificationFilter; label: string }[] = [
   { value: "all", label: "전체" },
@@ -56,6 +56,14 @@ export function NotificationBell({ userId }: { userId: string }) {
   const { notifications, unreadCount } = inbox;
   const hasRead = notifications.some((item) => item.isRead);
 
+  // 안 읽은 알림이 늘어날 때만 종이 한 번 흔들린다(읽어서 줄 때는 가만히). key를 바꿔 다시 재생한다.
+  const [ringCount, setRingCount] = useState(0);
+  const previousUnread = useRef(unreadCount);
+  useEffect(() => {
+    if (unreadCount > previousUnread.current) setRingCount((count) => count + 1);
+    previousUnread.current = unreadCount;
+  }, [unreadCount]);
+
   function toggleOpen() {
     setIsOpen((open) => !open);
     setView("list");
@@ -71,7 +79,15 @@ export function NotificationBell({ userId }: { userId: string }) {
         aria-expanded={isOpen}
         className="relative rounded-lg p-1.5 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
       >
-        <Bell className="h-[18px] w-[18px]" />
+        <motion.span
+          key={ringCount}
+          className="flex origin-top"
+          initial={ringCount === 0 ? false : { rotate: 0 }}
+          animate={{ rotate: BELL_SWING.rotate }}
+          transition={BELL_SWING.transition}
+        >
+          <Bell className="h-[18px] w-[18px]" />
+        </motion.span>
         <AnimatePresence>
           {unreadCount > 0 && (
             <motion.span
@@ -82,7 +98,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               transition={SPRING.popover}
               className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-500 px-1 text-[11px] font-medium text-zinc-950"
             >
-              {unreadCount > 9 ? "9+" : unreadCount}
+              {unreadCount > 9 ? "9+" : <AnimatedNumber value={unreadCount} />}
             </motion.span>
           )}
         </AnimatePresence>
@@ -193,84 +209,25 @@ export function NotificationBell({ userId }: { userId: string }) {
                 {inbox.filter === "unread" ? "안 읽은 알림이 없습니다." : "새 알림이 없습니다."}
               </p>
             ) : (
-              // 필터를 바꾸면 목록을 새로 그린다(key) — 읽는 데이터가 통째로 들고 나지 않게.
-              // 같은 목록 안에서 지우거나 새로 도착한 것만 접히고 펼쳐진다.
-              <ul key={inbox.filter} className="-mx-1 max-h-96 overflow-y-auto">
-                <AnimatePresence initial={false}>
-                {notifications.map((notification) => (
-                  <motion.li
-                    key={notification.id}
-                    layout
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, height: 0, transition: SPRING.exit }}
-                    transition={{ ...SPRING.popover, layout: SPRING.collapse }}
-                    className="group relative overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openNotification(notification)}
-                      className="flex w-full gap-2.5 rounded-lg py-2 pl-2 pr-8 text-left transition-colors hover:bg-zinc-800"
-                    >
-                      {notification.actorName ? (
-                        <span
-                          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
-                            notification.actorName
-                          )}`}
-                        >
-                          {notification.actorName.slice(0, 1)}
-                        </span>
-                      ) : (
-                        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
-                          <CalendarClock className="h-3.5 w-3.5" />
-                        </span>
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className={`block text-sm ${notification.isRead ? "text-zinc-400" : "text-zinc-200"}`}>
-                          {describeNotification(notification)}
-                        </span>
-                        {notification.excerpt && (
-                          <span className="mt-0.5 block truncate text-xs text-zinc-500">{notification.excerpt}</span>
-                        )}
-                        <span className="mt-0.5 block text-[11px] text-zinc-600">
-                          {formatRelativeTime(notification.createdAt)}
-                        </span>
-                      </span>
-                      {/* "모두 읽음"을 누르면 열린 목록 안에서 점들이 한꺼번에 사라지므로 짧게 줄어들며 빠진다. */}
-                      <AnimatePresence initial={false}>
-                        {!notification.isRead && (
-                          <motion.span
-                            exit={{ opacity: 0, scale: 0.5, transition: SPRING.exit }}
-                            className="mt-2 h-2 w-2 shrink-0 rounded-full bg-cyan-400"
-                            aria-label="안 읽음"
-                          />
-                        )}
-                      </AnimatePresence>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => inbox.remove([notification.id])}
-                      aria-label="알림 삭제"
-                      className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-500 opacity-0 transition-[opacity,color,background-color,transform] duration-150 hover:bg-zinc-700 hover:text-zinc-200 focus-visible:opacity-100 active:scale-90 group-hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </motion.li>
-                ))}
+              // 필터를 바꾸면 더미를 새로 그린다(key) — 읽는 데이터가 통째로 들고 나지 않게.
+              // 펼치면 길어지므로 팝오버 안에서 스크롤된다.
+              <div key={inbox.filter} className="-mx-1 max-h-96 overflow-y-auto px-1 pb-1 pt-1.5">
+                <NotificationStack
+                  notifications={notifications}
+                  onOpen={openNotification}
+                  onRemove={(id) => inbox.remove([id])}
+                />
                 {inbox.hasMore && (
-                  <motion.li key="load-more" layout transition={SPRING.collapse}>
-                    <button
-                      type="button"
-                      onClick={inbox.loadMore}
-                      disabled={inbox.isLoadingMore}
-                      className="w-full rounded-lg py-2 text-center text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-60"
-                    >
-                      {inbox.isLoadingMore ? "불러오는 중..." : "더 보기"}
-                    </button>
-                  </motion.li>
+                  <button
+                    type="button"
+                    onClick={inbox.loadMore}
+                    disabled={inbox.isLoadingMore}
+                    className="mt-2 w-full rounded-lg py-2 text-center text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-60"
+                  >
+                    {inbox.isLoadingMore ? "불러오는 중..." : "더 보기"}
+                  </button>
                 )}
-                </AnimatePresence>
-              </ul>
+              </div>
             )}
           </motion.div>
         )}

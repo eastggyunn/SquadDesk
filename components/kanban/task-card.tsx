@@ -1,10 +1,11 @@
 "use client";
 
-import { forwardRef, type PointerEvent } from "react";
+import { forwardRef, useState, type DragEvent, type PointerEvent } from "react";
 import { motion } from "framer-motion";
 import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
+import { todayString } from "@/lib/sprint-utils";
 import { PriorityBadge } from "./priority-badge";
 
 // Keeps a press on an inner button from also triggering the card's whileTap. Must run in
@@ -15,7 +16,7 @@ const stopButtonPress = (event: PointerEvent) => {
 
 /** "2026-10-11" → "10/11". 오늘이면 "오늘", 완료 전인데 지났으면 빨갛게 표시한다. */
 function describeDue(dueDate: string, isDone: boolean) {
-  const today = new Date().toLocaleDateString("sv-SE");
+  const today = todayString();
   if (dueDate === today) return { label: "오늘", isLate: !isDone };
   const [, month, day] = dueDate.split("-");
   return { label: `${Number(month)}/${Number(day)}`, isLate: !isDone && dueDate < today };
@@ -29,11 +30,14 @@ interface TaskCardProps {
   isLastColumn: boolean;
   onEdit: (task: Task) => void;
   onRequestMove: (task: Task, direction: "prev" | "next") => void;
+  /** 끌어서 다른 칸(상태)으로 옮기기. 보드가 dataTransfer에 작업 id를 담는다. */
+  onDragStart: (event: DragEvent<HTMLDivElement>) => void;
+  onDragEnd: () => void;
 }
 
 // forwardRef: AnimatePresence popLayout's PopChild attaches a ref to measure exiting cards.
 export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard(
-  { task, domainLabel, isFirstColumn, isLastColumn, onEdit, onRequestMove },
+  { task, domainLabel, isFirstColumn, isLastColumn, onEdit, onRequestMove, onDragStart, onDragEnd },
   ref
 ) {
   const initials = task.assignee.name.slice(0, 1);
@@ -42,6 +46,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   const hasLinkedAssets = Boolean(figmaAttachment || spineAttachment);
   const attachmentCount = task.attachments?.length ?? 0;
   const due = task.dueDate ? describeDue(task.dueDate, task.status === "Done") : null;
+  const [isDragging, setIsDragging] = useState(false);
 
   return (
     <motion.div
@@ -57,8 +62,22 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       tabIndex={-1}
       onPointerDownCapture={stopButtonPress}
       onClick={() => onEdit(task)}
-      className="group relative cursor-pointer p-3.5 outline-none"
+      className="group relative cursor-pointer select-none outline-none"
     >
+      {/* 네이티브 끌어 놓기는 안쪽 div가 맡는다 — motion.div의 onDragStart는 framer 제스처용이라 겹치지 않게.
+          draggable이라 빠르게 끌어도 글자 선택이 아니라 카드 이동으로 처리된다. */}
+      <div
+        draggable
+        onDragStart={(event) => {
+          onDragStart(event);
+          setIsDragging(true);
+        }}
+        onDragEnd={() => {
+          setIsDragging(false);
+          onDragEnd();
+        }}
+        className={`relative p-3.5 transition-opacity duration-150 ${isDragging ? "opacity-40" : ""}`}
+      >
       {/* 카드 배경 — 이동 버튼이 카드 가장자리에 걸치도록 내용과 분리된 층으로 둔다. */}
       <div
         className="absolute inset-0 rounded-xl border border-zinc-800/80 bg-zinc-900 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] transition-colors group-hover:border-zinc-700"
@@ -175,6 +194,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         >
           {initials}
         </span>
+      </div>
       </div>
       </div>
     </motion.div>

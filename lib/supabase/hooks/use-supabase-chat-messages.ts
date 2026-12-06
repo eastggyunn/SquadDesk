@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Assignee, ChatMessage } from "@/lib/types";
 import type { ChatMessageRow } from "@/lib/supabase/schema";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
+import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import * as chatRepo from "@/lib/supabase/repositories/chat";
+
+/** 메시지 목록 조회가 이 시간 안에 끝나지 않으면 끊고 「다시 시도」를 보여 준다 — 무한 로딩 대신. */
+const LOAD_TIMEOUT_MS = 12_000;
 
 interface UseSupabaseChatMessagesResult {
   messages: ChatMessage[];
@@ -16,6 +20,8 @@ interface UseSupabaseChatMessagesResult {
   /** 이전 전송이 아직 서버 응답을 기다리는 중이면 true — 호출부는 이 동안 새 전송을 막아야 한다. */
   isSending: boolean;
   retryRealtime: () => void;
+  /** 목록을 불러오지 못했을 때(시간 초과 포함) 다시 조회한다. */
+  retryLoad: () => void;
   /** 본인 메시지와 그 첨부를 지운다. 실패하면 error에 한국어 사유를 남긴다. */
   deleteMessage: (messageId: string) => Promise<void>;
   /** 삭제 요청이 진행 중인 메시지 id — 호출부는 이 동안 해당 행을 흐리게 보여준다. */
@@ -44,6 +50,7 @@ export function useSupabaseChatMessages(
   const [error, setError] = useState<string | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  const [loadToken, setLoadToken] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [deletingMessageIds, setDeletingMessageIds] = useState<ReadonlySet<string>>(() => new Set());
   const seenIds = useRef<Set<string>>(new Set());
@@ -56,13 +63,16 @@ export function useSupabaseChatMessages(
 
     if (!channelId) {
       setMessages([]);
+      setIsLoading(false); // 조회 도중 채널이 사라져도 「불러오는 중」에 멈추지 않게.
       seenIds.current = new Set();
       return;
     }
 
     setIsLoading(true);
     setError(null);
-    const supabase = getBrowserSupabaseClient();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+    const supabase = withAbortSignal(getBrowserSupabaseClient(), controller.signal);
     chatRepo
       .listMessages(supabase, channelId)
       .then((rows) => {
@@ -72,16 +82,25 @@ export function useSupabaseChatMessages(
       })
       .catch((err) => {
         if (ignore) return;
-        setError(err instanceof Error ? err.message : "메시지를 불러오지 못했습니다.");
+        setError(
+          controller.signal.aborted
+            ? "메시지를 불러오는 데 너무 오래 걸립니다. 다시 시도해 주세요."
+            : err instanceof Error
+              ? err.message
+              : "메시지를 불러오지 못했습니다."
+        );
       })
       .finally(() => {
+        clearTimeout(timeout);
         if (!ignore) setIsLoading(false);
       });
 
     return () => {
       ignore = true;
+      clearTimeout(timeout);
+      controller.abort();
     };
-  }, [channelId]);
+  }, [channelId, loadToken]);
 
   useEffect(() => {
     if (!channelId) return;
@@ -177,6 +196,8 @@ export function useSupabaseChatMessages(
     setRetryToken((token) => token + 1);
   }
 
+  const retryLoad = useCallback(() => setLoadToken((token) => token + 1), []);
+
   return {
     messages,
     isLoading,
@@ -185,6 +206,7 @@ export function useSupabaseChatMessages(
     sendMessage,
     isSending,
     retryRealtime,
+    retryLoad,
     deleteMessage,
     deletingMessageIds,
   };

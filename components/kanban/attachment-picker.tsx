@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
-import { Download, ExternalLink, Eye, UploadCloud, X } from "lucide-react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { Download, ExternalLink, Eye, RotateCw, X } from "lucide-react";
 import type { Attachment } from "@/lib/types";
 import { downloadMockAttachment } from "@/lib/mock-download";
 import { AttachmentIcon, inferAttachmentKind, isImageAttachment } from "./attachment-icon";
 import { AttachmentPreviewModal } from "@/components/ui/attachment-preview-modal";
+import { FileDropZone, type DropZoneBatch } from "@/components/ui/file-drop-zone";
+import type { UploadState } from "@/lib/hooks/use-attachment-upload-state";
+import { useUploadPercents } from "@/lib/upload-progress";
 
 interface AttachmentPickerProps {
   attachments: Attachment[];
@@ -27,6 +30,12 @@ interface AttachmentPickerProps {
    * 동작만 유지된다.
    */
   onResolvePreviewUrl?: (attachment: Attachment) => Promise<string>;
+  /**
+   * 주어지면(파일을 놓는 즉시 올리는 폼) 파일별 업로드 상태. 드롭존이 이 값으로 실제 진행률·완료·실패를
+   * 보여 주고, 실패한 파일은 목록에 "업로드 실패"와 다시 시도 버튼이 붙는다. 없으면(데모) 넣는 즉시 완료로 본다.
+   */
+  uploadStates?: Record<string, UploadState>;
+  onRetryUpload?: (attachmentId: string) => void;
   /** true면 드롭존/링크추가/삭제를 비활성화한다(업로드 중이거나 대상이 없을 때). */
   disabled?: boolean;
 }
@@ -50,8 +59,35 @@ export function AttachmentPicker({
   onFilesAdded,
   onDownload,
   onResolvePreviewUrl,
+  uploadStates,
+  onRetryUpload,
   disabled = false,
 }: AttachmentPickerProps) {
+  /** 드롭존이 보여 줄 마지막 묶음(한 번에 넣은 파일들). 앞 묶음에서 아직 끝나지 않은 파일은 이어서 보인다. */
+  const [batch, setBatch] = useState<{ key: number; files: { id: string; name: string }[] } | null>(null);
+  const batchIds = batch?.files.map((file) => file.id) ?? [];
+  const percents = useUploadPercents(batchIds);
+  const liveIds = new Set(attachments.map((attachment) => attachment.id));
+  const dropZoneBatch: DropZoneBatch | null = batch && {
+    key: batch.key,
+    isRealUpload: Boolean(uploadStates),
+    items: batch.files.flatMap((file, index) => {
+      const state = uploadStates?.[file.id];
+      // 목록에서 뺀 파일은 묶음에서도 뺀다(형식·용량에서 걸린 파일은 실패로 남긴다).
+      if (!liveIds.has(file.id) && state?.status !== "error") return [];
+      return [
+        {
+          id: file.id,
+          name: file.name,
+          status: state?.status ?? "done",
+          percent: (state?.status ?? "done") === "done" ? 100 : percents[index] ?? 0,
+          error: state?.error,
+          retryable: state?.retryable ?? false,
+        },
+      ];
+    }),
+  };
+
   const [linkInput, setLinkInput] = useState("");
   const [previewingAttachment, setPreviewingAttachment] = useState<Attachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -67,17 +103,23 @@ export function AttachmentPicker({
     }));
 
     onChange([...attachments, ...newAttachments]);
+    setBatch((prev) => {
+      const carried =
+        prev?.files.filter((file) => {
+          const status = uploadStates?.[file.id]?.status;
+          return status === "uploading" || (status === "error" && uploadStates?.[file.id]?.retryable);
+        }) ?? [];
+      return {
+        key: (prev?.key ?? 0) + 1,
+        files: [...carried, ...newAttachments.map(({ id, name }) => ({ id, name }))],
+      };
+    });
     onFilesAdded?.(newAttachments.map((attachment, index) => ({ attachment, file: files[index] })));
   }
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     addFiles(event.target.files);
     event.target.value = "";
-  }
-
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    addFiles(event.dataTransfer.files);
   }
 
   function handleAddLink() {
@@ -113,19 +155,18 @@ export function AttachmentPicker({
 
   return (
     <div>
-      <div
-        onClick={() => !disabled && fileInputRef.current?.click()}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={handleDrop}
-        aria-disabled={disabled}
-        className={`flex flex-col items-center gap-1.5 rounded-lg border-2 border-dashed border-zinc-700 bg-zinc-950/50 px-4 py-6 text-center transition-colors ${
-          disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:border-cyan-500/50 hover:bg-zinc-900"
-        }`}
-      >
-        <UploadCloud className="h-6 w-6 text-zinc-500" />
-        <p className="text-sm text-zinc-400">{dropzoneLabel}</p>
-        <p className="text-xs text-zinc-600">{dropzoneHint}</p>
-      </div>
+      <FileDropZone
+        onFiles={addFiles}
+        onClick={() => fileInputRef.current?.click()}
+        label={dropzoneLabel}
+        hint={dropzoneHint}
+        disabled={disabled}
+        batch={dropZoneBatch}
+        onRetry={
+          onRetryUpload &&
+          (() => dropZoneBatch?.items.forEach((item) => item.status === "error" && item.retryable && onRetryUpload(item.id)))
+        }
+      />
       <input
         ref={fileInputRef}
         type="file"
@@ -173,6 +214,22 @@ export function AttachmentPicker({
                   <AttachmentIcon kind={attachment.kind} className="h-4 w-4 shrink-0 text-cyan-400" />
                   <span className="truncate text-sm text-zinc-200">{attachment.name}</span>
                   {renderItemBadge?.(attachment)}
+                  {uploadStates?.[attachment.id]?.status === "error" && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-400">
+                      업로드 실패
+                      {onRetryUpload && (
+                        <button
+                          type="button"
+                          title="다시 올리기"
+                          aria-label={`${attachment.name} 다시 올리기`}
+                          onClick={() => onRetryUpload(attachment.id)}
+                          className="rounded-full p-0.5 transition-transform duration-150 hover:text-red-300 active:scale-90"
+                        >
+                          <RotateCw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </span>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {attachment.url && (

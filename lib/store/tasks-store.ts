@@ -4,9 +4,12 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Assignee, Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { MOCK_TASKS } from "@/lib/mock-tasks";
+import { addDays } from "@/lib/sprint-utils";
 
 export interface TaskDraft {
   title: string;
+  description?: string;
+  status: TaskStatus;
   assignee: Assignee;
   startDate?: string;
   dueDate?: string;
@@ -26,6 +29,8 @@ interface TasksState {
   moveTask: (taskId: string, toStatus: TaskStatus) => void;
   /** 스프린트가 지워졌을 때 소속 작업을 백로그로 돌린다(DB의 on delete set null과 같은 동작). */
   clearSprint: (sprintId: string) => void;
+  /** 스프린트 일정 일괄 이동 때 소속 작업의 날짜도 days일 민다. */
+  shiftDatesInSprints: (sprintIds: string[], days: number) => void;
 }
 
 export const useTasksStore = create<TasksState>()(
@@ -35,7 +40,7 @@ export const useTasksStore = create<TasksState>()(
 
       addTask: (draft) =>
         set((state) => ({
-          tasks: [...state.tasks, { id: crypto.randomUUID(), status: "Todo", ...draft }],
+          tasks: [...state.tasks, { id: crypto.randomUUID(), ...draft }],
         })),
 
       updateTask: (taskId, draft) =>
@@ -56,6 +61,19 @@ export const useTasksStore = create<TasksState>()(
       clearSprint: (sprintId) =>
         set((state) => ({
           tasks: state.tasks.map((task) => (task.sprintId === sprintId ? { ...task, sprintId: undefined } : task)),
+        })),
+
+      shiftDatesInSprints: (sprintIds, days) =>
+        set((state) => ({
+          tasks: state.tasks.map((task) =>
+            task.sprintId && sprintIds.includes(task.sprintId)
+              ? {
+                  ...task,
+                  startDate: task.startDate ? addDays(task.startDate, days) : undefined,
+                  dueDate: task.dueDate ? addDays(task.dueDate, days) : undefined,
+                }
+              : task
+          ),
         })),
     }),
     { name: TASKS_STORE_KEY }

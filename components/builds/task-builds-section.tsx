@@ -72,7 +72,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
                 transition={SPRING.collapse}
                 className="overflow-hidden"
               >
-                <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+                <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-2">
                   <span className="font-mono text-xs font-medium text-cyan-400">{build.version_label}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs text-zinc-200">{buildTitle(build)}</p>

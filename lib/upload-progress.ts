@@ -41,6 +41,16 @@ export function useUploadProgress(attachmentId: string): number | null {
   );
 }
 
+/** 여러 첨부의 진행률(모르면 0)을 한 번에 구독한다 — 드롭존이 여러 파일을 합친 진행률을 그린다. */
+export function useUploadPercents(attachmentIds: string[]): number[] {
+  const joined = useSyncExternalStore(
+    subscribe,
+    () => attachmentIds.map((id) => percentById.get(id) ?? 0).join(","),
+    () => ""
+  );
+  return joined ? joined.split(",").map(Number) : [];
+}
+
 /**
  * 지금 전송·저장 중인 업로드의 attachment id. 진행률(percentById)은 성공 후에도 100%로
  * 남으므로 "진행 중인가"는 따로 센다 — 페이지를 떠날 때 경고할지(UploadLeaveGuard) 판단용.

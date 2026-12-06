@@ -43,6 +43,8 @@ export function useTaskFormActions<T extends TaskFormState>({
     if (supabaseMode) {
       const input: TaskWriteInput = {
         title: values.title,
+        description: values.description,
+        status: values.status,
         assigneeId: values.assigneeId ?? "",
         priority: values.priority,
         startDate: values.startDate || undefined,
@@ -62,6 +64,8 @@ export function useTaskFormActions<T extends TaskFormState>({
 
     const draft: TaskDraft = {
       title: values.title,
+      description: values.description || undefined,
+      status: values.status,
       assignee: { name: values.assigneeName, role: values.assigneeRole },
       startDate: values.startDate || undefined,
       dueDate: values.dueDate || undefined,

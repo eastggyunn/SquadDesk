@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { SPRING } from "@/lib/motion";
+import { revealFrom } from "@/lib/motion";
 
 interface Coords {
   left?: number;
@@ -16,7 +16,8 @@ interface AnchoredPopoverProps {
   open: boolean;
   onClose: () => void;
   anchorRef: RefObject<HTMLElement>;
-  placement?: "top" | "bottom";
+  /** "right"는 트리거 오른쪽 옆으로 연다(왼쪽 레일 버튼용) — 이때 align은 세로 기준(start=위, end=아래 맞춤). */
+  placement?: "top" | "bottom" | "right";
   /** "end"면 트리거 오른쪽 끝에 맞춰 왼쪽으로 펼친다 — 화면 오른쪽 가장자리의 버튼용. */
   align?: "start" | "end";
   widthClassName?: string;
@@ -44,6 +45,11 @@ export function AnchoredPopover({
       const rect = anchorRef.current?.getBoundingClientRect();
       if (!rect) return;
 
+      if (placement === "right") {
+        const vertical = align === "end" ? { bottom: window.innerHeight - rect.bottom } : { top: rect.top };
+        setCoords({ left: rect.right + GAP, ...vertical });
+        return;
+      }
       const horizontal = align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left };
       if (placement === "top") {
         setCoords({ ...horizontal, bottom: window.innerHeight - rect.top + GAP });
@@ -90,26 +96,29 @@ export function AnchoredPopover({
 
   if (typeof document === "undefined") return null;
 
+  // 트리거 쪽에서 펼쳐지도록 — 옆으로 열리면 왼쪽 가장자리, 위로 열리면 아래, 아래로 열리면 위 가장자리가 기준.
+  // 드롭다운(Select)과 같은 revealFrom을 쓴다.
+  const reveal = revealFrom(placement === "right" ? "left" : placement === "top" ? "bottom" : "top", 16);
+  const transformOrigin =
+    placement === "right"
+      ? `0% ${align === "end" ? "100%" : "0%"}`
+      : `${align === "end" ? "100%" : "50%"} ${placement === "top" ? "100%" : "0%"}`;
+
   return createPortal(
     <AnimatePresence>
       {open && coords && (
         <motion.div
           ref={popoverRef}
-          initial={{ opacity: 0, scale: 0.95, y: placement === "top" ? 6 : -6 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: placement === "top" ? 6 : -6, transition: SPRING.exit }}
-          transition={SPRING.popover}
+          {...reveal}
           style={{
             position: "fixed",
             left: coords.left,
             right: coords.right,
             top: coords.top,
             bottom: coords.bottom,
-            // 트리거 쪽에서 펼쳐지도록 — 위로 열리면 아래 가장자리, 아래로 열리면 위 가장자리가 기준.
-            // 오른쪽 끝 정렬이면 가로 기준도 트리거가 있는 오른쪽 끝이다.
-            transformOrigin: `${align === "end" ? "100%" : "50%"} ${placement === "top" ? "100%" : "0%"}`,
+            transformOrigin,
           }}
-          className={`z-[80] ${widthClassName} rounded-xl border border-zinc-700 bg-zinc-900 p-3 shadow-2xl`}
+          className={`glass z-[80] ${widthClassName} rounded-2xl bg-surface-popover p-3 shadow-panel`}
         >
           {children}
         </motion.div>

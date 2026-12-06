@@ -60,6 +60,7 @@ export function mapTaskRowToTask(row: TaskRowWithRelations): Task {
   return {
     id: row.id,
     title: row.title,
+    description: row.description ?? undefined,
     status: row.status,
     priority: row.priority,
     assignee: mapUserRowToAssignee(row.assignee, UNASSIGNED),

@@ -16,7 +16,8 @@ interface UseSupabaseSyncedAssetsResult {
   error: string | null;
   addCategory: (label: string) => Promise<void>;
   removeCategory: (categoryId: string) => Promise<void>;
-  uploadAsset: (categoryId: string, file: File, sourceLabel: string, attachmentId: string) => Promise<void>;
+  /** 성공하면 null, 실패하면 한국어 사유를 돌려준다(카드가 그 자리에서 실패를 보여 준다). */
+  uploadAsset: (categoryId: string, file: File, sourceLabel: string, attachmentId: string) => Promise<string | null>;
   renameAsset: (categoryId: string, name: string) => Promise<void>;
 }
 
@@ -152,7 +153,7 @@ export function useSupabaseSyncedAssets(
   }
 
   async function uploadAsset(categoryId: string, file: File, sourceLabel: string, attachmentId: string) {
-    if (!projectId || !currentUserId) return;
+    if (!projectId || !currentUserId) return "활성 프로젝트가 없어 업로드할 수 없습니다.";
     setError(null);
     try {
       await syncedAssetsRepo.uploadAndSyncAsset(
@@ -165,8 +166,10 @@ export function useSupabaseSyncedAssets(
         attachmentId
       );
       await refetchAssetFor(categoryId);
+      return null;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "파일을 업로드하지 못했습니다.");
+      // 실패는 그 카드의 드롭존이 보여 주므로 위젯 맨 위 오류 문구로는 띄우지 않는다.
+      return err instanceof Error ? err.message : "파일을 업로드하지 못했습니다.";
     }
   }
 

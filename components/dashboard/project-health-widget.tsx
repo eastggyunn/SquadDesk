@@ -3,6 +3,8 @@
 import { AlertTriangle, Gauge, ListChecks } from "lucide-react";
 import type { Bug, Task } from "@/lib/types";
 import { ErrorAlert } from "@/components/ui/error-alert";
+import { AnimatedNumber } from "@/components/ui/animated-number";
+import { ProgressFill } from "@/components/ui/progress-fill";
 import { computeTaskCompletion, isMyOpenTask, isOpenCriticalBug } from "@/lib/dashboard-metrics";
 
 interface ProjectHealthWidgetProps {
@@ -56,16 +58,15 @@ export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, e
 
       <div className="mt-6">
         <div className="flex items-baseline justify-between">
-          <span className="text-4xl font-medium text-zinc-50">{percent}%</span>
+          <span className="text-4xl font-medium text-zinc-50">
+            <AnimatedNumber value={percent} />%
+          </span>
           <span className="text-xs text-zinc-500">
             전체 작업 진행률 · {done}/{total} 완료
           </span>
         </div>
         <div className="mt-3 h-3.5 w-full overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-cyan-400 transition-transform duration-300 ease-out"
-            style={{ transform: `translateX(${percent - 100}%)` }}
-          />
+          <ProgressFill percent={percent} />
         </div>
       </div>
 
@@ -73,13 +74,13 @@ export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, e
         <div className="flex items-center gap-2.5 rounded-lg border border-red-500/20 bg-red-500/[0.03] px-3 py-2.5">
           <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
           <p className="text-sm text-zinc-300">
-            열린 치명적 버그&nbsp;<span className="font-medium text-zinc-50">{openCriticalBugs}건</span>
+            열린 치명적 버그&nbsp;<span className="font-medium text-zinc-50"><AnimatedNumber value={openCriticalBugs} />건</span>
           </p>
         </div>
         <div className="flex items-center gap-2.5 rounded-lg bg-zinc-950/50 px-3 py-2.5">
           <ListChecks className="h-4 w-4 shrink-0 text-cyan-400" />
           <p className="text-sm text-zinc-300">
-            내 미완료 작업&nbsp;<span className="font-medium text-zinc-50">{myOpenTasks}건</span>
+            내 미완료 작업&nbsp;<span className="font-medium text-zinc-50"><AnimatedNumber value={myOpenTasks} />건</span>
           </p>
         </div>
       </div>

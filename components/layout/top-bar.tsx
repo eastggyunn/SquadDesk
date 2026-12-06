@@ -11,6 +11,7 @@ import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 import { NAV_ITEMS, isNavItemActive } from "./nav-items";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationBell } from "./notification-bell";
+import { CommandSearch } from "./command-search";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 
 const MAX_AVATARS = 5;
@@ -41,7 +42,7 @@ export function TopBar() {
   const hiddenCount = hasMounted ? memberNames.length - visible.length : 0;
 
   return (
-    <div className="mb-8 flex h-11 items-center justify-between gap-4 border-b border-zinc-800/60 pb-4">
+    <div className="mb-8 flex h-11 items-center justify-between gap-4 border-b border-surface-hairline pb-4">
       <p className="min-w-0 truncate text-sm text-zinc-500">
         {projectName}
         {pageLabel && (
@@ -53,13 +54,14 @@ export function TopBar() {
       </p>
 
       <div className="flex shrink-0 items-center gap-3">
+        <CommandSearch />
         <ThemeToggle />
         {supabaseMode && currentUser.id && <NotificationBell userId={currentUser.id} />}
         {visible.length > 0 && (
           <div className="flex shrink-0 items-center" aria-label={`멤버 ${memberNames.length}명`}>
             {visible.map((name) => (
               // 아바타 색이 반투명이라 겹친 부분이 비치지 않도록 불투명 바탕을 한 겹 깐다.
-              <span key={name} title={name} className="-ml-1.5 rounded-full bg-zinc-950 ring-2 ring-zinc-950 first:ml-0">
+              <span key={name} title={name} className="-ml-1.5 rounded-full bg-zinc-900 ring-2 ring-zinc-900 first:ml-0">
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(name)}`}
                 >
@@ -68,7 +70,7 @@ export function TopBar() {
               </span>
             ))}
             {hiddenCount > 0 && (
-              <span className="-ml-1.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] font-medium text-zinc-300 ring-2 ring-zinc-950">
+              <span className="-ml-1.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] font-medium text-zinc-300 ring-2 ring-zinc-900">
                 +{hiddenCount}
               </span>
             )}

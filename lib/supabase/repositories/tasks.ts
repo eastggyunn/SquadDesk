@@ -60,6 +60,8 @@ export async function listTasks(supabase: Client, projectId: string): Promise<Ta
 
 export interface TaskWriteInput {
   title: string;
+  description?: string;
+  status: TaskStatus;
   assigneeId: string;
   priority: TaskPriority;
   startDate?: string;
@@ -82,6 +84,8 @@ export async function createTask(
       project_id: projectId,
       reporter_id: reporterId,
       title: input.title,
+      description: input.description || null,
+      status: input.status,
       assignee_id: input.assigneeId,
       priority: input.priority,
       start_date: input.startDate || null,
@@ -113,6 +117,8 @@ export async function updateTask(
     .from("tasks")
     .update({
       title: input.title,
+      description: input.description || null,
+      status: input.status,
       assignee_id: input.assigneeId,
       priority: input.priority,
       start_date: input.startDate || null,

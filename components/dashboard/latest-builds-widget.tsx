@@ -28,7 +28,7 @@ export function LatestBuildsWidget({ projectId }: { projectId: string }) {
   }));
 
   return (
-    <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+    <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Package className="h-4 w-4 text-cyan-400" />

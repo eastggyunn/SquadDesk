@@ -99,8 +99,54 @@ interface AttachmentTarget {
 }
 
 /**
+ * 폼(작업·버그)이 파일을 놓는 즉시 Storage에 먼저 올려 둔 첨부(attachment id → storagePath).
+ * 아직 attachments 행이 없어 "어디에도 연결되지 않은" 파일이다. 폼을 저장하면 uploadAttachment가
+ * 다시 올리지 않고 행만 추가하고, 폼을 닫거나 목록에서 빼면 discardStagedUpload로 지운다.
+ * upload-progress처럼 모듈 단위로 둬 tasks/bugs 저장 경로에 따로 실어 나르지 않는다.
+ * (행이 없는 Storage 파일 삭제는 can_delete_attachment_object가 허용한다 — 00000000000019.)
+ */
+const stagedPaths = new Map<string, string>();
+
+/** 파일을 Storage에만 먼저 올린다(진행률은 id로 upload-progress에 알린다). 실패하면 한국어 메시지로 던진다. */
+export async function stageAttachmentUpload(
+  supabase: Client,
+  ctx: { projectId: string; id: string; file: File }
+): Promise<void> {
+  const validationError = validateAttachmentFile(ctx.file);
+  if (validationError) throw new Error(validationError);
+  const storagePath = buildStoragePath(ctx.projectId, ctx.id, ctx.file.name);
+  setUploadActive(ctx.id, true);
+  try {
+    await uploadFileOnly(supabase, ctx, storagePath);
+    stagedPaths.set(ctx.id, storagePath);
+  } finally {
+    setUploadActive(ctx.id, false);
+  }
+}
+
+/** Storage에만 올린다(진행률은 id로 알린다). 실패하면 진행률을 지워 재시도가 0%부터 보이게 하고 한국어 메시지로 던진다. */
+async function uploadFileOnly(supabase: Client, ctx: { id: string; file: File }, storagePath: string) {
+  try {
+    await uploadResumable(supabase, storagePath, ctx.file, (fraction) => reportUploadProgress(ctx.id, fraction));
+  } catch {
+    clearUploadProgress(ctx.id);
+    throw new Error(`파일 업로드에 실패했습니다: ${ctx.file.name}`);
+  }
+}
+
+/** 먼저 올려 두었지만 저장되지 않은 파일을 지운다(목록에서 뺐거나 폼을 닫았을 때). 없으면 아무것도 하지 않는다. */
+export async function discardStagedUpload(supabase: Client, attachmentId: string): Promise<void> {
+  const storagePath = stagedPaths.get(attachmentId);
+  clearUploadProgress(attachmentId);
+  if (!storagePath) return;
+  stagedPaths.delete(attachmentId);
+  await supabase.storage.from(ATTACHMENTS_BUCKET).remove([storagePath]);
+}
+
+/**
  * 파일을 Storage에 이어 올리기(uploadResumable)로 올리고 attachments 메타데이터 행을
- * 추가한다. 진행률은 첨부 id로 lib/upload-progress에 알린다. Storage 업로드는
+ * 추가한다. 이미 먼저 올려 둔 파일(stageAttachmentUpload)이면 다시 올리지 않고 행만 추가한다.
+ * 진행률은 첨부 id로 lib/upload-progress에 알린다. Storage 업로드는
  * 성공했는데 메타데이터 저장이 실패하면(예: 네트워크 끊김) 고아 Storage 파일이
  * 남지 않도록 업로드한 파일을 즉시 삭제(보상 처리)하고 에러를 던진다. 호출부가
  * 이후 자기만의 보상 처리를 해야 할 때(예: synced-assets.ts) storage_path를
@@ -112,6 +158,13 @@ export async function uploadAttachment(
 ): Promise<{ storagePath: string }> {
   const validationError = validateAttachmentFile(ctx.file);
   if (validationError) throw new Error(validationError);
+
+  const staged = stagedPaths.get(ctx.id);
+  if (staged) {
+    // 행을 넣다 실패하면 아래 보상 처리가 파일을 지우므로, 다시 시도할 때는 처음부터 올린다.
+    stagedPaths.delete(ctx.id);
+    return recordUpload(supabase, ctx, staged);
+  }
 
   const storagePath = buildStoragePath(ctx.projectId, ctx.id, ctx.file.name);
 
@@ -129,14 +182,16 @@ async function uploadAndRecord(
   storagePath: string
 ): Promise<{ storagePath: string }> {
   // 성공하면 진행률을 100%로 둔다 — 지우면 칩이 사라지기 직전 "업로드 중..."으로 깜빡인다.
-  // 정리는 표시하던 UploadingLabel이 언마운트될 때 한다. 실패하면 바로 지워 재시도가 0%부터 보이게 한다.
-  try {
-    await uploadResumable(supabase, storagePath, ctx.file, (fraction) => reportUploadProgress(ctx.id, fraction));
-  } catch {
-    clearUploadProgress(ctx.id);
-    throw new Error(`파일 업로드에 실패했습니다: ${ctx.file.name}`);
-  }
+  // 정리는 표시하던 UploadingLabel이 언마운트될 때 한다.
+  await uploadFileOnly(supabase, ctx, storagePath);
+  return recordUpload(supabase, ctx, storagePath);
+}
 
+async function recordUpload(
+  supabase: Client,
+  ctx: AttachmentTarget & { id: string; file: File },
+  storagePath: string
+): Promise<{ storagePath: string }> {
   const { error: insertError } = await supabase.from("attachments").insert({
     id: ctx.id,
     project_id: ctx.projectId,

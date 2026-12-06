@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, Github, Info, Package, Plus, Settings2 } from "lucide-react";
+import { CheckCircle2, Info, Package, Plus } from "lucide-react";
 import type { ProjectRepositoryRow } from "@/lib/supabase/schema";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
@@ -20,7 +20,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { primaryButton } from "@/components/ui/button-styles";
 import { SPRING } from "@/lib/motion";
-import { ALL_SPRINTS, BuildList } from "./build-list";
+import { ALL_FILTER, BuildList } from "./build-list";
+import { BuildsPanel } from "./builds-panel";
 import { ConnectRepositoryModal } from "./connect-repository-modal";
 import { RepositorySettingsModal } from "./repository-settings-modal";
 
@@ -59,7 +60,9 @@ export function BuildsView() {
   const [callbackError, setCallbackError] = useState<string | null>(null);
   const [connectedMessage, setConnectedMessage] = useState<string | null>(null);
   const [highlightBuildId, setHighlightBuildId] = useState<string | null>(null);
-  const [sprintFilter, setSprintFilter] = useState(ALL_SPRINTS);
+  const [repositoryFilter, setRepositoryFilter] = useState(ALL_FILTER);
+  const [branchFilter, setBranchFilter] = useState(ALL_FILTER);
+  const [sprintFilter, setSprintFilter] = useState(ALL_FILTER);
   const [settingsRepository, setSettingsRepository] = useState<ProjectRepositoryRow | null>(null);
 
   // 설치 콜백(?connect= / ?github=), 다운로드 실패(?download=), 빌드 알림(?build=),
@@ -97,6 +100,16 @@ export function BuildsView() {
   // 설정 변경·해제는 연결한 본인과 owner만(RLS도 같은 규칙) — 나머지에겐 버튼을 보이지 않는다.
   const canManage = (repo: ProjectRepositoryRow) =>
     !repo.disconnected_at && !isGuest && (repo.connected_by === currentUserId || activeProject?.role === "owner");
+  const describeRepository = (repo: ProjectRepositoryRow) =>
+    [
+      repo.repo_full_name,
+      repo.disconnected_at ? "연결 해제됨" : BUILD_SOURCE_LABELS[repo.build_source],
+      repo.workflow_path?.split("/").pop(),
+      repo.branch_filter,
+      `연결: ${memberName(repo.connected_by)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
   function openModal() {
     setModalInstallationId(null);
@@ -138,62 +151,18 @@ export function BuildsView() {
         )}
       </AnimatePresence>
 
-      {repositories.length === 0 ? (
-        !isLoading && (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-800 px-6 py-14 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-800/60 text-zinc-400">
-              <Package className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-sm font-medium text-zinc-200">아직 연결된 저장소가 없습니다</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                GitHub 저장소를 연결하면 push할 때마다 성공한 빌드가 여기에 자동으로 올라옵니다.
-              </p>
-            </div>
+      {repositories.length === 0 && !isLoading && (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-800 px-6 py-14 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-800/60 text-zinc-400">
+            <Package className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-sm font-medium text-zinc-200">아직 연결된 저장소가 없습니다</p>
+            <p className="mt-1 text-xs text-zinc-500">
+              GitHub 저장소를 연결하면 push할 때마다 성공한 빌드가 여기에 자동으로 올라옵니다.
+            </p>
           </div>
-        )
-      ) : (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-zinc-300">연결된 저장소</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {repositories.map((repo) => (
-              <li
-                key={repo.id}
-                className={`rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 ${repo.disconnected_at ? "opacity-50" : ""}`}
-              >
-                <div className="flex items-center gap-2">
-                  <Github className="h-4 w-4 shrink-0 text-zinc-400" />
-                  <a
-                    href={`https://github.com/${repo.repo_full_name}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate text-sm font-medium text-zinc-100 hover:text-cyan-400"
-                  >
-                    {repo.repo_full_name}
-                  </a>
-                  {repo.disconnected_at && <span className="shrink-0 text-xs text-zinc-500">연결 해제됨</span>}
-                  {canManage(repo) && (
-                    <button
-                      type="button"
-                      onClick={() => setSettingsRepository(repo)}
-                      aria-label={`${repo.repo_full_name} 설정`}
-                      title="저장소 설정"
-                      className="ml-auto rounded-lg p-1 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 active:scale-90"
-                    >
-                      <Settings2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-                <p className="mt-1 truncate text-xs text-zinc-500">
-                  {BUILD_SOURCE_LABELS[repo.build_source]}
-                  {repo.workflow_path && ` · ${repo.workflow_path.split("/").pop()}`}
-                  {repo.branch_filter && ` · ${repo.branch_filter}`}
-                  {` · 연결: ${memberName(repo.connected_by)}`}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
+        </div>
       )}
 
       {repositories.length > 0 && (
@@ -205,10 +174,29 @@ export function BuildsView() {
           links={links}
           tasks={tasks}
           sprints={sprints}
+          repositoryFilter={repositoryFilter}
+          branchFilter={branchFilter}
           sprintFilter={sprintFilter}
-          onSprintFilterChange={setSprintFilter}
           onLink={(buildId, target) => void link(buildId, target)}
           onUnlink={(linkId) => void unlink(linkId)}
+        />
+      )}
+
+      {repositories.length > 0 && (
+        <BuildsPanel
+          builds={builds}
+          links={links}
+          repositories={repositories}
+          sprints={sprints}
+          repositoryFilter={repositoryFilter}
+          onRepositoryFilterChange={setRepositoryFilter}
+          branchFilter={branchFilter}
+          onBranchFilterChange={setBranchFilter}
+          sprintFilter={sprintFilter}
+          onSprintFilterChange={setSprintFilter}
+          describeRepository={describeRepository}
+          canManage={canManage}
+          onOpenSettings={setSettingsRepository}
         />
       )}
 
@@ -246,7 +234,7 @@ export function BuildsView() {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+    <div className="flex items-start gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-3">
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
       <p className="text-sm text-zinc-400">{children}</p>
     </div>

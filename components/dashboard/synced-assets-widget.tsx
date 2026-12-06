@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Download, Eye, History, Pencil, Plus, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
 import {
@@ -19,8 +19,10 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { createAttachmentPreviewUrl, downloadAttachment } from "@/lib/supabase/repositories/attachments";
 import type { AssetSyncHistoryEntry } from "@/lib/supabase/repositories/synced-assets";
 import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { ErrorAlert } from "@/components/ui/error-alert";
-import { UploadingLabel } from "@/components/ui/uploading-label";
+import { FileDropZone, type DropZoneBatch } from "@/components/ui/file-drop-zone";
+import { useUploadProgress } from "@/lib/upload-progress";
 import { AttachmentPreviewModal } from "@/components/ui/attachment-preview-modal";
 import { AssetVersionHistoryModal } from "./asset-version-history-modal";
 import { AssetVersionCompareModal } from "./asset-version-compare-modal";
@@ -52,7 +54,9 @@ export function SyncedAssetsWidget() {
 
   const [isAdding, setIsAdding] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [uploading, setUploading] = useState<{ categoryId: string; attachmentId: string } | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  /** 카테고리별 마지막 업로드 — 카드의 드롭존이 진행률·완료·실패를 그 자리에서 보여 준다. */
+  const [uploads, setUploads] = useState<Record<string, CardUpload>>({});
   const [pendingDeleteCategoryId, setPendingDeleteCategoryId] = useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
 
@@ -77,15 +81,22 @@ export function SyncedAssetsWidget() {
   }
 
   function handleUpload(categoryId: string, file: File) {
+    if (uploads[categoryId]?.status === "uploading") return;
+    // 첨부 id를 여기서 만들어 카드가 이 업로드의 진행률을 구독할 수 있게 한다.
+    const attachmentId = crypto.randomUUID();
+    const base = { key: Date.now(), attachmentId, file };
+    const settle = (error: string | null) =>
+      setUploads((prev) =>
+        prev[categoryId]?.attachmentId === attachmentId
+          ? { ...prev, [categoryId]: { ...base, status: error ? "error" : "done", error: error ?? undefined } }
+          : prev
+      );
     if (supabaseMode) {
-      // 첨부 id를 여기서 만들어 카드가 이 업로드의 진행률을 구독할 수 있게 한다.
-      const attachmentId = crypto.randomUUID();
-      setUploading({ categoryId, attachmentId });
-      supabaseAssets
-        .uploadAsset(categoryId, file, DASHBOARD_UPLOAD_SOURCE, attachmentId)
-        .finally(() => setUploading(null));
+      setUploads((prev) => ({ ...prev, [categoryId]: { ...base, status: "uploading" } }));
+      supabaseAssets.uploadAsset(categoryId, file, DASHBOARD_UPLOAD_SOURCE, attachmentId).then(settle);
       return;
     }
+    setUploads((prev) => ({ ...prev, [categoryId]: { ...base, status: "done" } }));
     mockSyncAsset(
       categoryId,
       { id: crypto.randomUUID(), name: file.name, kind: inferAttachmentKind(file.name) },
@@ -118,7 +129,7 @@ export function SyncedAssetsWidget() {
 
   return (
     <HydrationGate>
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <RefreshCw className="h-4 w-4 text-cyan-400" />
@@ -135,9 +146,11 @@ export function SyncedAssetsWidget() {
             </button>
           )}
           <button
+            ref={addButtonRef}
             type="button"
             onClick={() => setIsAdding((prev) => !prev)}
-            className="flex items-center gap-1 text-xs font-medium text-cyan-400 transition-colors hover:text-cyan-300"
+            aria-expanded={isAdding}
+            className="flex items-center gap-1 text-xs font-medium text-cyan-400 transition-[color,transform] duration-150 hover:text-cyan-300 active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
             카테고리 추가
@@ -151,37 +164,38 @@ export function SyncedAssetsWidget() {
         </div>
       )}
 
-      <AnimatePresence initial={false}>
-        {isAdding && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={SPRING.collapse}
-            className="overflow-hidden"
+      {/* 카테고리 이름은 짧아서 버튼 바로 아래 작은 팝업으로 받는다(Enter로 추가, Esc·바깥 클릭으로 닫기). */}
+      <AnchoredPopover
+        open={isAdding}
+        onClose={() => setIsAdding(false)}
+        anchorRef={addButtonRef}
+        placement="bottom"
+        align="end"
+        widthClassName="w-64"
+      >
+        <p className="px-0.5 pb-2 text-[11px] font-medium text-zinc-500">새 카테고리</p>
+        <div className="flex items-center gap-1.5">
+          <input
+            autoFocus
+            value={newCategoryName}
+            disabled={isAddingCategory}
+            maxLength={24}
+            onChange={(event) => setNewCategoryName(event.target.value)}
+            onKeyDown={handleInputKeyDown}
+            placeholder="예: 사운드, 기획 문서"
+            aria-label="새 카테고리 이름"
+            className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 transition-opacity duration-150 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
+          />
+          <button
+            type="button"
+            onClick={handleCreateCategory}
+            disabled={isAddingCategory || !newCategoryName.trim()}
+            className={`shrink-0 ${primaryButtonSm}`}
           >
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                autoFocus
-                value={newCategoryName}
-                disabled={isAddingCategory}
-                onChange={(event) => setNewCategoryName(event.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder="예: 사운드 파일, 기획 문서"
-                className="flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 transition-opacity duration-150 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={handleCreateCategory}
-                disabled={isAddingCategory}
-                className={`shrink-0 ${primaryButtonSm}`}
-              >
-                {isAddingCategory ? "저장 중..." : "추가"}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {isAddingCategory ? "저장 중..." : "추가"}
+          </button>
+        </div>
+      </AnchoredPopover>
 
       {supabaseMode && supabaseAssets.isLoading ? (
         <p className="mt-4 py-6 text-center text-xs text-zinc-600">불러오는 중입니다...</p>
@@ -194,9 +208,7 @@ export function SyncedAssetsWidget() {
                 category={category}
                 asset={assets[category.id]}
                 isSupabaseMode={supabaseMode}
-                uploadingAttachmentId={
-                  supabaseMode && uploading?.categoryId === category.id ? uploading.attachmentId : null
-                }
+                upload={uploads[category.id]}
                 onUpload={handleUpload}
                 onRename={handleRename}
                 onRemoveCategory={() => setPendingDeleteCategoryId(category.id)}
@@ -224,12 +236,20 @@ export function SyncedAssetsWidget() {
   );
 }
 
+interface CardUpload {
+  key: number;
+  attachmentId: string;
+  file: File;
+  status: "uploading" | "done" | "error";
+  error?: string;
+}
+
 interface SyncedAssetCardProps {
   category: SyncedAssetCategory;
   asset: SyncedAsset | undefined;
   isSupabaseMode: boolean;
-  /** 이 카드에서 업로드 중인 첨부 id(없으면 null). */
-  uploadingAttachmentId: string | null;
+  /** 이 카드의 마지막 업로드(없으면 undefined). */
+  upload: CardUpload | undefined;
   onUpload: (categoryId: string, file: File) => void;
   onRename: (categoryId: string, name: string) => void;
   onRemoveCategory: () => void;
@@ -239,14 +259,29 @@ function SyncedAssetCard({
   category,
   asset,
   isSupabaseMode,
-  uploadingAttachmentId,
+  upload,
   onUpload,
   onRename,
   onRemoveCategory,
 }: SyncedAssetCardProps) {
-  const isUploading = uploadingAttachmentId !== null;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
+  const percent = useUploadProgress(upload?.attachmentId ?? "");
+  const batch: DropZoneBatch | null = upload
+    ? {
+        key: upload.key,
+        isRealUpload: isSupabaseMode,
+        items: [
+          {
+            id: upload.attachmentId,
+            name: upload.file.name,
+            status: upload.status,
+            percent: upload.status === "uploading" ? percent ?? 0 : 100,
+            error: upload.error,
+            retryable: true,
+          },
+        ],
+      }
+    : null;
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -262,13 +297,6 @@ function SyncedAssetCard({
     if (file) onUpload(category.id, file);
   }
 
-  function handleDrop(event: DragEvent<HTMLLIElement>) {
-    event.preventDefault();
-    setIsDragOver(false);
-    if (isUploading) return;
-    const file = event.dataTransfer.files?.[0];
-    if (file) onUpload(category.id, file);
-  }
 
   function startRename() {
     if (!asset) return;
@@ -319,156 +347,135 @@ function SyncedAssetCard({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={SPRING.collapse}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setIsDragOver(true);
-      }}
-      onDragLeave={() => setIsDragOver(false)}
-      onDrop={handleDrop}
-      className={`relative flex items-center justify-between gap-3 rounded-lg border p-3 pr-9 transition-colors ${
-        isDragOver ? "border-cyan-500/60 bg-cyan-500/5" : "border-transparent bg-zinc-950/50"
-      }`}
+      className="relative"
     >
       <input ref={fileInputRef} type="file" onChange={handleFileInputChange} className="hidden" />
-
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-zinc-500">{category.label}</p>
-        <AnimatePresence initial={false}>
-          {uploadingAttachmentId !== null ? (
-            <motion.p
-              key="uploading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mt-1 flex items-center gap-1.5 text-sm text-zinc-500"
-            >
-              <UploadCloud className="h-3.5 w-3.5 shrink-0 animate-pulse" />
-              <UploadingLabel attachmentId={uploadingAttachmentId} />
-            </motion.p>
-          ) : asset ? (
-            <motion.div
-              key="filled"
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={SPRING.collapse}
-            >
-              {isRenaming ? (
-                <div className="mt-1 flex items-center gap-1">
-                  <input
-                    autoFocus
-                    value={renameValue}
-                    onChange={(event) => setRenameValue(event.target.value)}
-                    onKeyDown={handleRenameKeyDown}
-                    onBlur={commitRename}
-                    className="min-w-0 flex-1 rounded border border-cyan-600 bg-zinc-950 px-1.5 py-0.5 text-sm text-zinc-100 focus:outline-none"
-                  />
+      {/* 카드 전체가 드롭존이다 — 끌어 오면 파일 칩이 따라오고, 놓으면 실제 업로드 진행률·완료·실패를 그 자리에서 보여 준다.
+          비어 있으면 눌러서 파일을 고르고, 채워져 있으면 평소엔 에셋 정보를 보여 준다. */}
+      <FileDropZone
+        variant="compact"
+        className="pr-9"
+        label={category.label}
+        hint="클릭하거나 끌어 놓아 업로드"
+        onFiles={(files) => onUpload(category.id, files[0])}
+        onClick={asset ? undefined : () => fileInputRef.current?.click()}
+        batch={batch}
+        onRetry={upload ? () => onUpload(category.id, upload.file) : undefined}
+      >
+        {asset ? (
+          <div className="flex w-full items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-zinc-500">{category.label}</p>
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.97 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={SPRING.collapse}
+                  >
+                    {isRenaming ? (
+                      <div className="mt-1 flex items-center gap-1">
+                        <input
+                          autoFocus
+                          value={renameValue}
+                          onChange={(event) => setRenameValue(event.target.value)}
+                          onKeyDown={handleRenameKeyDown}
+                          onBlur={commitRename}
+                          className="min-w-0 flex-1 rounded border border-cyan-600 bg-zinc-950 px-1.5 py-0.5 text-sm text-zinc-100 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={commitRename}
+                          title="이름 저장"
+                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => setIsRenaming(false)}
+                          title="취소"
+                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-red-400 active:scale-90"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <AttachmentIcon kind={asset.attachment.kind} className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                        {asset.attachment.url ? (
+                          <a
+                            href={asset.attachment.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate text-sm text-zinc-100 underline-offset-2 hover:text-cyan-400 hover:underline"
+                          >
+                            {asset.attachment.name}
+                          </a>
+                        ) : (
+                          <span className="truncate text-sm text-zinc-100">{asset.attachment.name}</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={startRename}
+                          title="이름 수정"
+                          className="shrink-0 rounded p-0.5 text-zinc-600 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                    <p className="mt-0.5 truncate text-[11px] text-zinc-600">
+                      {asset.sourceLabel} · {asset.updatedAt}
+                    </p>
+                    {downloadError && <p className="mt-0.5 text-[11px] text-red-400">{downloadError}</p>}
+                  </motion.div>
+            </div>
+            {!isRenaming && (
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="파일 교체 업로드"
+                  className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
+                >
+                  <UploadCloud className="h-4 w-4" />
+                </button>
+                {isSupabaseMode && isImageAttachment(asset.attachment) && asset.attachment.storagePath && (
                   <button
                     type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={commitRename}
-                    title="이름 저장"
-                    className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                    onClick={() => setIsPreviewingCurrent(true)}
+                    title="미리보기"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                   </button>
+                )}
+                {canDownload && (
                   <button
                     type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => setIsRenaming(false)}
-                    title="취소"
-                    className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-red-400 active:scale-90"
+                    onClick={handleDownload}
+                    title="다운로드"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Download className="h-4 w-4" />
                   </button>
-                </div>
-              ) : (
-                <div className="mt-1 flex items-center gap-1.5">
-                  <AttachmentIcon kind={asset.attachment.kind} className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                  {asset.attachment.url ? (
-                    <a
-                      href={asset.attachment.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="truncate text-sm text-zinc-100 underline-offset-2 hover:text-cyan-400 hover:underline"
-                    >
-                      {asset.attachment.name}
-                    </a>
-                  ) : (
-                    <span className="truncate text-sm text-zinc-100">{asset.attachment.name}</span>
-                  )}
+                )}
+                {isSupabaseMode && (
                   <button
                     type="button"
-                    onClick={startRename}
-                    title="이름 수정"
-                    className="shrink-0 rounded p-0.5 text-zinc-600 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                    onClick={() => setDialog({ type: "history" })}
+                    title="버전 이력"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
                   >
-                    <Pencil className="h-3 w-3" />
+                    <History className="h-4 w-4" />
                   </button>
-                </div>
-              )}
-              <p className="mt-0.5 truncate text-[11px] text-zinc-600">
-                {asset.sourceLabel} · {asset.updatedAt}
-              </p>
-              {downloadError && <p className="mt-0.5 text-[11px] text-red-400">{downloadError}</p>}
-            </motion.div>
-          ) : (
-            <motion.button
-              key="empty"
-              type="button"
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={SPRING.collapse}
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600 transition-transform duration-150 hover:text-cyan-400 active:scale-[0.98]"
-            >
-              <UploadCloud className="h-3.5 w-3.5 shrink-0" />
-              클릭하거나 드래그해서 업로드
-            </motion.button>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {asset && !isRenaming && !isUploading && (
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="파일 교체 업로드"
-            className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
-          >
-            <UploadCloud className="h-4 w-4" />
-          </button>
-          {isSupabaseMode && asset && isImageAttachment(asset.attachment) && asset.attachment.storagePath && (
-            <button
-              type="button"
-              onClick={() => setIsPreviewingCurrent(true)}
-              title="미리보기"
-              className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
-            >
-              <Eye className="h-4 w-4" />
-            </button>
-          )}
-          {canDownload && (
-            <button
-              type="button"
-              onClick={handleDownload}
-              title="다운로드"
-              className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
-            >
-              <Download className="h-4 w-4" />
-            </button>
-          )}
-          {isSupabaseMode && asset && (
-            <button
-              type="button"
-              onClick={() => setDialog({ type: "history" })}
-              title="버전 이력"
-              className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
-            >
-              <History className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      )}
+                )}
+              </div>
+            )}
+          </div>
+        ) : undefined}
+      </FileDropZone>
 
       <button
         type="button"

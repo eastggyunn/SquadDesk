@@ -13,11 +13,12 @@ import { useSupabaseTaskComments } from "@/lib/supabase/hooks/use-supabase-task-
 import { useTaskCommentsStore } from "@/lib/store/task-comments-store";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 import {
+  buildMentionPattern,
   extractMentionedIds,
-  MentionPopover,
   MOCK_MENTION_MEMBERS,
   type MentionMember,
 } from "@/components/chat/mention-popover";
+import { MentionTextarea, type MentionTextareaHandle } from "@/components/chat/mention-textarea";
 import { DeleteConfirmModal } from "./delete-confirm-modal";
 
 interface TaskCommentsProps {
@@ -30,8 +31,8 @@ interface TaskCommentsProps {
 /** "@이름" 부분을 강조해 그린다. 실제로 멘션으로 저장된 이름만 강조한다(본문에 우연히 쓴 @는 그대로). */
 function renderContent(content: string, mentionedNames: string[]): ReactNode {
   if (mentionedNames.length === 0) return content;
-  const escaped = mentionedNames.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const parts = content.split(new RegExp(`(@(?:${escaped.join("|")}))`, "g"));
+  const pattern = buildMentionPattern(mentionedNames)!;
+  const parts = content.split(new RegExp(`(${pattern.source})`, "g"));
   return parts.map((part, index) =>
     index % 2 === 1 ? (
       <span key={index} className="rounded bg-cyan-500/15 px-0.5 font-medium text-cyan-400">
@@ -120,11 +121,9 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
   const nameById = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
 
   const [draft, setDraft] = useState("");
-  const [isMentionOpen, setIsMentionOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TaskComment | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const mentionButtonRef = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<MentionTextareaHandle>(null);
 
   async function submit() {
     const content = draft.trim();
@@ -152,20 +151,6 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     submit();
-  }
-
-  function handleMentionButtonClick() {
-    if (!draft.endsWith("@")) setDraft((prev) => `${prev}@`);
-    setIsMentionOpen(true);
-  }
-
-  function handleMentionSelect(name: string) {
-    setDraft((prev) => {
-      const atIndex = prev.lastIndexOf("@");
-      return atIndex === -1 ? `${prev}@${name} ` : `${prev.slice(0, atIndex)}@${name} `;
-    });
-    setIsMentionOpen(false);
-    textareaRef.current?.focus();
   }
 
   function confirmDelete() {
@@ -203,23 +188,21 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
 
       <form onSubmit={handleSubmit} className="mt-4">
         <div className="rounded-xl border border-zinc-700 bg-zinc-950 transition-colors focus-within:border-cyan-500">
-          <textarea
-            ref={textareaRef}
+          <MentionTextarea
+            ref={composerRef}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={setDraft}
             onKeyDown={handleKeyDown}
-            rows={2}
+            members={members}
             placeholder="댓글 남기기 (Enter 전송, Shift+Enter 줄바꿈)"
             aria-label="댓글 입력"
-            className="max-h-40 w-full resize-none bg-transparent px-4 pb-1 pt-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
           />
           <div className="flex items-center justify-between px-2 pb-2">
             <button
-              ref={mentionButtonRef}
               type="button"
               title="멘션"
               aria-label="멤버 멘션"
-              onClick={handleMentionButtonClick}
+              onClick={() => composerRef.current?.startMention()}
               className="rounded-md p-1.5 text-zinc-500 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-90"
             >
               <AtSign className="h-4 w-4" />
@@ -230,14 +213,6 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
           </div>
         </div>
       </form>
-
-      <MentionPopover
-        open={isMentionOpen}
-        onClose={() => setIsMentionOpen(false)}
-        anchorRef={mentionButtonRef}
-        onSelect={handleMentionSelect}
-        members={members}
-      />
 
       <DeleteConfirmModal
         open={pendingDelete !== null}

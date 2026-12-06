@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup } from "framer-motion";
-import { Plus, Settings2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { Sprint, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { useTasksStore } from "@/lib/store/tasks-store";
@@ -23,14 +23,13 @@ import { PRIORITY_ORDER } from "./priority-badge";
 import { TaskFormDrawer, type TaskFormValues } from "./task-form-drawer";
 import { ConfirmMoveModal } from "./confirm-move-modal";
 import { DeleteConfirmModal } from "./delete-confirm-modal";
-import { primaryButton, secondaryButtonSm } from "@/components/ui/button-styles";
+import { primaryButton } from "@/components/ui/button-styles";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
-import { daysLeftInSprint, findCurrentSprint, formatSprintRange } from "@/lib/sprint-utils";
+import { describeSprintPhase, findCurrentSprint, formatSprintRange, getSprintPhase } from "@/lib/sprint-utils";
 import { SprintManagerModal } from "./sprint-manager-modal";
-import { SprintBuildsLink } from "@/components/builds/sprint-builds-link";
+import { SprintPanel } from "./sprint-panel";
 import { PageHeader } from "@/components/layout/page-header";
-import { Select } from "@/components/ui/select";
 
 interface FormState {
   mode: "create" | "edit";
@@ -42,12 +41,14 @@ interface PendingMove {
   toStatus: TaskStatus;
 }
 
-/** "스프린트 14 · 10월 1일 – 10월 14일 · 9일 남음" */
+/** "스프린트 14 · 10월 1일 – 10월 14일 · 9일 남음" (기간 미정이면 "M3 · 기간 미정") */
 function describeSprint(sprint: Sprint) {
-  const daysLeft = daysLeftInSprint(sprint);
-  const status = daysLeft === null ? "시작 전" : daysLeft === 0 ? "종료됨" : `${daysLeft}일 남음`;
-  return `${sprint.name} · ${formatSprintRange(sprint)} · ${status}`;
+  if (getSprintPhase(sprint) === "undated") return `${sprint.name} · 기간 미정`;
+  return `${sprint.name} · ${formatSprintRange(sprint)} · ${describeSprintPhase(sprint)}`;
 }
+
+/** 드래그 중인 카드 id를 dataTransfer에 담는 형식. 다른 곳에서 끌어온 텍스트와 구분한다. */
+const TASK_DRAG_TYPE = "application/x-squaddesk-task";
 
 export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null }) {
   const supabaseMode = isSupabaseConfigured();
@@ -81,6 +82,8 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
 
   const knownSprintIds = useMemo(() => new Set(sprints.map((sprint) => sprint.id)), [sprints]);
   const currentSprint = hasMounted ? findCurrentSprint(sprints) : null;
+  // 자동 선택은 곧 시작할 스프린트일 수도 있다 — 「진행 중」 표시는 오늘이 기간 안일 때만 붙인다.
+  const runningSprintId = currentSprint && getSprintPhase(currentSprint) === "running" ? currentSprint.id : null;
   // 고른 스프린트가 삭제됐으면 자동 선택으로 돌아간다.
   const selection =
     sprintSelection && (sprintSelection === "all" || sprintSelection === "backlog" || knownSprintIds.has(sprintSelection))
@@ -95,12 +98,14 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     return tasks.filter((task) => task.sprintId === selection);
   }, [tasks, selection, knownSprintIds]);
   const doneCount = sprintTasks.filter((task) => task.status === "Done").length;
-  const progressPercent = sprintTasks.length > 0 ? Math.round((doneCount / sprintTasks.length) * 100) : 0;
 
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
   const [formState, setFormState] = useState<FormState | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  /** 카드를 끌고 있는 동안 놓을 수 있는 칸(상태) — 칸을 강조하는 데 쓴다. */
+  const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null);
+  const isTasksLoading = supabaseMode && supabaseTasks.isLoading;
 
   // 알림(NotificationBell)에서 /kanban?task=<id>로 들어오면 그 작업 서랍을 연다. 작업이 목록에
   // 들어온 뒤에 한 번만 열고 주소에서 지운다 — 서랍을 닫은 뒤 새로고침해도 다시 열리지 않게.
@@ -139,11 +144,23 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     setPendingMove({ taskId: task.id, toStatus });
   }
 
+  function moveTask(taskId: string, toStatus: TaskStatus) {
+    if (supabaseMode) supabaseTasks.moveTask(taskId, toStatus);
+    else mockMoveTask(taskId, toStatus);
+  }
+
   function confirmMove() {
     if (!pendingMove) return;
-    if (supabaseMode) supabaseTasks.moveTask(pendingMove.taskId, pendingMove.toStatus);
-    else mockMoveTask(pendingMove.taskId, pendingMove.toStatus);
+    moveTask(pendingMove.taskId, pendingMove.toStatus);
     setPendingMove(null);
+  }
+
+  /** 카드를 다른 칸에 놓으면 확인 없이 바로 그 상태로 옮긴다 — 끌어 놓기 자체가 분명한 의도라서. */
+  function handleDrop(status: TaskStatus, taskId: string) {
+    // 카드가 다른 칸으로 옮겨 가며 다시 마운트되면 원래 카드의 dragend가 안 올 수 있어 여기서도 끈다.
+    setDropStatus(null);
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    if (task && task.status !== status) moveTask(task.id, status);
   }
 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
@@ -183,62 +200,50 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Select
-          id="sprint-filter"
-          aria-label="스프린트 선택"
-          value={selection}
-          onChange={setSprintSelection}
-          options={[
-            ...sprints.map((sprint) => ({
-              value: sprint.id,
-              triggerLabel: sprint.name,
-              label: (
-                <span className="flex items-center gap-2">
-                  {sprint.name}
-                  {sprint.id === currentSprint?.id && (
-                    <span className="rounded-full bg-cyan-500/15 px-1.5 text-[11px] font-medium text-cyan-300">
-                      진행 중
-                    </span>
-                  )}
-                </span>
-              ),
-            })),
-            { value: "backlog", label: "백로그" },
-            { value: "all", label: "전체 작업" },
-          ]}
-          wrapperClassName="shrink-0"
-          className="min-w-[9rem] rounded-xl border border-zinc-800 bg-zinc-900/40 px-3 py-2 text-xs font-medium text-zinc-200 focus:border-cyan-500 focus:outline-none"
-        />
+      <SprintPanel
+        sprints={sprints}
+        tasks={tasks}
+        knownSprintIds={knownSprintIds}
+        runningSprintId={runningSprintId}
+        selection={selection}
+        onSelect={setSprintSelection}
+        selectedSprint={selectedSprint}
+        doneCount={doneCount}
+        totalCount={sprintTasks.length}
+        showBuildsLink={supabaseMode}
+        onManageSprints={() => setIsSprintManagerOpen(true)}
+      />
 
-        <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
-
-        <div className="ml-auto flex items-center gap-3">
-          {selectedSprint && (
-            <div className="flex items-center gap-2 text-xs text-zinc-400" title={`완료 ${doneCount} / ${sprintTasks.length}`}>
-              <span className="h-1.5 w-24 overflow-hidden rounded-full bg-zinc-800">
-                <span className="block h-full rounded-full bg-cyan-500" style={{ width: `${progressPercent}%` }} />
-              </span>
-              <span className="tabular-nums">
-                {doneCount}/{sprintTasks.length} 완료 · {progressPercent}%
-              </span>
-            </div>
-          )}
-          {supabaseMode && selectedSprint && <SprintBuildsLink sprintId={selectedSprint.id} />}
-          <button type="button" onClick={() => setIsSprintManagerOpen(true)} className={secondaryButtonSm}>
-            <Settings2 className="h-3.5 w-3.5" />
-            스프린트 관리
-          </button>
-        </div>
-      </div>
+      <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
 
       <LayoutGroup>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {STATUS_ORDER.map((status, index) => {
             const columnTasks = tasksByStatus.get(status) ?? [];
+            const isDropTarget = dropStatus === status;
 
             return (
-              <div key={status} className="flex max-h-[calc(100vh-240px)] min-w-0 flex-col gap-2">
+              <div
+                key={status}
+                onDragOver={(event) => {
+                  if (!event.dataTransfer.types.includes(TASK_DRAG_TYPE)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  if (dropStatus !== status) setDropStatus(status);
+                }}
+                onDragLeave={(event) => {
+                  // 칸 안의 카드 사이를 지날 때가 아니라 칸 밖으로 나갈 때만 강조를 끈다.
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropStatus(null);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const taskId = event.dataTransfer.getData(TASK_DRAG_TYPE);
+                  if (taskId) handleDrop(status, taskId);
+                }}
+                className={`flex max-h-[calc(100vh-240px)] min-w-0 flex-col gap-2 rounded-2xl transition-colors duration-150 ${
+                  isDropTarget ? "bg-cyan-500/[0.06] ring-1 ring-inset ring-cyan-500/30" : ""
+                }`}
+              >
                 <div className="flex items-center gap-2 px-1 py-1">
                   <StatusIcon status={status} />
                   <h2 className="text-sm font-medium text-zinc-200">{STATUS_LABELS[status]}</h2>
@@ -258,12 +263,19 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                         isLastColumn={index === STATUS_ORDER.length - 1}
                         onEdit={(selectedTask) => setFormState({ mode: "edit", task: selectedTask })}
                         onRequestMove={handleRequestMove}
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData(TASK_DRAG_TYPE, task.id);
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => setDropStatus(null)}
                       />
                     ))}
                   </AnimatePresence>
 
                   {columnTasks.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-zinc-800 py-6 text-center text-xs text-zinc-600">작업 없음</p>
+                    <p className="rounded-xl border border-dashed border-zinc-800 py-6 text-center text-xs text-zinc-600">
+                      {isTasksLoading ? "불러오는 중..." : isDropTarget ? "여기에 놓기" : "작업 없음"}
+                    </p>
                   )}
                 </div>
               </div>
@@ -300,6 +312,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         onCreate={async (input) => Boolean(await sprintsApi.addSprint(input))}
         onUpdate={sprintsApi.updateSprint}
         onDelete={sprintsApi.removeSprint}
+        onShift={sprintsApi.shiftSprints}
       />
 
       <DeleteConfirmModal

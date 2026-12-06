@@ -10,6 +10,7 @@ import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useSupabaseChatChannels } from "@/lib/supabase/hooks/use-supabase-chat-channels";
 import { useProjectMembersWithStatus } from "@/lib/supabase/hooks/use-project-members";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
+import { ContextPanel } from "@/components/layout/context-panel";
 import { ChannelSidebar } from "./channel-sidebar";
 import { ChatRoom } from "./chat-room";
 
@@ -87,8 +88,8 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
   return (
     <HydrationGate>
     <div className="flex h-[calc(100vh-8rem)] overflow-hidden rounded-xl border border-zinc-800">
+      <ContextPanel>
       <ChannelSidebar
-        projectName={(supabaseMode ? activeProject?.name : null) ?? "SquadDesk 데모"}
         channels={channels}
         activeChannelId={activeChannel?.id ?? ""}
         isSupabaseMode={supabaseMode}
@@ -99,6 +100,7 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
         onRenameChannel={handleRenameChannel}
         onArchiveChannel={handleArchiveChannel}
       />
+      </ContextPanel>
 
       {activeChannel ? (
         <ChatRoom

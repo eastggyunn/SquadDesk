@@ -55,7 +55,7 @@ export function MembersView() {
       <ErrorAlert message={access.error} />
 
       {!isOwner && (
-        <div className="flex items-start gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+        <div className="flex items-start gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-3">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
           <p className="text-sm text-zinc-400">
             읽기 전용입니다. 멤버 초대·역할 변경·제거는 프로젝트 owner만 할 수 있습니다.
@@ -64,7 +64,7 @@ export function MembersView() {
       )}
 
       {isOwner && (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
           <h2 className="flex items-center gap-2 text-sm font-medium text-zinc-200">
             <ShieldCheck className="h-4 w-4 text-cyan-400" />팀원 초대
           </h2>
@@ -92,7 +92,7 @@ export function MembersView() {
         </section>
       )}
 
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="text-sm font-medium text-zinc-200">
           멤버 <span className="ml-1 text-xs font-normal text-zinc-500">{access.members.length}명</span>
         </h2>
@@ -113,7 +113,7 @@ export function MembersView() {
       </section>
 
       {isOwner && (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
           <h2 className="text-sm font-medium text-zinc-200">보낸 초대</h2>
           <div className="mt-2">
             <InvitationList invitations={access.invitations} onRevoke={access.revokeInvitation} />
@@ -135,7 +135,7 @@ export function MembersView() {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 px-4 py-10 text-center text-sm text-zinc-500">
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-10 text-center text-sm text-zinc-500">
       {children}
     </div>
   );

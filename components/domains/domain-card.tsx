@@ -37,16 +37,19 @@ export const DomainCard = memo(function DomainCard({
   const progress = total > 0 ? Math.round((done / total) * 100) : 0;
 
   return (
-    <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/40">
+    <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80">
       <div className="flex items-center gap-2 p-5">
-        <button
-          type="button"
-          {...dragHandleProps}
-          title="드래그해서 순서 변경"
-          className="shrink-0 cursor-grab rounded p-1 text-zinc-600 transition-colors hover:text-zinc-300 active:cursor-grabbing"
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
+        {/* 손잡이는 끌어서 순서를 바꿀 수 있을 때(전체 보기)만 보인다. */}
+        {dragHandleProps && (
+          <button
+            type="button"
+            {...dragHandleProps}
+            title="드래그해서 순서 변경"
+            className="shrink-0 cursor-grab rounded p-1 text-zinc-600 transition-colors hover:text-zinc-300 active:cursor-grabbing"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+        )}
 
         <button
           type="button"

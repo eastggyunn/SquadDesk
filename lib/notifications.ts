@@ -61,14 +61,19 @@ export function describeNotification(notification: DescribableNotification): str
  * 알림을 눌렀을 때 갈 앱 안 경로. ?project는 ProjectFromUrl이 활성 프로젝트를 바꾸는 데 쓰고,
  * 각 화면은 ?task/?bug/?channel로 대상을 연다. 대상이 없으면(권한을 잃은 경우 등) null.
  */
+/** 항목을 열어 둔 채로 들어가는 화면 주소 — 알림과 검색이 같이 쓴다. */
+export const taskHref = (taskId: string) => `/kanban?task=${taskId}`;
+export const bugHref = (bugId: string) => `/bugs?bug=${bugId}`;
+export const channelHref = (channelId: string) => `/chat?channel=${channelId}`;
+
 export function notificationHref(
   notification: Pick<AppNotification, "projectId" | "taskId" | "bugId" | "channelId"> &
     Partial<Pick<AppNotification, "buildId">>
 ): string | null {
   const project = `project=${notification.projectId}`;
-  if (notification.taskId) return `/kanban?task=${notification.taskId}&${project}`;
-  if (notification.bugId) return `/bugs?bug=${notification.bugId}&${project}`;
-  if (notification.channelId) return `/chat?channel=${notification.channelId}&${project}`;
+  if (notification.taskId) return `${taskHref(notification.taskId)}&${project}`;
+  if (notification.bugId) return `${bugHref(notification.bugId)}&${project}`;
+  if (notification.channelId) return `${channelHref(notification.channelId)}&${project}`;
   if (notification.buildId) return `/builds?build=${notification.buildId}&${project}`;
   return null;
 }

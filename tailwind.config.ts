@@ -25,15 +25,38 @@ const config: Config = {
         zinc: tokenScale("neutral"),
         cyan: tokenScale("accent"),
         ...Object.fromEntries(HUES.map((hue) => [hue, tokenScale(hue, HUE_SHADES)])),
+        // 소프트 글래스 표면(globals.css) — 반투명 패널·떠오른 항목·패널 가장자리.
+        surface: {
+          panel: "var(--surface-panel)",
+          sidebar: "var(--surface-sidebar)",
+          raised: "var(--surface-raised)",
+          popover: "var(--surface-popover)",
+          // 패널 안 구분선 — 글자색(neutral-100)을 7%만 깔아 다크·라이트 모두 같은 농도로 보인다.
+          hairline: "rgb(var(--neutral-100) / 0.07)",
+          // 패널 안 항목 hover 바탕 — 같은 원리로 5%.
+          hover: "rgb(var(--neutral-100) / 0.05)",
+        },
+        // 왼쪽 아이콘 레일 — 테마와 상관없이 어두운 기둥이라 neutral 토큰 대신 전용 색을 쓴다.
+        rail: {
+          DEFAULT: "var(--rail-bg)",
+          active: "var(--rail-active)",
+          icon: "var(--rail-icon)",
+          fg: "var(--rail-fg)",
+        },
       },
-      // 전체적으로 한 단계 더 둥글게 — 나중에 글래스 재질을 얹어도 어색하지 않은 곡률.
+      boxShadow: {
+        panel: "var(--panel-shadow)",
+        raised: "var(--raised-shadow)",
+        rail: "var(--rail-shadow)",
+      },
+      // 소프트 글래스 곡률 — 버튼·카드 16px, 큰 카드 18px, 패널 24~28px.
       borderRadius: {
         DEFAULT: "0.375rem",
         md: "0.625rem",
         lg: "0.75rem",
         xl: "1rem",
-        "2xl": "1.25rem",
-        "3xl": "1.5rem",
+        "2xl": "1.125rem",
+        "3xl": "1.75rem",
       },
     },
   },

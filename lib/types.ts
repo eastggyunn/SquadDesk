@@ -23,6 +23,8 @@ export interface Attachment {
 export interface Task {
   id: string;
   title: string;
+  /** 본문 — 완료 기준·사양·참고 링크 등. 없으면 빈 값. */
+  description?: string;
   status: TaskStatus;
   priority: TaskPriority;
   assignee: Assignee;
@@ -34,12 +36,15 @@ export interface Task {
   sprintId?: string;
 }
 
-/** 프로젝트 안에서 기간을 정해 작업을 묶는 단위. 날짜는 "YYYY-MM-DD". */
+/**
+ * 프로젝트 안에서 기간을 정해 작업을 묶는 단위. 날짜는 "YYYY-MM-DD".
+ * 일정이 아직 정해지지 않은 마일스톤은 시작일·종료일이 둘 다 null(기간 미정)이다.
+ */
 export interface Sprint {
   id: string;
   name: string;
-  startDate: string;
-  endDate: string;
+  startDate: string | null;
+  endDate: string | null;
 }
 
 export type BugSeverity = "Blocker" | "High" | "Medium" | "Low";

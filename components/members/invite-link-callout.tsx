@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Link2, X } from "lucide-react";
+import { SPRING } from "@/lib/motion";
 import { primaryButtonSm } from "@/components/ui/button-styles";
 
 /**
@@ -66,7 +68,19 @@ export function InviteLinkCallout({ token, email, onClose }: { token: string; em
           onClick={handleCopy}
           className={`shrink-0 ${primaryButtonSm}`}
         >
-          {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {/* 아이콘이 흐려지며 줄었다가 체크로 또렷해진다 — 눌렀다는 확인. */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={isCopied ? "check" : "copy"}
+              initial={{ opacity: 0, scale: 0.5, filter: "blur(2px)" }}
+              animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, scale: 0.5, filter: "blur(2px)", transition: SPRING.exit }}
+              transition={SPRING.popover}
+              className="flex"
+            >
+              {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            </motion.span>
+          </AnimatePresence>
           {isCopied ? "복사됨" : "복사"}
         </button>
       </div>

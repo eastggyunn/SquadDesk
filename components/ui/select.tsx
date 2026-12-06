@@ -10,6 +10,8 @@ import {
   useFloatingList,
   useScrollActiveIntoView,
 } from "./floating-list";
+import { DROPDOWN_SPRING, staggerItem } from "@/lib/motion";
+import { HoverHighlight } from "./hover-highlight";
 
 export interface SelectOption {
   value: string;
@@ -165,9 +167,13 @@ export function Select({
         <span className={`min-w-0 truncate ${selected && current !== "" ? "" : "text-zinc-500"}`}>
           {selected ? selected.triggerLabel ?? selected.label : placeholder}
         </span>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-        />
+        <motion.span
+          animate={{ rotate: isOpen ? 180 : 0 }}
+          transition={DROPDOWN_SPRING.chevron}
+          className="flex shrink-0 text-zinc-500"
+        >
+          <ChevronDown className="h-4 w-4" />
+        </motion.span>
       </button>
 
       {/* 폼 제출·필수 입력 검사용. 화면에는 보이지 않고, 비어 있으면 브라우저가 트리거 자리에 안내를 띄운다. */}
@@ -188,24 +194,45 @@ export function Select({
         createPortal(
           <AnimatePresence>
             {isOpen && motionProps && (
-              <motion.ul ref={listRef} id={listId} role="listbox" {...motionProps} className={FLOATING_LIST_CLASSNAME}>
+              <motion.ul
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                layoutScroll
+                {...motionProps}
+                className={FLOATING_LIST_CLASSNAME}
+              >
                 {options.map((option, index) => {
                   const isSelected = option.value === current;
                   const isActive = index === activeIndex;
                   return (
-                    <li
+                    // 항목은 위에서부터 차례로 내려앉고, 고르는 줄 뒤 배경은 줄 사이를 미끄러진다.
+                    <motion.li
                       key={option.value}
+                      {...staggerItem(index)}
                       id={optionId(index)}
                       role="option"
                       aria-selected={isSelected}
                       aria-disabled={option.disabled || undefined}
                       onPointerEnter={() => !option.disabled && setActiveIndex(index)}
                       onClick={() => !option.disabled && choose(option.value)}
-                      className={floatingOptionClassName(isActive, option.disabled)}
+                      className={floatingOptionClassName(isActive, option.disabled, true)}
                     >
-                      <span>{option.label}</span>
-                      <Check className={`h-4 w-4 shrink-0 text-cyan-400 ${isSelected ? "" : "invisible"}`} />
-                    </li>
+                      {isActive && !option.disabled && <HoverHighlight layoutId={`${listId}-highlight`} />}
+                      <span className="relative">{option.label}</span>
+                      <span className="relative flex h-4 w-4 shrink-0">
+                        {isSelected && (
+                          <motion.span
+                            initial={{ scale: 0.4, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ ...DROPDOWN_SPRING.check, delay: 0.08 }}
+                            className="flex"
+                          >
+                            <Check className="h-4 w-4 text-cyan-400" />
+                          </motion.span>
+                        )}
+                      </span>
+                    </motion.li>
                   );
                 })}
               </motion.ul>

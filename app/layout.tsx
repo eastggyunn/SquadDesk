@@ -27,7 +27,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className={`${pretendard.className} bg-zinc-950 text-zinc-100 antialiased`}>
+      <body className={`${pretendard.className} text-zinc-100 antialiased`}>
         <MotionProvider>{children}</MotionProvider>
       </body>
     </html>

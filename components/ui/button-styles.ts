@@ -12,7 +12,7 @@ export const primaryButtonSm = `${BASE} rounded-lg bg-cyan-500 px-3 py-1.5 text-
 export const secondaryButton = `${BASE} rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100`;
 
 /** 칸반 우선순위 필터, 일정 보기 단위처럼 여러 개 중 하나를 고르는 토글 묶음. */
-export const segmentedGroup = "flex w-fit items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/40 p-1";
+export const segmentedGroup = "flex w-fit items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1";
 export const segmentedItem =
   "rounded-lg border px-3 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color] duration-150 active:scale-95";
 

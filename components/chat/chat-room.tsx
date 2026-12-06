@@ -20,7 +20,8 @@ import { useChatAttachmentUploads, type FileToSend } from "@/lib/supabase/hooks/
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
 import { MessageRow } from "./message-row";
 import { EmojiPopover } from "./emoji-popover";
-import { extractMentionedIds, MentionPopover, MOCK_MENTION_MEMBERS, type MentionMember } from "./mention-popover";
+import { extractMentionedIds, MOCK_MENTION_MEMBERS, type MentionMember } from "./mention-popover";
+import { MentionTextarea, type MentionTextareaHandle } from "./mention-textarea";
 
 interface ChatRoomProps {
   channelName: string;
@@ -64,12 +65,10 @@ export function ChatRoom({
   const attachmentUpload = useAttachmentUploadState([]);
   const composerAttachments = supabaseMode ? attachmentUpload.attachments : pendingAttachments;
 
-  const [isMentionOpen, setIsMentionOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const messageListRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<MentionTextareaHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const mentionButtonRef = useRef<HTMLButtonElement>(null);
   // sendMessage 호출 시점의 draft/첨부와, 응답이 돌아온 시점의 "현재" draft/첨부를
   // 비교하기 위한 ref. 클로저로 캡처된 draft는 await 도중 사용자가 새로 입력해도
   // 갱신되지 않으므로, 최신 값을 읽으려면 렌더마다 갱신되는 ref가 필요하다.
@@ -81,11 +80,40 @@ export function ChatRoom({
   draftRef.current = draft;
   composerAttachmentsRef.current = composerAttachments;
 
+  // 처음 불러온 기록에 있던 메시지 id — 이 밖의 메시지만 "새로 온" 것으로 보고 말풍선을 움직인다.
+  // ChatRoom은 채널마다 key로 새로 만들어지므로 채널을 바꾸면 다시 채워진다.
+  const initialIdsRef = useRef<Set<string> | null>(null);
+  if (initialIdsRef.current === null && !(supabaseMode && supabaseChat.isLoading)) {
+    initialIdsRef.current = new Set(messages.map((message) => message.id));
+  }
+
+  // 맨 아래를 보고 있을 때만 아래에 붙어 따라간다 — 받은 말풍선이 열리며 커지는 동안에도 끝이 가려지지 않는다.
+  // 위로 올려 예전 메시지를 읽는 중이면 새 메시지가 와도 위치를 빼앗지 않는다.
+  const isPinnedRef = useRef(true);
+  const hasMessages = messages.length > 0;
+  const messageContentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // scrollIntoView는 문서 등 스크롤 가능한 조상까지 모두 움직이므로, 메시지 목록만 스크롤한다.
     const list = messageListRef.current;
-    list?.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    const content = messageContentRef.current;
+    if (!list || !content) return;
+    const pin = () => {
+      // scrollIntoView는 문서 등 스크롤 가능한 조상까지 모두 움직이므로, 메시지 목록만 스크롤한다.
+      if (isPinnedRef.current) list.scrollTop = list.scrollHeight;
+    };
+    pin();
+    const observer = new ResizeObserver(pin);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasMessages]);
+
+  function handleListScroll() {
+    const list = messageListRef.current;
+    if (list) isPinnedRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  }
+
+  function isOwnMessage(message: ChatMessage) {
+    return supabaseMode ? message.senderId === currentUser.id : message.author.name === currentUser.assignee.name;
+  }
 
   async function sendMessage() {
     const content = draft.trim();
@@ -96,6 +124,7 @@ export function ChatRoom({
     const attachmentsSnapshot = composerAttachments;
 
     sendGuardRef.current = true;
+    isPinnedRef.current = true;
     setIsSubmitting(true);
     try {
       if (supabaseMode) {
@@ -156,12 +185,6 @@ export function ChatRoom({
     sendMessage();
   }
 
-  function handleDraftChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    const value = event.target.value;
-    setDraft(value);
-    setIsMentionOpen(value.endsWith("@"));
-  }
-
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey) return;
     // 한글/일본어 등 IME 조합 중 확정용 Enter는 조합만 확정하고 전송하지 않는다.
@@ -200,53 +223,26 @@ export function ChatRoom({
     setPendingAttachments((prev) => prev.filter((attachment) => attachment.id !== id));
   }
 
-  function insertAtCursor(text: string) {
-    const el = textareaRef.current;
-    if (!el) {
-      setDraft((prev) => prev + text);
-      return;
-    }
-
-    const start = el.selectionStart ?? draft.length;
-    const end = el.selectionEnd ?? draft.length;
-    const next = draft.slice(0, start) + text + draft.slice(end);
-    setDraft(next);
-
-    requestAnimationFrame(() => {
-      el.focus();
-      const cursor = start + text.length;
-      el.setSelectionRange(cursor, cursor);
-    });
-  }
-
-  function handleMentionButtonClick() {
-    if (!draft.endsWith("@")) {
-      setDraft((prev) => `${prev}@`);
-    }
-    setIsMentionOpen(true);
-  }
-
-  function handleMentionSelect(name: string) {
-    setDraft((prev) => {
-      const atIndex = prev.lastIndexOf("@");
-      if (atIndex === -1) return `${prev}@${name} `;
-      return `${prev.slice(0, atIndex)}@${name} `;
-    });
-    setIsMentionOpen(false);
-    textareaRef.current?.focus();
-  }
-
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-900/20">
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-900/60">
       <div className="flex items-center gap-2 border-b border-zinc-800/60 px-5 py-3.5">
         <Hash className="h-4 w-4 text-zinc-500" />
         <h1 className="text-sm font-medium text-zinc-50">{channelName}</h1>
       </div>
 
       {supabaseMode && supabaseChat.error && (
-        <p className="mx-4 mt-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-          {supabaseChat.error}
-        </p>
+        <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <span>{supabaseChat.error}</span>
+          {supabaseChat.messages.length === 0 && (
+            <button
+              type="button"
+              onClick={supabaseChat.retryLoad}
+              className="shrink-0 rounded px-2 py-0.5 font-medium text-red-300 transition-colors hover:bg-red-500/15"
+            >
+              다시 시도
+            </button>
+          )}
+        </div>
       )}
 
       {supabaseMode && supabaseChat.realtimeError && (
@@ -265,18 +261,20 @@ export function ChatRoom({
         </div>
       )}
 
-      <div ref={messageListRef} className="flex-1 overflow-y-auto py-3">
+      <div ref={messageListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto py-4">
         {supabaseMode && supabaseChat.isLoading ? (
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">
             메시지를 불러오는 중입니다...
           </div>
         ) : messages.length > 0 ? (
-          <>
+          <div ref={messageContentRef}>
             {/* channelId 키: 채널을 바꿀 때 이전 채널 메시지들이 한꺼번에 exit하지 않고 통째로 교체된다. */}
             <AnimatePresence key={channelId} initial={false}>
               {messages.map((message, index) => {
                 const isGrouped =
                   index > 0 && messages[index - 1].author.name === message.author.name;
+                const joinsNext =
+                  index < messages.length - 1 && messages[index + 1].author.name === message.author.name;
                 const liveAttachments = supabaseMode ? uploads.attachmentsByMessageId.get(message.id) : undefined;
                 const hasRemoved = message.attachments?.some((a) => uploads.removedAttachmentIds.has(a.id));
                 // liveAttachments도 삭제된 것도 없으면 message를 그대로 재사용한다 — 매 렌더마다
@@ -290,15 +288,17 @@ export function ChatRoom({
                         ),
                       }
                     : message;
-  
+
                 return (
                   <MessageRow
                     key={message.id}
                     message={rowMessage}
                     isGrouped={isGrouped}
+                    joinsNext={joinsNext}
+                    isOwn={isOwnMessage(message)}
+                    isFresh={!initialIdsRef.current?.has(message.id)}
                     pendingAttachments={supabaseMode ? uploads.pendingUploadsByMessageId.get(message.id) : undefined}
                     onRetryAttachment={supabaseMode ? uploads.retryAttachmentUpload : undefined}
-                    currentUserId={supabaseMode ? currentUser.id : undefined}
                     attachmentDeleteState={supabaseMode ? uploads.attachmentDeleteState : undefined}
                     onDeleteAttachment={supabaseMode ? uploads.deleteAttachment : undefined}
                     onDeleteMessage={supabaseMode ? supabaseChat.deleteMessage : undefined}
@@ -307,7 +307,7 @@ export function ChatRoom({
                 );
               })}
             </AnimatePresence>
-          </>
+          </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <Hash className="h-8 w-8 text-zinc-700" />
@@ -318,9 +318,9 @@ export function ChatRoom({
       </div>
 
       <form onSubmit={handleSubmit} className="px-4 pb-4 pt-1">
-        <div className="rounded-xl border border-zinc-700 bg-zinc-950 transition-colors focus-within:border-cyan-500">
+        <div className="rounded-[22px] border border-zinc-800 bg-zinc-950/70 transition-colors focus-within:border-zinc-600">
           {composerAttachments.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-3 pb-2 pt-3">
+            <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-4 pb-2 pt-3">
               {composerAttachments.map((attachment) => (
                 <span
                   key={attachment.id}
@@ -346,14 +346,15 @@ export function ChatRoom({
             </p>
           )}
 
-          <textarea
-            ref={textareaRef}
+          <MentionTextarea
+            ref={composerRef}
             value={draft}
-            onChange={handleDraftChange}
+            onChange={setDraft}
             onKeyDown={handleKeyDown}
-            rows={2}
+            members={mentionMembers}
+            isLoading={projectMembersLoading}
             placeholder={`#${channelName}에 메시지 보내기`}
-            className="max-h-40 w-full resize-none bg-transparent px-4 pb-1 pt-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
+            aria-label="메시지 입력"
           />
 
           <input
@@ -372,18 +373,17 @@ export function ChatRoom({
                   type="button"
                   title="파일 첨부"
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                  className="rounded-full p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                 >
                   <AttachIcon className="h-4 w-4" />
                 </button>
               ))}
-              <EmojiPopover onSelect={(emoji) => insertAtCursor(emoji)} />
+              <EmojiPopover onSelect={(emoji) => composerRef.current?.insert(emoji)} />
               <button
-                ref={mentionButtonRef}
                 type="button"
                 title="멘션"
-                onClick={handleMentionButtonClick}
-                className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                onClick={() => composerRef.current?.startMention()}
+                className="rounded-full p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
               >
                 <AtSign className="h-4 w-4" />
               </button>
@@ -393,7 +393,7 @@ export function ChatRoom({
               type="submit"
               disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting}
               aria-busy={isSubmitting}
-              className="flex items-center justify-center rounded-lg bg-cyan-500 p-2 text-zinc-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-cyan-500"
+              className="flex items-center justify-center rounded-full bg-zinc-100 p-2 text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:active:scale-100"
             >
               <Send className="h-4 w-4" />
             </button>
@@ -401,14 +401,6 @@ export function ChatRoom({
         </div>
       </form>
 
-      <MentionPopover
-        open={isMentionOpen}
-        onClose={() => setIsMentionOpen(false)}
-        anchorRef={mentionButtonRef}
-        onSelect={handleMentionSelect}
-        members={mentionMembers}
-        isLoading={projectMembersLoading}
-      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
 import * as sprintsRepo from "@/lib/supabase/repositories/sprints";
+import { compareSprints } from "@/lib/sprint-utils";
 
 export interface UseSupabaseSprintsResult {
   sprints: Sprint[];
@@ -13,6 +14,8 @@ export interface UseSupabaseSprintsResult {
   addSprint: (input: sprintsRepo.SprintWriteInput) => Promise<Sprint | null>;
   updateSprint: (sprintId: string, input: sprintsRepo.SprintWriteInput) => Promise<boolean>;
   removeSprint: (sprintId: string) => Promise<boolean>;
+  /** fromSprintId와 그 뒤 스프린트를 days일 민다. withTasks면 소속 작업의 날짜도 함께 민다. */
+  shiftSprints: (fromSprintId: string, days: number, withTasks: boolean) => Promise<boolean>;
 }
 
 /** 활성 프로젝트의 스프린트 목록 + CRUD. projectId가 없으면 아무 것도 조회/쓰기하지 않는다. */
@@ -44,7 +47,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     setError(null);
     try {
       const sprint = await sprintsRepo.createSprint(getBrowserSupabaseClient(), projectId, input);
-      setSprints((prev) => [...prev, sprint].sort((a, b) => a.startDate.localeCompare(b.startDate)));
+      setSprints((prev) => [...prev, sprint].sort(compareSprints));
       return sprint;
     } catch (err) {
       setError(err instanceof Error ? err.message : "스프린트를 만들지 못했습니다.");
@@ -57,7 +60,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     try {
       const sprint = await sprintsRepo.updateSprint(getBrowserSupabaseClient(), sprintId, input);
       setSprints((prev) =>
-        prev.map((item) => (item.id === sprintId ? sprint : item)).sort((a, b) => a.startDate.localeCompare(b.startDate))
+        prev.map((item) => (item.id === sprintId ? sprint : item)).sort(compareSprints)
       );
       return true;
     } catch (err) {
@@ -78,5 +81,19 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     }
   }
 
-  return { sprints, error, addSprint, updateSprint, removeSprint };
+  // 소속 작업 날짜는 작업 훅이 tasks realtime으로 받아 다시 읽는다.
+  async function shiftSprints(fromSprintId: string, days: number, withTasks: boolean) {
+    setError(null);
+    try {
+      const shifted = await sprintsRepo.shiftSprints(getBrowserSupabaseClient(), fromSprintId, days, withTasks);
+      const byId = new Map(shifted.map((sprint) => [sprint.id, sprint]));
+      setSprints((prev) => prev.map((item) => byId.get(item.id) ?? item).sort(compareSprints));
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "일정을 옮기지 못했습니다.");
+      return false;
+    }
+  }
+
+  return { sprints, error, addSprint, updateSprint, removeSprint, shiftSprints };
 }

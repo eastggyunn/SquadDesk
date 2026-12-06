@@ -14,10 +14,13 @@ let lastTooltipHiddenAt = 0;
 interface GanttBarProps {
   layout: BarLayout;
   colorClassName: string;
-  onClick: () => void;
+  /** 없으면 누를 수 없는 막대(스프린트 막대) — 툴팁만 띄운다. */
+  onClick?: () => void;
+  /** sm = 스프린트 줄의 얇은 막대. */
+  size?: "md" | "sm";
 }
 
-export function GanttBar({ layout, colorClassName, onClick }: GanttBarProps) {
+export function GanttBar({ layout, colorClassName, onClick, size = "md" }: GanttBarProps) {
   /** 툴팁 위치 — 값이 있으면 툴팁이 떠 있다. */
   const [tooltipPos, setTooltipPos] = useState<{ left: number; top: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -59,9 +62,9 @@ export function GanttBar({ layout, colorClassName, onClick }: GanttBarProps) {
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onClick={onClick}
-        whileHover={{ scale: 1.06 }}
+        whileHover={onClick ? { scale: 1.06 } : undefined}
         transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-        className={`h-6 w-full cursor-pointer rounded-full shadow-sm ${colorClassName}`}
+        className={`w-full rounded-full shadow-sm ${size === "sm" ? "h-4" : "h-6"} ${onClick ? "cursor-pointer" : ""} ${colorClassName}`}
       />
 
       {typeof document !== "undefined" &&

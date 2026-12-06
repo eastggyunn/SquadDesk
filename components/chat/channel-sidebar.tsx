@@ -9,8 +9,6 @@ import { primaryButtonSm } from "@/components/ui/button-styles";
 import { SPRING } from "@/lib/motion";
 
 interface ChannelSidebarProps {
-  /** 사이드바 맨 위에 보여줄 현재 프로젝트 이름. */
-  projectName: string;
   channels: ChatChannel[];
   activeChannelId: string;
   /** Supabase 실데이터 모드면 삭제 버튼이 "보관"으로 동작·안내된다(메시지 이력 보존). */
@@ -39,8 +37,8 @@ const ARCHIVE_CONFIRM_COPY = {
   tone: "neutral" as const,
 };
 
+/** 채널 목록 — 채팅 화면이 레일 옆 글래스 패널(<ContextPanel>)에 넣는다. */
 export function ChannelSidebar({
-  projectName,
   channels,
   activeChannelId,
   isSupabaseMode,
@@ -82,28 +80,21 @@ export function ChannelSidebar({
   }
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-900/50">
-      <div className="border-b border-zinc-800/60 px-4 py-4">
-        <h2 className="truncate text-sm font-medium text-zinc-50" title={projectName}>
-          {projectName}
-        </h2>
-        <p className="text-xs text-zinc-500">팀 워크스페이스</p>
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-2 py-3">
+    <div className="flex flex-col">
+      <div>
         {error && (
           <p className="mx-2 mb-2 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">
             {error}
           </p>
         )}
 
-        <div className="flex items-center justify-between px-2 pb-1.5">
-          <p className="text-[11px] font-medium text-zinc-500">채팅 채널</p>
+        <div className="flex min-h-7 items-center justify-between pb-1 pl-3">
+          <h2 className="text-xs text-zinc-500">채널</h2>
           <button
             type="button"
             onClick={() => setIsAdding((prev) => !prev)}
             title="채널 추가"
-            className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-cyan-400"
+            className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-surface-hover hover:text-zinc-200"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -183,15 +174,15 @@ export function ChannelSidebar({
             return (
               <div
                 key={channel.id}
-                className={`group flex items-center rounded-md pr-1 transition-colors ${
-                  isActive ? "bg-cyan-500/15" : "hover:bg-zinc-800/60"
+                className={`group flex items-center rounded-xl pr-1 transition-[background-color,box-shadow] ${
+                  isActive ? "bg-surface-raised shadow-raised" : "hover:bg-surface-hover"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onSelectChannel(channel.id)}
-                  className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm transition-colors ${
-                    isActive ? "text-cyan-400" : "text-zinc-400 group-hover:text-zinc-200"
+                  className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                    isActive ? "font-medium text-zinc-50" : "text-zinc-300 group-hover:text-zinc-100"
                   }`}
                 >
                   <Hash className="h-3.5 w-3.5 shrink-0" />
@@ -232,6 +223,6 @@ export function ChannelSidebar({
           setDeletingChannelId(null);
         }}
       />
-    </aside>
+    </div>
   );
 }

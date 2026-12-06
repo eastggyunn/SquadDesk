@@ -25,7 +25,7 @@ export function EmojiPopover({ onSelect }: EmojiPopoverProps) {
         type="button"
         title="이모지"
         onClick={() => setOpen((prev) => !prev)}
-        className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+        className="rounded-full p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
       >
         <Smile className="h-4 w-4" />
       </button>

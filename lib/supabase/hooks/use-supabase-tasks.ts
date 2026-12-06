@@ -34,8 +34,19 @@ interface UseSupabaseTasksResult {
  * addTask/updateTask는 실패 시 에러를 표시(setError)만 하지 않고 다시 던진다 —
  * 호출부(TaskForm)가 이를 await로 잡아 폼을 닫지 않고 재시도할 수 있게 하기 위함이다.
  */
+/**
+ * 프로젝트별 마지막 목록. 칸반 → 일정 → 업무 영역처럼 화면을 옮길 때마다 빈 목록에서 다시
+ * 시작하지 않고 이 값을 먼저 보여 준 뒤 조용히 새로 읽는다(stale-while-revalidate).
+ */
+const tasksCache = new Map<string, Task[]>();
+
+/** 로그아웃 때 비운다 — 같은 탭에서 다음 계정이 이전 계정의 작업을 잠깐이라도 보지 않게. */
+export function clearTasksCache() {
+  tasksCache.clear();
+}
+
 export function useSupabaseTasks(projectId: string | null, reporterId: string | null): UseSupabaseTasksResult {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>(() => (projectId ? (tasksCache.get(projectId) ?? []) : []));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,13 +54,17 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
 
   /** silent: realtime 재조회 — 로딩 표시를 띄우지 않고, 실패해도 기존 목록/에러를 덮지 않는다. */
   const refetch = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent ?? false;
     const { isCurrent, signal } = beginRequest();
     if (!projectId) {
       setTasks([]);
       setIsLoading(false);
       return;
     }
+    const cached = tasksCache.get(projectId);
+    // 프로젝트를 바꿔 들어올 때만 캐시를 먼저 보여 준다. realtime 재조회(silent)는 지금 목록이 더 새롭다.
+    if (cached && !options?.silent) setTasks(cached);
+    // 이 프로젝트를 이미 한 번 읽었으면 로딩 표시 없이 새로 읽는다.
+    const silent = (options?.silent ?? false) || Boolean(cached);
     if (!silent) {
       setIsLoading(true);
       setError(null);
@@ -58,6 +73,7 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
       const rows = await tasksRepo.listTasks(supabase, projectId);
       if (!isCurrent()) return; // 그 사이 다른 프로젝트로 전환됨 — 이 응답은 버린다.
+      tasksCache.set(projectId, rows);
       setTasks(rows);
     } catch (err) {
       if (!isCurrent() || silent) return;
@@ -154,5 +170,9 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     }
   }
 
-  return { tasks, isLoading, error, addTask, updateTask, deleteTask, moveTask };
+  // 이 프로젝트를 아직 한 번도 읽지 못했으면(첫 조회 전·조회 중) "작업 0건"이 아니라 로딩으로 본다 —
+  // 첫 진입 때 빈 보드가 잠깐 보였다가 채워지지 않게.
+  const isFirstLoad = projectId !== null && !tasksCache.has(projectId) && error === null;
+
+  return { tasks, isLoading: isLoading || isFirstLoad, error, addTask, updateTask, deleteTask, moveTask };
 }

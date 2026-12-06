@@ -21,6 +21,7 @@ import { TaskFormDrawer, type TaskFormValues } from "@/components/kanban/task-fo
 import { DomainCard } from "./domain-card";
 import { AddDomainControl } from "./add-domain-control";
 import { DomainTaskTable } from "./domain-task-table";
+import { ALL_DOMAINS, DomainPanel, UNCLASSIFIED, useDomainFilter } from "./domain-panel";
 import { PageHeader } from "@/components/layout/page-header";
 
 /** 작업이 없는 영역에 매번 새 빈 배열을 넘기면 memo된 DomainCard가 다시 그려지므로 하나를 공유한다. */
@@ -78,23 +79,10 @@ export function DomainsView() {
   // 항상 최신 라벨을 보여준다(SyncedAssetsWidget의 pendingDeleteCategoryId와 동일한 관례).
   const [pendingDomainDeleteId, setPendingDomainDeleteId] = useState<string | null>(null);
 
-  const { tasksByDomain, unclassifiedTasks } = useMemo(() => {
-    const domainIds = new Set(domains.map((domain) => domain.id));
-    const byDomain = new Map<string, Task[]>();
-    const unclassified: Task[] = [];
-
-    for (const task of tasks) {
-      if (task.domainId && domainIds.has(task.domainId)) {
-        const existing = byDomain.get(task.domainId);
-        if (existing) existing.push(task);
-        else byDomain.set(task.domainId, [task]);
-      } else {
-        unclassified.push(task);
-      }
-    }
-
-    return { tasksByDomain: byDomain, unclassifiedTasks: unclassified };
-  }, [tasks, domains]);
+  const { tasksByDomain, unclassifiedTasks, selection, setSelection, selectedDomain } = useDomainFilter(
+    tasks,
+    domains
+  );
 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
     supabaseMode,
@@ -133,7 +121,7 @@ export function DomainsView() {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title={DOMAINS_TITLE} description={DOMAINS_DESCRIPTION} />
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 px-4 py-10 text-center text-sm text-zinc-500">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-10 text-center text-sm text-zinc-500">
           소속된 프로젝트가 없습니다. 프로젝트에 참여한 뒤 다시 확인해주세요.
         </div>
       </div>
@@ -161,11 +149,21 @@ export function DomainsView() {
       )}
 
       {supabaseMode && supabaseDomains.isLoading ? (
-        <div className="flex h-32 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/30 text-sm text-zinc-500">
+        <div className="flex h-32 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
           업무 영역을 불러오는 중입니다...
         </div>
-      ) : domains.length === 0 ? (
-        <div className="flex h-32 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/30 text-sm text-zinc-500">
+      ) : selectedDomain ? (
+        // 직군 하나만 볼 때는 순서 바꾸기가 의미 없으므로 끌기 손잡이 없이 그 카드만 그린다.
+        <DomainCard
+          domain={selectedDomain}
+          tasks={tasksByDomain.get(selectedDomain.id) ?? NO_TASKS}
+          bugCountsByTask={bugCountsByTask}
+          onRemoveDomain={setPendingDomainDeleteId}
+          onSelectTask={handleSelectTask}
+          onAddTask={handleAddTask}
+        />
+      ) : selection === UNCLASSIFIED ? null : domains.length === 0 ? (
+        <div className="flex h-32 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
           등록된 업무 영역이 없습니다.
         </div>
       ) : (
@@ -205,8 +203,8 @@ export function DomainsView() {
         </DragDropContext>
       )}
 
-      {unclassifiedTasks.length > 0 && (
-        <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
+      {unclassifiedTasks.length > 0 && (selection === ALL_DOMAINS || selection === UNCLASSIFIED) && (
+        <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
           <h2 className="text-sm font-medium text-zinc-400">미분류 작업</h2>
           <div className="mt-3">
             <DomainTaskTable
@@ -217,6 +215,15 @@ export function DomainsView() {
           </div>
         </div>
       )}
+
+      <DomainPanel
+        domains={domains}
+        tasksByDomain={tasksByDomain}
+        unclassifiedTasks={unclassifiedTasks}
+        totalTasks={tasks}
+        selection={selection}
+        onSelect={setSelection}
+      />
 
       <TaskFormDrawer
         open={formState !== null}

@@ -9,6 +9,8 @@ export const VIEW_MODE_UNIT_WIDTH: Record<ViewMode, number> = {
 };
 
 export const ROW_HEIGHT = 56;
+/** 일정 화면 맨 위 스프린트 줄 — 작업 줄보다 낮게 해 「묶음」으로 읽히게 한다. */
+export const SPRINT_ROW_HEIGHT = 40;
 export const HEADER_HEIGHT = 60;
 
 export interface TimelineRange {
@@ -16,7 +18,7 @@ export interface TimelineRange {
   end: Date;
 }
 
-export function parseDate(value?: string): Date | undefined {
+export function parseDate(value?: string | null): Date | undefined {
   if (!value) return undefined;
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return undefined;
@@ -47,16 +49,15 @@ export function formatLongDate(value: string) {
   return `${year}. ${month}. ${day}`;
 }
 
-function getTaskDateBounds(tasks: Task[]) {
+function getDateBounds(dates: (string | null | undefined)[]) {
   let earliest: Date | undefined;
   let latest: Date | undefined;
 
-  tasks.forEach((task) => {
-    [parseDate(task.startDate), parseDate(task.dueDate)].forEach((date) => {
-      if (!date) return;
-      if (!earliest || date < earliest) earliest = date;
-      if (!latest || date > latest) latest = date;
-    });
+  dates.forEach((value) => {
+    const date = parseDate(value);
+    if (!date) return;
+    if (!earliest || date < earliest) earliest = date;
+    if (!latest || date > latest) latest = date;
   });
 
   return { earliest, latest };
@@ -67,9 +68,9 @@ function getTaskDateBounds(tasks: Task[]) {
  * widens further if any task falls outside that window — so today's marker
  * and every task bar are guaranteed to land somewhere on the scrollable canvas.
  */
-export function getTimelineRange(tasks: Task[]): TimelineRange {
+export function getTimelineRange(tasks: Task[], extraDates: (string | null)[] = []): TimelineRange {
   const today = new Date();
-  const { earliest, latest } = getTaskDateBounds(tasks);
+  const { earliest, latest } = getDateBounds([...tasks.flatMap((task) => [task.startDate, task.dueDate]), ...extraDates]);
 
   const anchorStart = earliest && earliest < today ? earliest : today;
   const anchorEnd = latest && latest > today ? latest : today;
@@ -250,18 +251,25 @@ export interface BarLayout {
   rangeLabel: string;
 }
 
-export function getBarLayout(task: Task, mode: ViewMode, range: TimelineRange): BarLayout | null {
-  const rawStart = parseDate(task.startDate);
-  const rawEnd = parseDate(task.dueDate) ?? rawStart;
+/** 시작일~종료일(하나만 있으면 그 하루) 막대의 위치·폭. 날짜가 없거나 타임라인 밖이면 null. */
+export function getSpanLayout(
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+  title: string,
+  mode: ViewMode,
+  range: TimelineRange
+): BarLayout | null {
+  const rawStart = parseDate(startDate) ?? parseDate(endDate);
+  const rawEnd = parseDate(endDate) ?? rawStart;
   if (!rawStart || !rawEnd) return null;
 
-  const taskStart = rawStart <= rawEnd ? rawStart : rawEnd;
-  const taskEnd = rawStart <= rawEnd ? rawEnd : rawStart;
+  const spanStart = rawStart <= rawEnd ? rawStart : rawEnd;
+  const spanEnd = rawStart <= rawEnd ? rawEnd : rawStart;
 
-  if (taskEnd < range.start || taskStart > range.end) return null;
+  if (spanEnd < range.start || spanStart > range.end) return null;
 
-  const visibleStart = taskStart < range.start ? range.start : taskStart;
-  const visibleEnd = taskEnd > range.end ? range.end : taskEnd;
+  const visibleStart = spanStart < range.start ? range.start : spanStart;
+  const visibleEnd = spanEnd > range.end ? range.end : spanEnd;
   const dayAfterEnd = new Date(visibleEnd.getFullYear(), visibleEnd.getMonth(), visibleEnd.getDate() + 1);
 
   const left = getDateX(visibleStart, mode, range);
@@ -269,14 +277,30 @@ export function getBarLayout(task: Task, mode: ViewMode, range: TimelineRange): 
   const gap = mode === "week" ? 6 : 8;
 
   const rangeLabel =
-    task.startDate && task.dueDate
-      ? `${formatLongDate(task.startDate)} ~ ${formatLongDate(task.dueDate)}`
-      : formatLongDate(task.startDate ?? task.dueDate ?? "");
+    startDate && endDate
+      ? `${formatLongDate(startDate)} ~ ${formatLongDate(endDate)}`
+      : formatLongDate(startDate ?? endDate ?? "");
 
   return {
     left,
     width: Math.max(right - left - gap, 8),
-    title: task.title,
+    title,
     rangeLabel,
   };
+}
+
+/**
+ * 일정 화면의 작업 한 줄. 작업 자체는 그대로 두고, 그릴 기간만 따로 든다 — 날짜가 없는 작업은
+ * 소속 스프린트 기간을 빌려 그리고(inferred), 폼에는 원래 작업(날짜 비어 있음)이 열린다.
+ */
+export interface ScheduleRow {
+  task: Task;
+  startDate?: string | null;
+  endDate?: string | null;
+  inferred: boolean;
+}
+
+export function getRowLayout(row: ScheduleRow, mode: ViewMode, range: TimelineRange): BarLayout | null {
+  const layout = getSpanLayout(row.startDate, row.endDate, row.task.title, mode, range);
+  return layout && row.inferred ? { ...layout, rangeLabel: `스프린트 기간 · ${layout.rangeLabel}` } : layout;
 }

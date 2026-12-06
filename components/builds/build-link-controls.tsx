@@ -9,7 +9,7 @@ import type { BuildLinkTarget } from "@/lib/supabase/repositories/builds";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { segmentedGroup, segmentedItem } from "@/components/ui/button-styles";
-import { SPRING } from "@/lib/motion";
+import { DROPDOWN_SPRING, SPRING } from "@/lib/motion";
 
 export type LinkableTask = { id: string; title: string };
 
@@ -46,7 +46,7 @@ export function BuildLinkControls({ links, tasks, sprints, onLink, onUnlink }: B
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9, transition: SPRING.exit }}
-              transition={SPRING.popover}
+              transition={DROPDOWN_SPRING.check}
               className="inline-flex max-w-[14rem] items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/60 py-0.5 pl-2 pr-1 text-[11px] text-zinc-300"
             >
               <Icon className="h-3 w-3 shrink-0 text-zinc-500" />

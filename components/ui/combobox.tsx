@@ -9,6 +9,8 @@ import {
   useFloatingList,
   useScrollActiveIntoView,
 } from "./floating-list";
+import { staggerItem } from "@/lib/motion";
+import { HoverHighlight } from "./hover-highlight";
 
 interface ComboboxProps {
   /** 추천 목록. 입력한 글자가 들어간 항목만 보여준다. */
@@ -130,10 +132,18 @@ export function Combobox({
         createPortal(
           <AnimatePresence>
             {showList && motionProps && (
-              <motion.ul ref={listRef} id={listId} role="listbox" {...motionProps} className={FLOATING_LIST_CLASSNAME}>
+              <motion.ul
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                layoutScroll
+                {...motionProps}
+                className={FLOATING_LIST_CLASSNAME}
+              >
                 {visible.map((item, index) => (
-                  <li
+                  <motion.li
                     key={item}
+                    {...staggerItem(index)}
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === activeIndex}
@@ -141,10 +151,11 @@ export function Combobox({
                     // 누르는 순간 입력칸 포커스가 빠지지 않게 막는다.
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => choose(item)}
-                    className={floatingOptionClassName(index === activeIndex)}
+                    className={floatingOptionClassName(index === activeIndex, false, true)}
                   >
-                    {item}
-                  </li>
+                    {index === activeIndex && <HoverHighlight layoutId={`${listId}-highlight`} />}
+                    <span className="relative">{item}</span>
+                  </motion.li>
                 ))}
               </motion.ul>
             )}
