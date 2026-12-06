@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useState, useSyncExternalS
 import { motion } from "framer-motion";
 import { HoverHighlight } from "@/components/ui/hover-highlight";
 import { DROPDOWN_SPRING, RAIL_ICON_HOVER } from "@/lib/motion";
+import { useFullMotion } from "@/lib/hooks/use-glass";
 import { createPortal } from "react-dom";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { ProgressFill } from "@/components/ui/progress-fill";
@@ -82,7 +83,13 @@ export function ContextPanel({ children }: { children: ReactNode }) {
 
   const [hoverStore] = useState(createHoverStore);
   return slot
-    ? createPortal(<PanelHoverContext.Provider value={hoverStore}>{children}</PanelHoverContext.Provider>, slot)
+    ? createPortal(
+        // 화면마다 새로 붙는 묶음 — 이전 화면 항목이 뚝 바뀌지 않게 CSS로 짧게 또렷해진다(globals.css의 animate-content-in).
+        <div className="flex animate-content-in flex-col gap-4">
+          <PanelHoverContext.Provider value={hoverStore}>{children}</PanelHoverContext.Provider>
+        </div>,
+        slot
+      )
     : null;
 }
 
@@ -124,6 +131,7 @@ export function PanelItem({
     () => false
   );
   const setHovered = (next: string | null) => hoverStore?.set(next);
+  const { isEnabled: fullMotion } = useFullMotion();
   return (
     <button
       type="button"
@@ -140,14 +148,14 @@ export function PanelItem({
         active ? "font-medium text-zinc-50" : isHovered ? "text-zinc-100" : "text-zinc-300"
       }`}
     >
-      {/* 선택 배경도 하나뿐이라 다른 항목을 고르면 그쪽으로 미끄러지고, 마우스를 따라 옅은 배경이 지나다닌다. */}
+      {/* 고른 항목과 마우스가 올라간 항목 뒤 배경. */}
       {active && <HoverHighlight layoutId="panel-active" className="rounded-xl bg-surface-raised shadow-raised" />}
       {isHovered && !active && <HoverHighlight layoutId="panel-hover" className="rounded-xl bg-surface-hover" />}
       <span className="relative flex w-full items-center gap-2.5">
         {icon && (
           <motion.span
             className="flex shrink-0"
-            animate={isHovered ? RAIL_ICON_HOVER.on : RAIL_ICON_HOVER.off}
+            animate={fullMotion && isHovered ? RAIL_ICON_HOVER.on : RAIL_ICON_HOVER.off}
             transition={DROPDOWN_SPRING.check}
           >
             {icon}

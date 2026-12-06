@@ -19,6 +19,8 @@ import { DomainPanel, useDomainFilter } from "@/components/domains/domain-panel"
 import { TaskListPanel } from "./task-list-panel";
 import { GanttChart } from "./gantt-chart";
 import { ViewModeControls } from "./view-mode-controls";
+import { SprintFilter, type SprintFilterMode } from "./sprint-filter";
+import { buildScheduleGroups, getRunningSprintKeys } from "./schedule-groups";
 import { getDateX, getRowLayout, getTimelineRange, type ScheduleRow, type ViewMode } from "./gantt-utils";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { isDatedSprint } from "@/lib/sprint-utils";
@@ -73,6 +75,44 @@ export function ScheduleView() {
       return { task, startDate: sprint.startDate, endDate: sprint.endDate, inferred: true };
     });
   }, [visibleTasks, datedSprints]);
+
+  // 스프린트별 묶음. 기본은 진행 중 스프린트만 펼치고, 직접 접고 펴면 그 뒤로는 사용자의 선택을 따른다.
+  const groups = useMemo(() => buildScheduleGroups(sprints, rows), [sprints, rows]);
+  const runningKeys = useMemo(() => getRunningSprintKeys(sprints), [sprints]);
+  const [filterMode, setFilterMode] = useState<SprintFilterMode>("all");
+  const [pickedKeys, setPickedKeys] = useState<Set<string>>(() => new Set());
+  const [expandedOverride, setExpandedOverride] = useState<Set<string> | null>(null);
+  const expandedKeys = useMemo(
+    () => expandedOverride ?? (runningKeys.size > 0 ? runningKeys : new Set(groups.map((group) => group.key))),
+    [expandedOverride, runningKeys, groups]
+  );
+  const visibleGroups = useMemo(() => {
+    if (filterMode === "all") return groups;
+    const keys = filterMode === "running" ? runningKeys : pickedKeys;
+    return groups.filter((group) => keys.has(group.key));
+  }, [filterMode, groups, runningKeys, pickedKeys]);
+
+  function toggleGroup(key: string) {
+    const next = new Set(expandedKeys);
+    if (!next.delete(key)) next.add(key);
+    setExpandedOverride(next);
+  }
+
+  function changeFilterMode(mode: SprintFilterMode) {
+    // 직접 고르기를 처음 열면 지금 보이는 스프린트(없으면 전부)를 골라 둔 채로 시작한다.
+    if (mode === "custom" && pickedKeys.size === 0) {
+      setPickedKeys(new Set((visibleGroups.length > 0 ? visibleGroups : groups).map((group) => group.key)));
+    }
+    setFilterMode(mode);
+  }
+
+  function togglePicked(key: string) {
+    setPickedKeys((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
 
   const range = useMemo(
     () => getTimelineRange(tasks, datedSprints.flatMap((sprint) => [sprint.startDate, sprint.endDate])),
@@ -148,11 +188,20 @@ export function ScheduleView() {
         </p>
       )}
 
-      <ViewModeControls
-        viewMode={viewMode}
-        onChangeViewMode={setViewMode}
-        onToday={() => scrollToToday("smooth")}
-      />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <SprintFilter
+          mode={filterMode}
+          onChangeMode={changeFilterMode}
+          groups={groups}
+          pickedKeys={pickedKeys}
+          onTogglePicked={togglePicked}
+        />
+        <ViewModeControls
+          viewMode={viewMode}
+          onChangeViewMode={setViewMode}
+          onToday={() => scrollToToday("smooth")}
+        />
+      </div>
 
       {supabaseMode && supabaseTasks.isLoading ? (
         <div className="flex h-40 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
@@ -162,20 +211,25 @@ export function ScheduleView() {
         <div className="flex h-40 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
           {tasks.length === 0 ? "등록된 작업이 없습니다." : "이 직군에는 작업이 없습니다."}
         </div>
+      ) : visibleGroups.length === 0 ? (
+        <div className="flex h-40 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
+          {filterMode === "running" ? "진행 중인 스프린트가 없습니다." : "보여 줄 스프린트를 골라 주세요."}
+        </div>
       ) : (
         <div
           ref={scrollRef}
           className="flex max-h-[70vh] overflow-auto rounded-xl border border-zinc-800 bg-zinc-900/70"
         >
           <TaskListPanel
-            rows={rows}
-            sprints={datedSprints}
+            groups={visibleGroups}
+            expandedKeys={expandedKeys}
+            onToggleGroup={toggleGroup}
             onSelectTask={handleSelectTask}
             barlessTaskIds={barlessTaskIds}
           />
           <GanttChart
-            rows={rows}
-            sprints={datedSprints}
+            groups={visibleGroups}
+            expandedKeys={expandedKeys}
             viewMode={viewMode}
             range={range}
             onSelectTask={handleSelectTask}

@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Assignee } from "@/lib/types";
-import type { ProjectSummary } from "@/lib/supabase/current-user";
+import type { ProfileInfo, ProjectSummary } from "@/lib/supabase/current-user";
 
 export interface CurrentUserContextValue {
   id: string | null;
@@ -10,6 +10,7 @@ export interface CurrentUserContextValue {
   /** 익명 로그인한 게스트 체험 사용자인지. 게스트에게 막힌 기능(GitHub 연결 등)의 안내에 쓴다. */
   isGuest: boolean;
   assignee: Assignee;
+  profile: ProfileInfo;
   projects: ProjectSummary[];
 }
 
@@ -19,6 +20,7 @@ const GUEST_VALUE: CurrentUserContextValue = {
   email: null,
   isGuest: false,
   assignee: { name: "나", role: "PM" },
+  profile: { avatarUrl: null, statusMessage: null, jobRoles: [] },
   projects: [],
 };
 

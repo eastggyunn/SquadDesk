@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { revealFrom } from "@/lib/motion";
+import { POPOVER_MOTION } from "@/lib/motion";
 
 interface Coords {
   left?: number;
@@ -21,6 +21,8 @@ interface AnchoredPopoverProps {
   /** "end"면 트리거 오른쪽 끝에 맞춰 왼쪽으로 펼친다 — 화면 오른쪽 가장자리의 버튼용. */
   align?: "start" | "end";
   widthClassName?: string;
+  /** false면 안쪽 여백 없이 — 안에 StackPanel처럼 자기 머리말·여백을 가진 패널을 넣을 때. */
+  padded?: boolean;
   children: ReactNode;
 }
 
@@ -33,6 +35,7 @@ export function AnchoredPopover({
   placement = "top",
   align = "start",
   widthClassName = "w-64",
+  padded = true,
   children,
 }: AnchoredPopoverProps) {
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -68,7 +71,8 @@ export function AnchoredPopover({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // 안쪽(StackPanel 뒤로 가기·Select 등)이 이미 Esc를 처리했으면 팝오버는 그대로 둔다.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault(); // 팝오버만 닫고, 바깥 서랍·모달은 남긴다(useEscapeKey가 확인한다).
         onClose();
       }
@@ -96,9 +100,8 @@ export function AnchoredPopover({
 
   if (typeof document === "undefined") return null;
 
-  // 트리거 쪽에서 펼쳐지도록 — 옆으로 열리면 왼쪽 가장자리, 위로 열리면 아래, 아래로 열리면 위 가장자리가 기준.
-  // 드롭다운(Select)과 같은 revealFrom을 쓴다.
-  const reveal = revealFrom(placement === "right" ? "left" : placement === "top" ? "bottom" : "top", 16);
+  // 모든 팝업은 Stack panel과 같은 모양·움직임 — 불투명한 둥근 패널이 누른 버튼 쪽에서 살짝(97%→100%) 커지며
+  // 나타나고, 닫힐 땐 그 자리에서 짧게 사라진다. 흐림(backdrop-filter)은 쓰지 않아 열고 닫을 때 가볍다.
   const transformOrigin =
     placement === "right"
       ? `0% ${align === "end" ? "100%" : "0%"}`
@@ -109,7 +112,7 @@ export function AnchoredPopover({
       {open && coords && (
         <motion.div
           ref={popoverRef}
-          {...reveal}
+          {...POPOVER_MOTION}
           style={{
             position: "fixed",
             left: coords.left,
@@ -118,7 +121,9 @@ export function AnchoredPopover({
             bottom: coords.bottom,
             transformOrigin,
           }}
-          className={`glass z-[80] ${widthClassName} rounded-2xl bg-surface-popover p-3 shadow-panel`}
+          className={`z-[80] ${widthClassName} overflow-hidden rounded-2xl border border-zinc-800 bg-surface-popover shadow-panel ${
+            padded ? "p-3" : ""
+          }`}
         >
           {children}
         </motion.div>

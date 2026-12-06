@@ -9,14 +9,20 @@ import { useTasksStore } from "@/lib/store/tasks-store";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 import { NAV_ITEMS, isNavItemActive } from "./nav-items";
-import { ThemeToggle } from "./theme-toggle";
 import { NotificationBell } from "./notification-bell";
 import { CommandSearch } from "./command-search";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 
+/** 레일 메뉴에 없는 화면의 경로 표시. */
+const EXTRA_PAGE_LABELS: Record<string, string> = {
+  "/": "워크스페이스 홈",
+  "/settings": "프로젝트 설정",
+  "/profile": "내 프로필",
+};
+
 const MAX_AVATARS = 5;
 
-/** 화면 맨 위 줄 — 왼쪽은 "프로젝트 / 현재 화면", 오른쪽은 테마 전환·알림·프로젝트 멤버 아바타 묶음. */
+/** 화면 맨 위 줄 — 왼쪽은 "프로젝트 / 현재 화면", 오른쪽은 검색·알림·프로젝트 멤버 아바타 묶음. */
 export function TopBar() {
   const pathname = usePathname();
   const supabaseMode = isSupabaseConfigured();
@@ -36,8 +42,11 @@ export function TopBar() {
     [supabaseMode, remoteMembers, mockTasks]
   );
 
-  const pageLabel = NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname))?.label;
-  const projectName = (supabaseMode ? activeProject?.name : null) ?? "SquadDesk 데모";
+  const pageLabel =
+    NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname))?.label ?? EXTRA_PAGE_LABELS[pathname ?? ""];
+  // 워크스페이스 홈은 특정 프로젝트 화면이 아니다 — 프로젝트 이름 대신 툴 이름을 둔다.
+  const projectName =
+    pathname === "/" || pathname === "/profile" ? "SquadDesk" : ((supabaseMode ? activeProject?.name : null) ?? "SquadDesk 데모");
   const visible = hasMounted ? memberNames.slice(0, MAX_AVATARS) : [];
   const hiddenCount = hasMounted ? memberNames.length - visible.length : 0;
 
@@ -55,7 +64,6 @@ export function TopBar() {
 
       <div className="flex shrink-0 items-center gap-3">
         <CommandSearch />
-        <ThemeToggle />
         {supabaseMode && currentUser.id && <NotificationBell userId={currentUser.id} />}
         {visible.length > 0 && (
           <div className="flex shrink-0 items-center" aria-label={`멤버 ${memberNames.length}명`}>

@@ -2,7 +2,7 @@
 
 import { memo, useMemo } from "react";
 import type { Task } from "@/lib/types";
-import type { DatedSprint } from "@/lib/sprint-utils";
+import { isDatedSprint } from "@/lib/sprint-utils";
 import { STATUS_BAR_COLORS } from "@/lib/task-status";
 import {
   HEADER_HEIGHT,
@@ -14,22 +14,22 @@ import {
   getPrimaryColumns,
   getSecondaryGroups,
   getTimelineWidth,
-  type ScheduleRow,
   type TimelineRange,
   type ViewMode,
 } from "./gantt-utils";
 import { GanttBar } from "./gantt-bar";
+import { CollapsibleRows, type ScheduleGroup } from "./schedule-groups";
 
 interface GanttChartProps {
-  rows: ScheduleRow[];
-  /** 맨 위에 막대로 그릴 스프린트(기간이 있는 것만). */
-  sprints: DatedSprint[];
+  /** 작업 목록과 같은 스프린트 묶음 — 묶음 줄에는 스프린트 기간 막대를 그린다. */
+  groups: ScheduleGroup[];
+  expandedKeys: Set<string>;
   viewMode: ViewMode;
   range: TimelineRange;
   onSelectTask: (task: Task) => void;
 }
 
-function GanttChartComponent({ rows, sprints, viewMode, range, onSelectTask }: GanttChartProps) {
+function GanttChartComponent({ groups, expandedKeys, viewMode, range, onSelectTask }: GanttChartProps) {
   const { columnsWithOffset, secondaryGroups, totalWidth } = useMemo(() => {
     const primaryColumns = getPrimaryColumns(viewMode, range);
 
@@ -49,21 +49,18 @@ function GanttChartComponent({ rows, sprints, viewMode, range, onSelectTask }: G
 
   const todayX = useMemo(() => getDateX(new Date(), viewMode, range), [viewMode, range]);
 
-  const taskLayouts = useMemo(
-    () => rows.map((row) => ({ row, layout: getRowLayout(row, viewMode, range) })),
-    [rows, viewMode, range]
-  );
-
-  const sprintLayouts = useMemo(
+  const groupLayouts = useMemo(
     () =>
-      sprints.map((sprint) => ({
-        sprint,
-        layout: getSpanLayout(sprint.startDate, sprint.endDate, sprint.name, viewMode, range),
+      groups.map((group) => ({
+        group,
+        sprintLayout:
+          group.sprint && isDatedSprint(group.sprint)
+            ? getSpanLayout(group.sprint.startDate, group.sprint.endDate, group.sprint.name, viewMode, range)
+            : null,
+        taskLayouts: group.rows.map((row) => ({ row, layout: getRowLayout(row, viewMode, range) })),
       })),
-    [sprints, viewMode, range]
+    [groups, viewMode, range]
   );
-
-  const totalHeight = sprints.length * SPRINT_ROW_HEIGHT + rows.length * ROW_HEIGHT;
 
   return (
     // hidden과 달리 clip은 스크롤 컨테이너를 만들지 않아 안쪽 sticky 헤더가 그대로 동작한다.
@@ -105,7 +102,7 @@ function GanttChartComponent({ rows, sprints, viewMode, range, onSelectTask }: G
         </div>
       </div>
 
-      <div className="relative" style={{ height: totalHeight }}>
+      <div className="relative">
         {columnsWithOffset.map((column) => (
           <div
             key={column.key}
@@ -119,28 +116,31 @@ function GanttChartComponent({ rows, sprints, viewMode, range, onSelectTask }: G
         {/* 막대 위에는 오되, 날짜 헤더(z-10)와 왼쪽 고정 작업 목록(z-20) 아래로 지나가야 가로·세로 스크롤 때 그 위를 가리지 않는다. */}
         <div className="absolute inset-y-0 z-[5] w-px bg-blue-500" style={{ left: todayX }} />
 
-        {sprintLayouts.map(({ sprint, layout }, index) => (
-          <div
-            key={sprint.id}
-            className={`relative bg-zinc-950/30 ${index === sprints.length - 1 ? "border-b border-zinc-700/70" : ""}`}
-            style={{ height: SPRINT_ROW_HEIGHT }}
-          >
-            {layout && (
-              <GanttBar layout={layout} size="sm" colorClassName="bg-cyan-500/25 ring-1 ring-inset ring-cyan-500/50" />
-            )}
-          </div>
-        ))}
-
-        {/* 자기 날짜 없이 스프린트 기간을 빌린 막대는 흐리게 — 실제 일정과 구분한다. */}
-        {taskLayouts.map(({ row: { task, inferred }, layout }) => (
-          <div key={task.id} className="relative border-b border-zinc-800/60" style={{ height: ROW_HEIGHT }}>
-            {layout && (
-              <GanttBar
-                layout={layout}
-                colorClassName={`${STATUS_BAR_COLORS[task.status]} ${inferred ? "opacity-40" : ""}`}
-                onClick={() => onSelectTask(task)}
-              />
-            )}
+        {groupLayouts.map(({ group, sprintLayout, taskLayouts }) => (
+          <div key={group.key}>
+            <div className="relative border-b border-zinc-800/60 bg-zinc-950/30" style={{ height: SPRINT_ROW_HEIGHT }}>
+              {sprintLayout && (
+                <GanttBar
+                  layout={sprintLayout}
+                  size="sm"
+                  colorClassName="bg-cyan-500/25 ring-1 ring-inset ring-cyan-500/50"
+                />
+              )}
+            </div>
+            <CollapsibleRows expanded={expandedKeys.has(group.key)} count={taskLayouts.length}>
+              {/* 자기 날짜 없이 스프린트 기간을 빌린 막대는 흐리게 — 실제 일정과 구분한다. */}
+              {taskLayouts.map(({ row: { task, inferred }, layout }) => (
+                <div key={task.id} className="relative border-b border-zinc-800/60" style={{ height: ROW_HEIGHT }}>
+                  {layout && (
+                    <GanttBar
+                      layout={layout}
+                      colorClassName={`${STATUS_BAR_COLORS[task.status]} ${inferred ? "opacity-40" : ""}`}
+                      onClick={() => onSelectTask(task)}
+                    />
+                  )}
+                </div>
+              ))}
+            </CollapsibleRows>
           </div>
         ))}
       </div>

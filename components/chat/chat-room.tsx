@@ -8,8 +8,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { AnimatePresence } from "framer-motion";
-import { AlertTriangle, AtSign, Hash, Paperclip, Plus, Send, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertTriangle, AtSign, Hash, PanelRight, Paperclip, Plus, Send, X } from "lucide-react";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { formatChatTimestamp } from "@/lib/format";
 import { AttachmentIcon, inferAttachmentKind } from "@/components/kanban/attachment-icon";
@@ -18,9 +18,12 @@ import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { useSupabaseChatMessages } from "@/lib/supabase/hooks/use-supabase-chat-messages";
 import { useChatAttachmentUploads, type FileToSend } from "@/lib/supabase/hooks/use-chat-attachment-uploads";
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
+import { useChatPresence } from "@/lib/supabase/hooks/use-chat-presence";
+import { FADE, SPRING } from "@/lib/motion";
 import { MessageRow } from "./message-row";
+import { ChannelInfoPanel } from "./channel-info-panel";
 import { EmojiPopover } from "./emoji-popover";
-import { extractMentionedIds, MOCK_MENTION_MEMBERS, type MentionMember } from "./mention-popover";
+import { extractMentionedIds, MOCK_MENTION_MEMBERS, MOCK_TEAM_MEMBERS, type MentionMember } from "./mention-popover";
 import { MentionTextarea, type MentionTextareaHandle } from "./mention-textarea";
 
 interface ChatRoomProps {
@@ -34,6 +37,11 @@ interface ChatRoomProps {
   projectMembers: ProjectMemberOption[];
   projectMembersLoading: boolean;
 }
+
+/** 데모 모드의 접속 표시 — 실시간 접속 정보가 없어 앞의 세 명을 접속 중으로 둔다. */
+const MOCK_ONLINE_IDS = new Set(MOCK_TEAM_MEMBERS.slice(0, 3));
+/** 마지막 입력 후 이 시간(ms)이 지나면 「입력 중」을 내린다. */
+const TYPING_IDLE_MS = 4000;
 
 function toAttachment(file: File): Attachment {
   return { id: crypto.randomUUID(), name: file.name, kind: inferAttachmentKind(file.name) };
@@ -58,6 +66,26 @@ export function ChatRoom({
   const messages = supabaseMode ? supabaseChat.messages : mockMessages;
 
   const [draft, setDraft] = useState("");
+  const [isInfoOpen, setIsInfoOpen] = useState(true);
+  const presence = useChatPresence(
+    supabaseMode ? projectId : null,
+    channelId,
+    currentUser.id ?? "",
+    currentUser.assignee.name
+  );
+  const onlineIds = supabaseMode ? presence.onlineIds : MOCK_ONLINE_IDS;
+  const { setTyping, typingNames } = presence;
+
+  // 글을 쓰는 동안만 「입력 중」을 알린다 — 비우거나 잠시 멈추면 내린다.
+  useEffect(() => {
+    if (!draft.trim()) {
+      setTyping(false);
+      return;
+    }
+    setTyping(true);
+    const timer = setTimeout(() => setTyping(false), TYPING_IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [draft, setTyping]);
   // 목업 모드의 전송 전 첨부 목록. Supabase 모드는 같은 목적을 useAttachmentUploadState
   // (task/bug 폼과 동일한 훅)로 처리한다 — 파일 선택·검증·재시도용 File 보관 로직을
   // 새로 만들지 않고 그대로 재사용한다.
@@ -224,10 +252,22 @@ export function ChatRoom({
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-900/60">
+    <div className="flex min-w-0 flex-1 overflow-hidden bg-zinc-900/60">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-2 border-b border-zinc-800/60 px-5 py-3.5">
         <Hash className="h-4 w-4 text-zinc-500" />
-        <h1 className="text-sm font-medium text-zinc-50">{channelName}</h1>
+        <h1 className="flex-1 text-sm font-medium text-zinc-50">{channelName}</h1>
+        <button
+          type="button"
+          onClick={() => setIsInfoOpen((open) => !open)}
+          aria-pressed={isInfoOpen}
+          title={isInfoOpen ? "채널 정보 닫기" : "채널 정보 열기"}
+          className={`hidden rounded-full p-1.5 transition-[transform,background-color,color] duration-150 active:scale-95 xl:inline-flex ${
+            isInfoOpen ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+          }`}
+        >
+          <PanelRight className="h-4 w-4" />
+        </button>
       </div>
 
       {supabaseMode && supabaseChat.error && (
@@ -317,7 +357,34 @@ export function ChatRoom({
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="px-4 pb-4 pt-1">
+      <div className="h-5 px-6">
+        <AnimatePresence>
+          {typingNames.length > 0 && (
+            <motion.p
+              key="typing"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={FADE}
+              className="flex items-center gap-1.5 text-[11px] text-zinc-500"
+            >
+              <span className="flex gap-0.5">
+                {[0, 1, 2].map((dot) => (
+                  <motion.span
+                    key={dot}
+                    className="h-1 w-1 rounded-full bg-zinc-500"
+                    animate={{ opacity: [0.3, 1, 0.3] }}
+                    transition={{ duration: 1.2, repeat: Infinity, delay: dot * 0.15 }}
+                  />
+                ))}
+              </span>
+              {typingNames.length === 1 ? `${typingNames[0]} 님이 입력 중` : `${typingNames.length}명이 입력 중`}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <form onSubmit={handleSubmit} className="px-4 pb-4">
         <div className="rounded-[22px] border border-zinc-800 bg-zinc-950/70 transition-colors focus-within:border-zinc-600">
           {composerAttachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-4 pb-2 pt-3">
@@ -400,7 +467,28 @@ export function ChatRoom({
           </div>
         </div>
       </form>
+    </div>
 
+    <AnimatePresence initial={false}>
+      {isInfoOpen && (
+        <motion.aside
+          key="channel-info"
+          initial={{ width: 0 }}
+          animate={{ width: 272 }}
+          exit={{ width: 0 }}
+          transition={SPRING.collapse}
+          className="hidden shrink-0 overflow-hidden border-l border-zinc-800/60 xl:block"
+        >
+          <ChannelInfoPanel
+            channelName={channelName}
+            members={mentionMembers}
+            onlineIds={onlineIds}
+            messages={messages}
+            onClose={() => setIsInfoOpen(false)}
+          />
+        </motion.aside>
+      )}
+    </AnimatePresence>
     </div>
   );
 }

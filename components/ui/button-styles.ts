@@ -18,3 +18,12 @@ export const segmentedItem =
 
 /** 툴바 안의 작은 보조 액션(예: "스프린트 관리"). */
 export const secondaryButtonSm = `${BASE} rounded-xl border border-zinc-800 px-3 py-2 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100`;
+
+/** 켜고 끄는 알약 칩(스프린트 고르기·직군 고르기). */
+export function toggleChip(selected: boolean) {
+  return `rounded-full border px-3 py-1 text-xs font-medium transition-[transform,background-color,color,border-color] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:active:scale-100 ${
+    selected
+      ? "border-cyan-500/50 bg-cyan-500/10 text-cyan-300"
+      : "border-zinc-800 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300"
+  }`;
+}

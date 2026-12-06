@@ -4,19 +4,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { animate, motion, stagger } from "framer-motion";
-import { ChevronsLeft, LogOut, Sparkles, Sunset } from "lucide-react";
+import { ChevronsLeft, LogOut, UserRound } from "lucide-react";
 import { DROPDOWN_SPRING, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
+import { useFullMotion } from "@/lib/hooks/use-glass";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 import type { CurrentUser } from "@/lib/supabase/current-user";
 import { logout } from "@/lib/supabase/auth-actions";
-import { getAvatarColor } from "@/lib/avatar-color";
 import { clearPersistedStores } from "@/lib/store/clear-persisted-stores";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Switch } from "@/components/ui/switch";
-import { useGlass, useLiveBackdropSetting } from "@/lib/hooks/use-glass";
+import { JOB_ROLE_LABELS } from "@/lib/job-roles";
+import { UserAvatar } from "@/components/profile/user-avatar";
 import { ProjectSwitcher } from "./project-switcher";
+import { SettingsButton } from "./settings-button";
 import { BrandMark } from "./brand-mark";
 import { useContextPanelHost } from "./context-panel";
 import { NAV_ITEMS, isNavItemActive } from "./nav-items";
@@ -43,6 +44,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   const bugBadge = hasMounted && openBugCount > 0 ? openBugCount : null;
   const isPanelOpen = hasPanel && !isCollapsed;
   const panelRef = useRef<HTMLElement>(null);
+  const { isEnabled: fullMotion } = useFullMotion();
   const slotElementRef = useRef<HTMLDivElement | null>(null);
   // 패널 자리는 ContextPanel(포털 대상)과 줄 애니메이션이 같이 쓴다. 매 렌더 새 함수가 되면 자리가 null→노드로 다시 잡히므로 고정한다.
   const setSlotElement = useCallback(
@@ -66,13 +68,14 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   }, [isPanelOpen]);
 
   // 패널 줄들: 펼칠 때는 위에서부터 차례로 10px 미끄러지며 나타나고, 접을 때는 한꺼번에 흐려진다.
-  // 처음 그릴 때와 열린 채로 화면만 바뀔 때는 움직이지 않는다.
+  // 처음 그릴 때와 열린 채로 화면만 바뀔 때는 움직이지 않는다. 「애니메이션 줄이기」를 켜면 건너뛴다.
   useEffect(() => {
     const slot = slotElementRef.current;
     if (!slot || wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
+    if (!fullMotion) return;
     // 섹션은 제목·항목 한 줄씩, 그 밖의 덩어리(구분선·진행률 블록·채널 목록)는 통째로 한 줄로 친다.
-    const rows = slot.querySelectorAll<HTMLElement>(":scope > section > *, :scope > :not(section)");
+    const rows = slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)");
     if (rows.length === 0) return;
     // 차례를 기다리는 줄이 먼저 보였다 사라지지 않게, 시작 상태를 지금 바로 깔아 둔다.
     if (isPanelOpen) rows.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
@@ -84,7 +87,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         )
       : animate(rows, { opacity: 0, x: -10 }, SIDEBAR_SPRING.row);
     return () => controls.stop();
-  }, [isPanelOpen]);
+  }, [isPanelOpen, fullMotion]);
 
   return (
     <div className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0">
@@ -92,16 +95,17 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         aria-label="주 메뉴"
         className="flex w-16 shrink-0 flex-col items-center gap-2 glass-dark glass-flat rounded-[22px] bg-rail px-2.5 py-3 shadow-rail"
       >
-        <Tooltip label={`SquadDesk · ${APP_VERSION_LABEL}`}>
-          <Link href="/" aria-label="SquadDesk 홈" className="flex h-11 w-11 items-center justify-center text-rail-fg">
-            <BrandMark className="h-7 w-7" />
-          </Link>
-        </Tooltip>
-
-        {currentUser && (
+        {/* 맨 위는 지금 프로젝트의 아이콘 — 누르면 워크스페이스 홈·설정·전환이 열린다. 로그인 전(데모)에는 툴 마크. */}
+        {currentUser ? (
           <HydrationGate>
             <ProjectSwitcher />
           </HydrationGate>
+        ) : (
+          <Tooltip label={`SquadDesk · ${APP_VERSION_LABEL}`}>
+            <Link href="/" aria-label="SquadDesk 홈" className="flex h-11 w-11 items-center justify-center text-rail-fg">
+              <BrandMark className="h-7 w-7" />
+            </Link>
+          </Tooltip>
         )}
 
         <span className="my-1 h-px w-7 shrink-0 bg-rail-active" />
@@ -130,6 +134,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
               </button>
             </Tooltip>
           )}
+          <SettingsButton isSignedIn={Boolean(currentUser)} />
           <ProfileButton currentUser={currentUser} />
         </div>
       </nav>
@@ -161,6 +166,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
 /** 레일의 화면 메뉴 — 마우스가 지나가는 메뉴만 다시 그리도록 호버 상태를 이 안에 둔다(사이드바 전체가 다시 그려지지 않게). */
 function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | null }) {
   const railHover = useHoverTarget();
+  const { isEnabled: fullMotion } = useFullMotion();
   return (
     <div className="flex flex-col items-center gap-2" {...railHover.listProps}>
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
@@ -178,15 +184,14 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
                 isActive ? "text-rail-fg" : "text-rail-icon hover:text-rail-fg"
               }`}
             >
-              {/* 선택 배경은 하나뿐이라 화면을 옮기면 새 메뉴로 따라 미끄러진다. */}
+              {/* 지금 화면의 메뉴와 마우스가 올라간 메뉴 뒤 배경. */}
               {isActive && <HoverHighlight layoutId="rail-highlight" className="rounded-xl bg-rail-active" />}
-              {/* 마우스가 지나가는 메뉴 뒤로 옅은 배경이 미끄러지고, 아이콘은 살짝 커지며 기울었다 돌아온다. */}
               {railHover.hovered === href && !isActive && (
                 <HoverHighlight layoutId="rail-hover" className="rounded-xl bg-rail-active opacity-60" />
               )}
               <motion.span
                 className="relative flex"
-                animate={railHover.hovered === href ? RAIL_ICON_HOVER.on : RAIL_ICON_HOVER.off}
+                animate={fullMotion && railHover.hovered === href ? RAIL_ICON_HOVER.on : RAIL_ICON_HOVER.off}
                 transition={DROPDOWN_SPRING.check}
               >
                 <Icon className="h-5 w-5" />
@@ -200,14 +205,18 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
   );
 }
 
-/** 레일 맨 아래 내 아바타 — 누르면 옆으로 이름·역할, 화면 설정(글래스 효과), 로그아웃이 열린다. */
+/** 레일 맨 아래 내 아바타 — 누르면 옆으로 프로필 카드(사진·이름·직군·상태 메시지)와 로그아웃이 열린다. */
 function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
   const [isOpen, setIsOpen] = useState(false);
-  const glass = useGlass();
-  const liveBackdrop = useLiveBackdropSetting();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const displayName = currentUser?.assignee.name ?? "게스트";
-  const displayRole = currentUser?.isGuest ? "게스트 체험 중" : (currentUser?.assignee.role ?? "로그인하지 않음");
+  const profile = currentUser?.profile;
+  const roleLabels = profile?.jobRoles.map((role) => JOB_ROLE_LABELS[role]) ?? [];
+  const displayRole = currentUser?.isGuest
+    ? "게스트 체험 중"
+    : roleLabels.length > 0
+      ? roleLabels.join(" · ")
+      : (currentUser?.assignee.role ?? "로그인하지 않음");
 
   async function handleLogout() {
     clearPersistedStores();
@@ -223,11 +232,11 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
           onClick={() => setIsOpen((value) => !value)}
           aria-label={`내 프로필 (${displayName})`}
           aria-expanded={isOpen}
-          className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-medium transition-transform duration-150 active:scale-95 ${getAvatarColor(
-            displayName
-          )}`}
+          className="relative rounded-full ring-2 ring-rail-active transition-transform duration-150 active:scale-95"
         >
-          {displayName.slice(0, 1)}
+          <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} className="h-10 w-10 text-sm" />
+          {/* 지금 앱을 쓰고 있다는 표시 — 채팅 채널 정보의 접속 점과 같은 색. */}
+          <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-rail" />
         </button>
       </Tooltip>
 
@@ -237,37 +246,33 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
         anchorRef={triggerRef}
         placement="right"
         align="end"
-        widthClassName="w-56"
+        widthClassName="w-64"
       >
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-medium ${getAvatarColor(
-              displayName
-            )}`}
-          >
-            {displayName.slice(0, 1)}
-          </span>
-          <span className="min-w-0 flex-1">
+        <div className="flex flex-col items-center gap-2 rounded-xl bg-zinc-800/40 px-3 pb-3 pt-4 text-center">
+          <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} className="h-14 w-14 text-lg" />
+          <span className="min-w-0 max-w-full">
             <span className="block truncate text-sm font-semibold text-zinc-100">{displayName}</span>
             <span className="block truncate text-xs text-zinc-500">{displayRole}</span>
           </span>
+          {profile?.statusMessage && (
+            <p className="line-clamp-2 max-w-full break-words text-xs text-zinc-300">{profile.statusMessage}</p>
+          )}
+          {currentUser && (
+            <Link
+              href="/profile"
+              onClick={() => setIsOpen(false)}
+              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-95"
+            >
+              <UserRound className="h-3.5 w-3.5" />
+              프로필 편집
+            </Link>
+          )}
         </div>
-        {/* 반투명·흐림 효과가 눈에 거슬리거나 기기가 느린 사람은 끌 수 있다 — 끄면 불투명한 패널이 된다. */}
-        <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-300 transition-colors hover:bg-surface-hover">
-          <Sparkles className="h-4 w-4 text-zinc-500" />
-          <span className="flex-1">글래스 효과</span>
-          <Switch size="sm" checked={glass.isEnabled} onChange={glass.change} label="글래스 효과" />
-        </label>
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-300 transition-colors hover:bg-surface-hover">
-          <Sunset className="h-4 w-4 text-zinc-500" />
-          <span className="flex-1">시간대 배경</span>
-          <Switch size="sm" checked={liveBackdrop.isEnabled} onChange={liveBackdrop.change} label="시간대 배경" />
-        </label>
         {currentUser && (
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-300 transition-colors hover:bg-surface-hover hover:text-red-400"
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-300 transition-colors hover:bg-surface-hover hover:text-red-400"
           >
             <LogOut className="h-4 w-4" />
             로그아웃

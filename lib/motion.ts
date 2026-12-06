@@ -37,6 +37,12 @@ export const SIDEBAR_SPRING = {
 /** 패널이 펼쳐질 때 줄마다 들어오는 시차 — 첫 줄 0.06초 뒤, 그다음부터 0.04초씩. 접힐 때는 한꺼번에 빠진다. */
 export const SIDEBAR_ROW_STAGGER = { start: 0.06, step: 0.04 } as const;
 
+/** 레일·패널 아이콘에 마우스를 올리면 살짝 커지며 기울었다 돌아온다(DROPDOWN_SPRING.check로 톡 튄다). */
+export const RAIL_ICON_HOVER = {
+  on: { scale: 1.14, rotate: -6 },
+  off: { scale: 1, rotate: 0 },
+} as const;
+
 /**
  * 검색 버튼(CommandSearch) — DesignBookmark "Command button"의 값을 그대로 옮겼다.
  * press: 누르거나 단축키를 누르는 동안 0.97로 눌림(약 200ms, 넘치지 않음).
@@ -51,28 +57,23 @@ export const COMMAND_SPRING = {
 
 /**
  * 드롭다운(Select·Combobox 목록) — DesignBookmark "Spring dropdown"을 영상으로 보고 맞췄다.
- * reveal: 목록이 위에서부터 펼쳐지는 스프링(살짝 넘침). item: 항목이 위에서 차례로 내려앉음(stagger 초).
- * highlight: 마우스·키보드로 고르는 줄 뒤 배경이 미끄러짐. check: 고른 줄의 체크가 톡 튀어나옴.
+ * reveal: 목록이 위에서부터 펼쳐지는 스프링(살짝 넘침). check: 고른 줄의 체크가 톡 튀어나옴.
  */
 export const DROPDOWN_SPRING = {
   reveal: { type: "spring", stiffness: 420, damping: 30 },
-  item: { type: "spring", stiffness: 500, damping: 34 },
-  highlight: SIDEBAR_SPRING.highlight,
   check: { type: "spring", stiffness: 520, damping: 16 },
   chevron: SIDEBAR_SPRING.arrow,
-  stagger: 0.025,
 } as const;
 
 /**
  * 떠 있는 목록·팝오버의 등장 — 기준 요소 쪽 가장자리(edge)에서부터 잘라 낸 영역을 넓혀 "펼쳐지게" 한다.
  * 글자가 찌그러지지 않고, 다 펼치면 clip을 풀어 그림자가 잘리지 않는다. 닫힐 때는 그 자리에서 짧게 사라진다.
- * Select·Combobox·멘션 목록·AnchoredPopover가 모두 이것을 쓴다.
+ * Select·Combobox·멘션 목록·날짜 선택이 쓴다.
  */
-export function revealFrom(edge: "top" | "bottom" | "left", radius = 12) {
+export function revealFrom(edge: "top" | "bottom", radius = 12) {
   const hidden = {
     top: `inset(0% 0% 100% 0% round ${radius}px)`,
     bottom: `inset(100% 0% 0% 0% round ${radius}px)`,
-    left: `inset(0% 100% 0% 0% round ${radius}px)`,
   }[edge];
   return {
     initial: { opacity: 0, clipPath: hidden },
@@ -82,19 +83,14 @@ export function revealFrom(edge: "top" | "bottom" | "left", radius = 12) {
   } as const;
 }
 
-/** 목록 항목이 위에서부터 차례로 내려앉는 등장(앞 10개까지만 늦추고 나머지는 함께). */
-export function staggerItem(index: number) {
-  return {
-    initial: { opacity: 0, y: -4 },
-    animate: { opacity: 1, y: 0 },
-    transition: { ...DROPDOWN_SPRING.item, delay: Math.min(index, 10) * DROPDOWN_SPRING.stagger },
-  } as const;
-}
-
-/** 레일·패널 아이콘에 마우스를 올리면 살짝 커지며 기울었다 돌아온다(DROPDOWN_SPRING.check로 톡 튄다). */
-export const RAIL_ICON_HOVER = {
-  on: { scale: 1.14, rotate: -6 },
-  off: { scale: 1, rotate: 0 },
+/**
+ * 목록 항목의 등장 — 제자리에서 짧게 또렷해진다. 메뉴를 열 때마다 줄이 차례로 내려앉으면 산만해 보여
+ * 시차·이동 없이 흐려짐만 남겼다.
+ */
+export const ITEM_FADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  transition: { duration: 0.12, ease: "easeOut" },
 } as const;
 
 /** 감속 곡선(--ease-out) — 빨리 시작해 부드럽게 멈춘다. */
@@ -109,6 +105,14 @@ export const MODAL_MOTION = {
   animate: { opacity: 1, scale: 1 },
   exit: { opacity: 0, scale: 0.98, transition: OVERLAY_EXIT },
   transition: SPRING.modal,
+} as const;
+
+/** 버튼 옆에 뜨는 팝업(AnchoredPopover)의 등장·퇴장 — Stack panel 모양, 누른 쪽에서 97%→100%로 또렷해진다. */
+export const POPOVER_MOTION = {
+  initial: { opacity: 0, scale: 0.97 },
+  animate: { opacity: 1, scale: 1 },
+  exit: { opacity: 0, transition: OVERLAY_EXIT },
+  transition: SPRING.popover,
 } as const;
 
 /** 배경 딤처럼 투명도만 바뀌는 요소. */
@@ -147,3 +151,15 @@ export const BELL_SWING: { rotate: number[]; transition: Transition } = {
   rotate: [0, 14, -10, 6, -3, 0],
   transition: { duration: 0.6, ease: "easeOut" },
 };
+
+/**
+ * 쌓이는 패널(StackPanel·설정 팝업) — Kokonut UI "Stack panel"의 값을 그대로 옮겼다.
+ * push: 다음 화면이 오른쪽에서 밀려 들어옴(iOS와 비슷, 튕김 없음). pop은 같은 스프링을 0.34초로.
+ * height: 화면이 바뀌며 패널 높이가 따라 바뀜. parallax: 아래 화면은 위 화면의 0.3만큼만 움직인다.
+ */
+export const STACK_SPRING = {
+  push: { type: "spring", duration: 0.42, bounce: 0 },
+  pop: { type: "spring", duration: 0.34, bounce: 0 },
+  height: { type: "spring", duration: 0.38, bounce: 0 },
+} as const satisfies Record<string, Transition>;
+export const STACK_PARALLAX = 0.3;

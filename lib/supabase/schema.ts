@@ -29,6 +29,8 @@ export type UserRow = {
   name: string;
   avatar_url: string | null;
   job_roles: JobRole[];
+  /** 00000000000033 — 프로필 상태 메시지(80자 이하). */
+  status_message: string | null;
   deactivated_at: string | null;
   created_at: string;
   updated_at: string;

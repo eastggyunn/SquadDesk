@@ -10,7 +10,7 @@ import {
   useFloatingList,
   useScrollActiveIntoView,
 } from "./floating-list";
-import { DROPDOWN_SPRING, staggerItem } from "@/lib/motion";
+import { DROPDOWN_SPRING, ITEM_FADE } from "@/lib/motion";
 import { HoverHighlight } from "./hover-highlight";
 
 export interface SelectOption {
@@ -209,7 +209,7 @@ export function Select({
                     // 항목은 위에서부터 차례로 내려앉고, 고르는 줄 뒤 배경은 줄 사이를 미끄러진다.
                     <motion.li
                       key={option.value}
-                      {...staggerItem(index)}
+                      {...ITEM_FADE}
                       id={optionId(index)}
                       role="option"
                       aria-selected={isSelected}
@@ -218,7 +218,7 @@ export function Select({
                       onClick={() => !option.disabled && choose(option.value)}
                       className={floatingOptionClassName(isActive, option.disabled, true)}
                     >
-                      {isActive && !option.disabled && <HoverHighlight layoutId={`${listId}-highlight`} />}
+                      {isActive && !option.disabled && <HoverHighlight />}
                       <span className="relative">{option.label}</span>
                       <span className="relative flex h-4 w-4 shrink-0">
                         {isSelected && (

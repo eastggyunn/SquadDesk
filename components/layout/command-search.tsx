@@ -335,7 +335,7 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
   }, [activeIndex]);
 
   return (
-    <div style={{ width: OPEN_WIDTH }} className="glass absolute right-0 top-full z-[70] mt-2 rounded-2xl bg-surface-popover p-2 shadow-panel">
+    <div style={{ width: OPEN_WIDTH }} className="absolute right-0 top-full z-[70] mt-2 rounded-2xl border border-zinc-800 bg-surface-popover p-2 shadow-panel">
       {results.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-zinc-500">&lsquo;{query.trim()}&rsquo;에 맞는 결과가 없습니다.</p>
       ) : (

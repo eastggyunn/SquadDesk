@@ -16,7 +16,7 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { getAvatarColor } from "@/lib/avatar-color";
-import { revealFrom, staggerItem } from "@/lib/motion";
+import { revealFrom, ITEM_FADE } from "@/lib/motion";
 import { HoverHighlight } from "@/components/ui/hover-highlight";
 import { FLOATING_LIST_CLASSNAME, floatingOptionClassName } from "@/components/ui/floating-list";
 import { buildMentionPattern, type MentionMember } from "./mention-popover";
@@ -290,12 +290,12 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
                         id={`${listId}-${index}`}
                         role="option"
                         aria-selected={index === activeIndex}
-                        {...staggerItem(index)}
+                        {...ITEM_FADE}
                         onPointerEnter={() => setActiveIndex(index)}
                         onClick={() => choose(member)}
                         className={`${floatingOptionClassName(index === activeIndex, false, true)} !justify-start`}
                       >
-                        {index === activeIndex && <HoverHighlight layoutId={`${listId}-highlight`} />}
+                        {index === activeIndex && <HoverHighlight />}
                         <span
                           className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                             member.name
