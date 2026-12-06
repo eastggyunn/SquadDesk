@@ -44,6 +44,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   const bugBadge = hasMounted && openBugCount > 0 ? openBugCount : null;
   const isPanelOpen = hasPanel && !isCollapsed;
   const panelRef = useRef<HTMLElement>(null);
+  const panelWindowRef = useRef<HTMLDivElement>(null);
   const { isEnabled: fullMotion } = useFullMotion();
   const slotElementRef = useRef<HTMLDivElement | null>(null);
   // 패널 자리는 ContextPanel(포털 대상)과 줄 애니메이션이 같이 쓴다. 매 렌더 새 함수가 되면 자리가 null→노드로 다시 잡히므로 고정한다.
@@ -56,6 +57,8 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   );
   const wasPanelOpen = useRef(isPanelOpen);
   const slides = useRef<Animation[]>([]);
+  // 출발 장면을 붙잡아 둔 인라인 스타일을 푸는 함수 — 애니메이션이 실제로 돌기 시작하거나 다음 전환이 시작될 때 부른다.
+  const releaseHold = useRef(() => {});
   // 접기 버튼으로 바뀐 것인지(화면 이동이 아니라) — 패널 줄 시차 등장은 이때만 한다.
   const toggledByUser = useRef(false);
   // 처음 그릴 때(새로고침 직후 패널 등록·좁은 화면에서 접힌 채로 시작)는 움직이지 않는다.
@@ -77,10 +80,11 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   }, [isPanelOpen]);
 
   // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 본문은 원래 자리에서 새 자리로 transform만으로
-  // 미끄러지고(FLIP), 패널은 그 아래에 가만히 있다가 본문이 덮는 만큼만 잘려 보인다(clip-path) — 본문 판이 반투명(글래스)이라
-  // 패널을 흐리게 사라지게 하면 본문 너머로 패널 글자가 비쳐 잔상처럼 보였다. 접기 버튼이든 화면 이동이든 같다.
-  // 애니메이션은 만들자마자 멈춰 첫 장면(이전 자리)에 붙잡아 두고, 새 화면이 실제로 그려진 다음 프레임부터 돌린다.
-  // 그리기 전에 시간이 흐르면 새 화면을 그리는 동안 앞부분이 통째로 건너뛰어져 미끄러짐 대신 한 번 뚝 튄다.
+  // 미끄러지고(FLIP), 패널은 그 아래에 가만히 있다가 본문이 덮는 만큼만 잘려 보인다 — 본문 판이 반투명(글래스)이라
+  // 패널이 본문 너머로 비치면 잔상처럼 보인다. 접기 버튼이든 화면 이동이든 같다.
+  // 출발 장면은 인라인 스타일로 붙잡아 두고, 새 화면이 실제로 그려진 다음 프레임에 애니메이션을 만들어 돌린 뒤 실제로 돌기
+  // 시작하면(ready) 붙잡은 스타일을 푼다. 그리기 전에 시간이 흐르면 앞부분이 통째로 건너뛰어져 뚝 튀고, Safari는 만들자마자
+  // 멈춘 애니메이션을 첫 그림에 바로 입히지 않아 도착 자리가 한 프레임 보였다가 출발 자리로 튀었다(그래서 인라인으로 잡는다).
   useLayoutEffect(() => {
     if (wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
@@ -88,48 +92,96 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     toggledByUser.current = false;
     const main = document.getElementById("app-main");
     const panel = panelRef.current;
-    if (!main || !panel || !canAnimate.current) return;
+    const panelWindow = panelWindowRef.current;
+    if (!main || !panel || !panelWindow || !canAnimate.current) return;
 
-    // 움직이는 도중에 다시 바뀌면 지금 보이는 자리에서 이어 간다.
-    let mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
-    if (slides.current.some((slide) => slide.playState !== "finished")) {
-      mainFrom += new DOMMatrix(getComputedStyle(main).transform).m41;
-    }
+    // 움직이는 도중에 다시 바뀌면 지금 보이는 자리(붙잡아 둔 스타일이든 도는 애니메이션이든)에서 이어 간다.
+    const mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1) + new DOMMatrix(getComputedStyle(main).transform).m41;
     slides.current.forEach((slide) => slide.cancel());
+    slides.current = [];
+    releaseHold.current();
 
-    // 본문을 옮기기 전에(제자리에서) 재야 한다.
-    const panelKeyframes = coverKeyframes(main, panel, mainFrom);
-    const timing = { duration: PANEL_MS, easing: PANEL_CSS_EASE };
-    slides.current = [
-      main.animate([{ transform: `translateX(${mainFrom}px)` }, { transform: "none" }], timing),
-      panel.animate(panelKeyframes, timing),
-    ];
-    slides.current.forEach((slide) => slide.pause());
+    const slideFrom = `translateX(${mainFrom}px)`;
+    // 펼칠 때 본문 판은 좁아진 채로 왼쪽에서 출발한다 — 판을 그대로 옮기면 오른쪽 모서리가 화면 가운데를 쓸고 지나가므로,
+    // 그동안 판의 겉모습(globals.css의 #app-main[data-panel-slide] ::after·::before)을 오른쪽 끝 기준으로 늘려
+    // 왼쪽 끝은 본문과 함께 움직이고 오른쪽 끝은 화면에 붙어 있게 한다. 본문 이동량 x = mainFrom·(1-p)이므로
+    // 조각은 -x만큼 되돌리고 (w - x)/w배로 늘린다 — 둘 다 같은 진행률에 비례해 한 쌍의 키프레임으로 맞아떨어진다.
+    const shellFrom = mainFrom < 0 ? `translateX(${-mainFrom}px) scaleX(${1 - mainFrom / main.offsetWidth})` : null;
+    const panelFrom = { transform: `translateX(${-mainFrom}px)`, opacity: isPanelOpen ? "0" : "1" };
+    const rowFrom = { opacity: "0", transform: "translateX(-10px)" };
 
     // 접기 버튼으로 펼칠 때만 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다(화면 이동 때는 새 화면 페이드인과
-    // 겹치지 않게 뺀다). 「애니메이션 줄이기」를 켜면 건너뛴다. 합성 스레드에서 돌도록 WAAPI로 돌린다.
+    // 겹치지 않게 뺀다). 「애니메이션 줄이기」를 켜면 건너뛴다.
     const slot = slotElementRef.current;
     const rows =
       byUser && isPanelOpen && fullMotion && slot
-        ? slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)")
-        : null;
+        ? Array.from(slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)"))
+        : [];
+
+    const held: [HTMLElement, string[]][] = [];
+    const hold = (element: HTMLElement, styles: Record<string, string>) => {
+      for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
+      held.push([element, Object.keys(styles)]);
+    };
+    hold(main, shellFrom ? { transform: slideFrom, "--panel-shell-from": shellFrom } : { transform: slideFrom });
+    hold(panelWindow, { transform: slideFrom });
+    hold(panel, panelFrom);
+    rows.forEach((row) => hold(row, rowFrom));
+    let released = false;
+    releaseHold.current = () => {
+      if (released) return;
+      released = true;
+      held.forEach(([element, names]) => names.forEach((name) => element.style.removeProperty(name)));
+    };
+    if (shellFrom) main.dataset.panelSlide = "";
+    else delete main.dataset.panelSlide;
 
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        slides.current.forEach((slide) => slide.play());
-        rows?.forEach((row, index) => {
-          row.animate([{ opacity: 0, transform: "translateX(-10px)" }, { opacity: 1, transform: "none" }], {
+        const timing = { duration: PANEL_MS, easing: PANEL_CSS_EASE };
+        const slide = [{ transform: slideFrom }, { transform: "translateX(0px)" }];
+        const mainSlide = main.animate(slide, timing);
+        // 패널을 덮는 본문 왼쪽 끝 = 패널 자리의 잘림 경계(clip-path) — 자리를 본문과 똑같이 옮기고 패널은 거꾸로 옮겨 제자리에
+        // 둔다. 셋 다 transform이라 합성 스레드에서 한 몸으로 움직인다(잘림을 매 프레임 바꾸면 메인 스레드가 바쁠 때 어긋났다).
+        // 곡선 끝자락이 길어서 덮이기만 하면 패널 왼쪽 가장자리가 레일 옆에 얇은 띠로 한참 남으므로 남은 조각은 흐려지게 한다
+        // (덮인 부분은 잘려 있어 흐려져도 본문 너머로 비치지 않는다). offset은 easing을 거친 진행도다.
+        slides.current = [
+          mainSlide,
+          panelWindow.animate(slide, timing),
+          panel.animate(
+            isPanelOpen
+              ? [{ offset: 0, ...panelFrom }, { offset: 0.35, opacity: 1 }, { offset: 1, transform: "translateX(0px)", opacity: 1 }]
+              : [{ offset: 0, ...panelFrom }, { offset: 0.8, opacity: 0 }, { offset: 1, transform: "translateX(0px)", opacity: 0 }],
+            timing
+          ),
+        ];
+        if (shellFrom) {
+          const shell = [{ transform: shellFrom }, { transform: "translateX(0px) scaleX(1)" }];
+          for (const pseudoElement of ["::after", "::before"]) {
+            slides.current.push(main.animate(shell, { ...timing, pseudoElement }));
+          }
+          mainSlide.onfinish = () => {
+            if (slides.current[0] === mainSlide) delete main.dataset.panelSlide;
+          };
+        }
+        const rowSlides = rows.map((row, index) =>
+          row.animate([rowFrom, { opacity: 1, transform: "none" }], {
             duration: PANEL_ROW_MS,
             easing: PANEL_CSS_EASE,
             delay: (SIDEBAR_ROW_STAGGER.start + index * SIDEBAR_ROW_STAGGER.step) * 1000,
             fill: "backwards",
-          });
-        });
+          })
+        );
+        const release = releaseHold.current;
+        Promise.all([...slides.current, ...rowSlides].map((animation) => animation.ready)).then(release, () => {});
       });
     });
     return () => cancelAnimationFrame(frame);
     // fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
   }, [isPanelOpen]);
+
+  // 사이드바가 사라질 때(로그아웃 등) 붙잡아 둔 출발 장면이 남지 않게 한다.
+  useEffect(() => () => releaseHold.current(), []);
 
   return (
     <div className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0">
@@ -185,19 +237,24 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       </nav>
 
       {/* 자리(너비)는 바로 바뀌고, 패널은 그 자리에 떠 있다 — 접을 때는 본문이 미끄러져 와 패널을 덮고,
-          펼칠 때는 본문이 비켜나며 패널이 드러난다(coverKeyframes). */}
-      <div className="relative shrink-0" style={{ width: isPanelOpen ? PANEL_WIDTH + PANEL_GAP : 0 }}>
+          펼칠 때는 본문이 비켜나며 패널이 드러난다. 자리의 오른쪽 잘림 경계는 본문 왼쪽 끝(본문 바깥 여백 12px)에 둔다.
+          왼쪽·위·아래는 패널 그림자와, 본문 이동만큼 옮겨진 자리 안에서 제자리에 있는 패널이 잘리지 않게 넉넉히 연다. */}
+      <div
+        ref={panelWindowRef}
+        className="relative shrink-0"
+        style={{
+          width: isPanelOpen ? PANEL_WIDTH + PANEL_GAP : 0,
+          clipPath: `inset(-${PANEL_SHADOW_REACH}px -${MAIN_MARGIN}px -${PANEL_SHADOW_REACH}px -${PANEL_WIDTH + PANEL_GAP + PANEL_SHADOW_REACH}px)`,
+        }}
+      >
         <aside
           aria-hidden={!isPanelOpen || undefined}
           ref={panelRef}
+          // 투명도는 인라인 대신 클래스로 둔다 — 전환 중에 sidebar가 인라인 opacity를 잠깐 붙잡았다 지운다.
           className={`glass glass-flat absolute inset-y-0 overflow-hidden rounded-3xl bg-surface-sidebar shadow-panel ${
-            isPanelOpen ? "" : "pointer-events-none"
+            isPanelOpen ? "" : "pointer-events-none opacity-0"
           }`}
-          style={{
-            left: PANEL_GAP,
-            width: PANEL_WIDTH,
-            opacity: isPanelOpen ? 1 : 0,
-          }}
+          style={{ left: PANEL_GAP, width: PANEL_WIDTH }}
         >
           <div ref={setSlotElement} className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]" />
         </aside>
@@ -326,34 +383,7 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
   );
 }
 
-/** 패널 그림자가 퍼지는 범위(px) — 잘라 낼 때 위·아래·왼쪽 그림자까지 잘리지 않게 이만큼 넓게 둔다(--panel-shadow 0 24px 60px). */
+/** 패널 그림자가 퍼지는 범위(px) — 패널 자리를 잘라 낼 때 위·아래·왼쪽 그림자까지 잘리지 않게 이만큼 넓게 둔다(--panel-shadow 0 24px 60px). */
 const PANEL_SHADOW_REACH = 96;
-
-/**
- * 본문이 from만큼 떨어진 자리에서 제자리로 미끄러지는 동안, 패널에서 본문 판에 가려진 만큼을 오른쪽부터 잘라 내는 키프레임.
- * 본문 왼쪽 끝은 진행도(p)에 따라 곧게 움직이므로 잘라 낼 폭도 p에 곧게 비례하고, 다 드러나거나 다 가려지는 지점만 꺾인다
- * (키프레임 offset은 easing을 거친 진행도라 본문과 같은 곡선으로 맞물린다). 끝나면 잘림을 풀고 원래 스타일로 돌아간다.
- */
-function coverKeyframes(main: HTMLElement, panel: HTMLElement, mainFrom: number): Keyframe[] {
-  const mainLeft = main.getBoundingClientRect().left;
-  const { right: panelRight, width: panelWidth } = panel.getBoundingClientRect();
-  // p일 때 본문 왼쪽 끝 = mainLeft + mainFrom * (1 - p). 가려진 폭 = panelRight - 그 값.
-  const coveredAt = (progress: number) => panelRight - (mainLeft + mainFrom * (1 - progress));
-  const clamp = (value: number) => Math.min(panelWidth, Math.max(-PANEL_SHADOW_REACH, value));
-  const slope = coveredAt(1) - coveredAt(0);
-  const breakpoints = [0, 1];
-  if (slope !== 0) {
-    for (const edge of [-PANEL_SHADOW_REACH, panelWidth]) {
-      const progress = (edge - coveredAt(0)) / slope;
-      if (progress > 0 && progress < 1) breakpoints.push(progress);
-    }
-  }
-  const reach = `-${PANEL_SHADOW_REACH}px`;
-  return breakpoints
-    .sort((a, b) => a - b)
-    .map((offset) => ({
-      offset,
-      opacity: 1,
-      clipPath: `inset(${reach} ${clamp(coveredAt(offset))}px ${reach} ${reach} round 24px)`,
-    }));
-}
+/** 본문 판(#app-main, m-3)의 바깥 여백 — 패널 자리 오른쪽 끝에서 이만큼 가면 본문 왼쪽 끝이다. */
+const MAIN_MARGIN = 12;

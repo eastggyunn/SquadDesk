@@ -428,3 +428,30 @@ body {
 :root[data-motion="off"] .animate-content-in {
   animation-duration: 120ms;
 }
+
+/* 사이드 패널을 펼치는 동안(sidebar.tsx) 본문 판은 좁아진 채로 왼쪽에서 미끄러져 온다. 판을 그대로 옮기면 판의 오른쪽
+   모서리(테두리선·둥근 모서리·그림자)가 화면 가운데를 쓸고 지나가므로, 그동안은 판의 겉모습을 ::after(바탕·광택·그림자)와
+   ::before(테두리선)가 대신 그린다. sidebar.tsx가 두 조각에 transform(오른쪽 기준 translateX + scaleX)을 걸어 왼쪽 끝은
+   본문과 함께 움직이고 오른쪽 끝은 화면에 붙어 있게 한다 — 합성만, 다시 그리기 없음. 끝나면 조각과 판의 모습이 같아 이어진다. */
+#app-main[data-panel-slide] {
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+#app-main[data-panel-slide]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--surface-panel);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--panel-shadow);
+  pointer-events: none;
+}
+#app-main[data-panel-slide]::after,
+#app-main[data-panel-slide]::before {
+  transform-origin: 100% 50%;
+  /* 애니메이션이 돌기 전 출발 장면 — sidebar.tsx가 잠깐 붙잡아 둔다. */
+  transform: var(--panel-shell-from, none);
+}
