@@ -57,14 +57,19 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   const wasPanelOpen = useRef(isPanelOpen);
   const mainSlide = useRef<Animation | null>(null);
 
-  // 처음 그려지는 동안(좁은 화면에서 접힌 채로 시작할 때 포함)은 패널·본문을 움직이지 않는다.
-  const [canAnimate, setCanAnimate] = useState(false);
+  // 패널을 움직이는 건 사용자가 접기 버튼을 눌렀을 때뿐이다. 화면을 옮기며 패널이 생기거나 빠질 때는
+  // 새 화면을 그리느라 바쁜 사이 애니메이션 시간이 먼저 흘러 버려, 미끄러짐 대신 한 번 뚝 튀어 보였다 —
+  // 그때는 자리를 바로 바꾸고 새 화면의 페이드인(animate-content-in)에 맡긴다. 처음 그릴 때도 움직이지 않는다.
+  const [animateToggle, setAnimateToggle] = useState(false);
+  const [prevHasPanel, setPrevHasPanel] = useState(hasPanel);
+  if (hasPanel !== prevHasPanel) {
+    setPrevHasPanel(hasPanel);
+    setAnimateToggle(false);
+  }
 
   // 좁은 화면(노트북 분할 등)에서는 패널이 본문을 너무 눌러 접힌 채로 시작한다 — 레일 버튼으로 펼칠 수 있다.
   useEffect(() => {
     if (window.matchMedia(`(max-width: ${NARROW_SCREEN_MAX}px)`).matches) setIsCollapsed(true);
-    const frame = requestAnimationFrame(() => setCanAnimate(true));
-    return () => cancelAnimationFrame(frame);
   }, []);
 
   // 가려진 패널은 inert로 포커스·클릭을 막는다. React 18은 inert 속성을 DOM에 쓰지 않고,
@@ -80,7 +85,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     if (wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
     const main = document.getElementById("app-main");
-    if (!main || !canAnimate) return;
+    if (!main || !animateToggle) return;
     let from = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
     // 움직이는 도중에 다시 누르면 지금 보이는 자리에서 이어 간다.
     if (mainSlide.current?.playState === "running") {
@@ -106,7 +111,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
     );
     return () => controls.stop();
-    // canAnimate·fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
+    // animateToggle·fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
   }, [isPanelOpen]);
 
   return (
@@ -137,7 +142,10 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
               <button
                 type="button"
-                onClick={() => setIsCollapsed((prev) => !prev)}
+                onClick={() => {
+                  setAnimateToggle(true);
+                  setIsCollapsed((prev) => !prev);
+                }}
                 aria-label={isCollapsed ? "패널 펼치기" : "패널 접기"}
                 aria-expanded={!isCollapsed}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg active:scale-95"
@@ -173,7 +181,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             width: PANEL_WIDTH,
             opacity: isPanelOpen ? 1 : 0,
             transform: isPanelOpen ? "none" : "translateX(-12px)",
-            transition: canAnimate ? `opacity ${PANEL_MS}ms ${PANEL_CSS_EASE}, transform ${PANEL_MS}ms ${PANEL_CSS_EASE}` : undefined,
+            transition: animateToggle ? `opacity ${PANEL_MS}ms ${PANEL_CSS_EASE}, transform ${PANEL_MS}ms ${PANEL_CSS_EASE}` : undefined,
           }}
         >
           <div ref={setSlotElement} className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]" />

@@ -6,7 +6,7 @@ import { SYNCED_ASSETS_STORE_KEY } from "./synced-assets-store";
 import { ACTIVE_PROJECT_STORE_KEY } from "./active-project-store";
 import { SPRINTS_STORE_KEY } from "./sprints-store";
 import { TASK_COMMENTS_STORE_KEY } from "./task-comments-store";
-import { clearTasksCache } from "@/lib/supabase/hooks/use-supabase-tasks";
+import { clearProjectCaches } from "@/lib/supabase/hooks/project-cache";
 
 const PERSISTED_STORE_KEYS = [
   TASKS_STORE_KEY,
@@ -27,5 +27,5 @@ const PERSISTED_STORE_KEYS = [
 export function clearPersistedStores() {
   if (typeof window === "undefined") return;
   PERSISTED_STORE_KEYS.forEach((key) => window.localStorage.removeItem(key));
-  clearTasksCache(); // 실데이터 모드의 메모리 캐시(화면 전환용)도 함께 비운다.
+  clearProjectCaches(); // 실데이터 모드의 메모리 캐시(화면 전환용)도 함께 비운다.
 }

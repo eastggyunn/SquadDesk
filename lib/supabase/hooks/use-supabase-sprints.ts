@@ -5,6 +5,7 @@ import type { Sprint } from "@/lib/types";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as sprintsRepo from "@/lib/supabase/repositories/sprints";
 import { compareSprints } from "@/lib/sprint-utils";
 
@@ -19,8 +20,10 @@ export interface UseSupabaseSprintsResult {
 }
 
 /** 활성 프로젝트의 스프린트 목록 + CRUD. projectId가 없으면 아무 것도 조회/쓰기하지 않는다. */
+const sprintsCache = createProjectCache<Sprint[]>();
+
 export function useSupabaseSprints(projectId: string | null): UseSupabaseSprintsResult {
-  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [sprints, setSprints] = useState<Sprint[]>(() => (projectId ? (sprintsCache.get(projectId) ?? []) : []));
   const [error, setError] = useState<string | null>(null);
   const beginRequest = useLatestRequest();
 
@@ -30,9 +33,13 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
       setSprints([]);
       return;
     }
+    const cached = sprintsCache.get(projectId);
+    if (cached) setSprints(cached);
     try {
       const rows = await sprintsRepo.listSprints(withAbortSignal(getBrowserSupabaseClient(), signal), projectId);
-      if (isCurrent()) setSprints(rows);
+      if (!isCurrent()) return;
+      sprintsCache.set(projectId, rows);
+      setSprints(rows);
     } catch (err) {
       if (isCurrent()) setError(err instanceof Error ? err.message : "스프린트를 불러오지 못했습니다.");
     }

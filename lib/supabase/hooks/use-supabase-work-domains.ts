@@ -5,6 +5,7 @@ import type { WorkDomain } from "@/lib/store/work-domains-store";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as workDomainsRepo from "@/lib/supabase/repositories/work-domains";
 
 interface UseSupabaseWorkDomainsResult {
@@ -24,8 +25,10 @@ interface UseSupabaseWorkDomainsResult {
  * 쓸 수 있도록 감싼 Supabase 데이터 훅. projectId가 없으면(활성 프로젝트 미배정)
  * 아무 것도 조회/쓰기하지 않는다.
  */
+const domainsCache = createProjectCache<WorkDomain[]>();
+
 export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWorkDomainsResult {
-  const [domains, setDomains] = useState<WorkDomain[]>([]);
+  const [domains, setDomains] = useState<WorkDomain[]>(() => (projectId ? (domainsCache.get(projectId) ?? []) : []));
   const [isLoading, setIsLoading] = useState(false);
   const [isAddingDomain, setIsAddingDomain] = useState(false);
   const [isRemovingDomain, setIsRemovingDomain] = useState(false);
@@ -50,12 +53,16 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
       setIsLoading(false);
       return;
     }
-    setIsLoading(true);
+    // 이미 읽은 프로젝트면 마지막 목록을 먼저 보여 주고 로딩 표시 없이 새로 읽는다.
+    const cached = domainsCache.get(projectId);
+    if (cached) setDomains(cached);
+    else setIsLoading(true);
     setError(null);
     try {
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
       const rows = await workDomainsRepo.listWorkDomains(supabase, projectId);
       if (!isCurrent()) return; // 더 최신 요청이 이미 진행됨
+      domainsCache.set(projectId, rows);
       setDomains(rows);
     } catch (err) {
       if (!isCurrent()) return;

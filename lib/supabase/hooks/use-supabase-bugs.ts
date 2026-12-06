@@ -5,6 +5,7 @@ import type { Bug, BugStatus } from "@/lib/types";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as bugsRepo from "@/lib/supabase/repositories/bugs";
 import type { BugWriteInput } from "@/lib/supabase/repositories/bugs";
 
@@ -29,8 +30,10 @@ interface UseSupabaseBugsResult {
  * addBug/updateBug는 실패 시 다시 던진다 — 호출부(BugForm)가 await로 잡아
  * 폼을 닫지 않고 재시도할 수 있게 하기 위함이다.
  */
+const bugsCache = createProjectCache<Bug[]>();
+
 export function useSupabaseBugs(projectId: string | null, reporterId: string | null): UseSupabaseBugsResult {
-  const [bugs, setBugs] = useState<Bug[]>([]);
+  const [bugs, setBugs] = useState<Bug[]>(() => (projectId ? (bugsCache.get(projectId) ?? []) : []));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,12 +46,16 @@ export function useSupabaseBugs(projectId: string | null, reporterId: string | n
       setIsLoading(false);
       return;
     }
-    setIsLoading(true);
+    // 이미 읽은 프로젝트면 마지막 목록을 먼저 보여 주고 로딩 표시 없이 새로 읽는다.
+    const cached = bugsCache.get(projectId);
+    if (cached) setBugs(cached);
+    else setIsLoading(true);
     setError(null);
     try {
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
       const rows = await bugsRepo.listBugs(supabase, projectId);
       if (!isCurrent()) return; // 그 사이 다른 프로젝트로 전환됨 — 이 응답은 버린다.
+      bugsCache.set(projectId, rows);
       setBugs(rows);
     } catch (err) {
       if (!isCurrent()) return;

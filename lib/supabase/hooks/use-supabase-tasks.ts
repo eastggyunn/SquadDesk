@@ -6,6 +6,7 @@ import type { AttachmentRow } from "@/lib/supabase/schema";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as tasksRepo from "@/lib/supabase/repositories/tasks";
 import type { TaskWriteInput } from "@/lib/supabase/repositories/tasks";
 
@@ -34,16 +35,8 @@ interface UseSupabaseTasksResult {
  * addTask/updateTask는 실패 시 에러를 표시(setError)만 하지 않고 다시 던진다 —
  * 호출부(TaskForm)가 이를 await로 잡아 폼을 닫지 않고 재시도할 수 있게 하기 위함이다.
  */
-/**
- * 프로젝트별 마지막 목록. 칸반 → 일정 → 업무 영역처럼 화면을 옮길 때마다 빈 목록에서 다시
- * 시작하지 않고 이 값을 먼저 보여 준 뒤 조용히 새로 읽는다(stale-while-revalidate).
- */
-const tasksCache = new Map<string, Task[]>();
-
-/** 로그아웃 때 비운다 — 같은 탭에서 다음 계정이 이전 계정의 작업을 잠깐이라도 보지 않게. */
-export function clearTasksCache() {
-  tasksCache.clear();
-}
+/** 프로젝트별 마지막 목록(project-cache) — 화면을 옮길 때 먼저 보여 주고 조용히 새로 읽는다. */
+const tasksCache = createProjectCache<Task[]>();
 
 export function useSupabaseTasks(projectId: string | null, reporterId: string | null): UseSupabaseTasksResult {
   const [tasks, setTasks] = useState<Task[]>(() => (projectId ? (tasksCache.get(projectId) ?? []) : []));

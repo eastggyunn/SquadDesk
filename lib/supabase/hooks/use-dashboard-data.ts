@@ -5,6 +5,7 @@ import type { Bug, Task } from "@/lib/types";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as dashboardRepo from "@/lib/supabase/repositories/dashboard";
 import type { ActivityEntry } from "@/lib/supabase/repositories/dashboard";
 
@@ -33,10 +34,14 @@ interface UseDashboardDataResult {
  * 쓰기 기능은 없다(읽기 전용) — 대시보드에서 작업/버그를 만들거나 고치지 않는다.
  * 프로젝트가 보관 상태여도 조회 자체는 RLS가 허용하므로 그대로 동작한다.
  */
+type DashboardSnapshot = Awaited<ReturnType<typeof dashboardRepo.loadDashboardSnapshot>>;
+const snapshotCache = createProjectCache<DashboardSnapshot>();
+
 export function useDashboardData(projectId: string | null): UseDashboardDataResult {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [bugs, setBugs] = useState<Bug[]>([]);
-  const [activity, setActivity] = useState<ActivityEntry[]>([]);
+  const initial = projectId ? snapshotCache.get(projectId) : undefined;
+  const [tasks, setTasks] = useState<Task[]>(initial?.tasks ?? []);
+  const [bugs, setBugs] = useState<Bug[]>(initial?.bugs ?? []);
+  const [activity, setActivity] = useState<ActivityEntry[]>(initial?.activity ?? []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,12 +62,19 @@ export function useDashboardData(projectId: string | null): UseDashboardDataResu
       return;
     }
 
-    setIsLoading(true);
+    // 이미 읽은 프로젝트면 마지막 내용을 먼저 보여 주고 로딩 표시 없이 새로 읽는다.
+    const cached = snapshotCache.get(projectId);
+    if (cached) {
+      setTasks(cached.tasks);
+      setBugs(cached.bugs);
+      setActivity(cached.activity);
+    } else setIsLoading(true);
     setError(null);
     try {
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
       const snapshot = await dashboardRepo.loadDashboardSnapshot(supabase, projectId, ACTIVITY_LIMIT);
       if (!isCurrent()) return; // 그 사이 다른 프로젝트로 전환됨 — 이 응답은 버린다.
+      snapshotCache.set(projectId, snapshot);
       setTasks(snapshot.tasks);
       setBugs(snapshot.bugs);
       setActivity(snapshot.activity);
