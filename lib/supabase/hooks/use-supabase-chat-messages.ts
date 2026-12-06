@@ -46,7 +46,9 @@ export function useSupabaseChatMessages(
   currentUserAssignee: Assignee
 ): UseSupabaseChatMessagesResult {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  // 채널이 있으면 처음부터 "불러오는 중"으로 시작한다 — false로 시작하면 첫 화면이 잠깐 빈 채널로 보이고,
+  // ChatRoom이 그 빈 목록을 "처음 불러온 기록"으로 잡아 이후 불러온 지난 메시지가 전부 새 메시지처럼 움직인다.
+  const [isLoading, setIsLoading] = useState(Boolean(channelId));
   const [error, setError] = useState<string | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);

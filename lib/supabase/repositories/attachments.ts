@@ -33,9 +33,18 @@ export function validateAttachmentFile(file: File): string | null {
   return null;
 }
 
+/**
+ * Storage 경로에 쓸 파일 이름. Supabase Storage 키는 영문·숫자 위주의 ASCII만 받아서, 한글·공백이 섞이면
+ * 업로드 자체가 "Invalid key"로 거부된다(한글 파일이 전부 업로드 실패하던 원인). 그래서 경로에는
+ * ASCII만 남기고, 원래 이름은 attachments.original_filename에 저장돼 화면 표시와 다운로드 파일명에 그대로 쓰인다.
+ * 같은 이름이 겹쳐도 경로에 첨부 id 폴더가 있어 충돌하지 않는다.
+ */
 function sanitizeFilenameForPath(filename: string): string {
-  const cleaned = filename.replace(/[^\w.\-\s가-힣]/g, "_").trim();
-  return cleaned.length > 0 ? cleaned : "file";
+  const dot = filename.lastIndexOf(".");
+  const rawBase = dot > 0 ? filename.slice(0, dot) : filename;
+  const extension = dot > 0 ? filename.slice(dot + 1).replace(/[^A-Za-z0-9]/g, "").toLowerCase() : "";
+  const base = rawBase.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[_.]+|_+$/g, "") || "file";
+  return extension ? `${base}.${extension}` : base;
 }
 
 function buildStoragePath(projectId: string, attachmentId: string, filename: string): string {

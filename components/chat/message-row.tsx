@@ -252,43 +252,47 @@ function MessageRowComponent({
             joinsPrev={isGrouped}
             joinsNext={joinsNext}
           />
+          {/* 말풍선과 툴바 사이 간격은 여백(margin)이 아니라 투명한 안쪽 여백(padding)으로 둔다 —
+              여백이면 커서가 그 틈을 지나는 순간 호버가 끊겨 툴바가 사라진다. */}
           <div
-            className={`pointer-events-none absolute top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 opacity-0 shadow-md transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
-              isOwn ? "right-full mr-2" : "left-full ml-2"
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
+              isOwn ? "right-full pr-2" : "left-full pl-2"
             }`}
           >
-            <button
-              type="button"
-              title="리액션 추가"
-              className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              <Smile className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              title="스레드 답글"
-              className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              <MessageSquare className="h-4 w-4" />
-            </button>
-            {canDeleteMessage && (
+            <div className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 shadow-md">
               <button
                 type="button"
-                title="메시지 삭제"
-                aria-label="메시지 삭제"
-                onClick={() => setIsConfirmingMessageDelete(true)}
-                className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-red-400"
+                title="리액션 추가"
+                className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
               >
-                <Trash2 className="h-4 w-4" />
+                <Smile className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              title="더 보기"
-              className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                title="스레드 답글"
+                className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <MessageSquare className="h-4 w-4" />
+              </button>
+              {canDeleteMessage && (
+                <button
+                  type="button"
+                  title="메시지 삭제"
+                  aria-label="메시지 삭제"
+                  onClick={() => setIsConfirmingMessageDelete(true)}
+                  className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-red-400"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                title="더 보기"
+                className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
         {!joinsNext && <span className="mt-1 px-1 text-[11px] text-zinc-500">{message.timestamp}</span>}
