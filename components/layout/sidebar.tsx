@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { animate, motion, stagger } from "framer-motion";
 import { ChevronsLeft, LogOut, UserRound } from "lucide-react";
-import { DROPDOWN_SPRING, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
+import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
 import { useFullMotion } from "@/lib/hooks/use-glass";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 import type { CurrentUser } from "@/lib/supabase/current-user";
@@ -55,10 +55,16 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     [slotRef]
   );
   const wasPanelOpen = useRef(isPanelOpen);
+  const mainSlide = useRef<Animation | null>(null);
+
+  // 처음 그려지는 동안(좁은 화면에서 접힌 채로 시작할 때 포함)은 패널·본문을 움직이지 않는다.
+  const [canAnimate, setCanAnimate] = useState(false);
 
   // 좁은 화면(노트북 분할 등)에서는 패널이 본문을 너무 눌러 접힌 채로 시작한다 — 레일 버튼으로 펼칠 수 있다.
   useEffect(() => {
     if (window.matchMedia(`(max-width: ${NARROW_SCREEN_MAX}px)`).matches) setIsCollapsed(true);
+    const frame = requestAnimationFrame(() => setCanAnimate(true));
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   // 가려진 패널은 inert로 포커스·클릭을 막는다. React 18은 inert 속성을 DOM에 쓰지 않고,
@@ -67,27 +73,41 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     if (panelRef.current) panelRef.current.inert = !isPanelOpen;
   }, [isPanelOpen]);
 
-  // 패널 줄들: 펼칠 때는 위에서부터 차례로 10px 미끄러지며 나타나고, 접을 때는 한꺼번에 흐려진다.
-  // 처음 그릴 때와 열린 채로 화면만 바뀔 때는 움직이지 않는다. 「애니메이션 줄이기」를 켜면 건너뛴다.
-  useEffect(() => {
-    const slot = slotElementRef.current;
-    if (!slot || wasPanelOpen.current === isPanelOpen) return;
+  // 패널 자리는 한 번에 열리고 닫힌다(본문 레이아웃은 한 번만 다시 잡는다). 그 대신 본문을 원래 자리에서
+  // 새 자리로 transform만으로 미끄러뜨린다(FLIP) — 매 프레임 너비가 바뀌며 간트·칸반 전체가 다시 배치되던 끊김이 없다.
+  // 그리기 전에 시작해야 본문이 새 자리로 한 번 튀었다 돌아오지 않는다. 처음 그릴 때와 열린 채로 화면만 바뀔 때는 움직이지 않는다.
+  useLayoutEffect(() => {
+    if (wasPanelOpen.current === isPanelOpen) return;
     wasPanelOpen.current = isPanelOpen;
-    if (!fullMotion) return;
+    const main = document.getElementById("app-main");
+    if (!main || !canAnimate) return;
+    let from = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1);
+    // 움직이는 도중에 다시 누르면 지금 보이는 자리에서 이어 간다.
+    if (mainSlide.current?.playState === "running") {
+      from += new DOMMatrix(getComputedStyle(main).transform).m41;
+      mainSlide.current.cancel();
+    }
+    mainSlide.current = main.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], {
+      duration: PANEL_MS,
+      easing: PANEL_CSS_EASE,
+    });
+
+    // 펼칠 때 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다(접을 때는 패널째 흐려진다).
+    // 「애니메이션 줄이기」를 켜면 건너뛴다.
+    const slot = slotElementRef.current;
+    if (!isPanelOpen || !fullMotion || !slot) return;
     // 섹션은 제목·항목 한 줄씩, 그 밖의 덩어리(구분선·진행률 블록·채널 목록)는 통째로 한 줄로 친다.
     const rows = slot.querySelectorAll<HTMLElement>(":scope > * > section > *, :scope > * > :not(section)");
-    if (rows.length === 0) return;
-    // 차례를 기다리는 줄이 먼저 보였다 사라지지 않게, 시작 상태를 지금 바로 깔아 둔다.
-    if (isPanelOpen) rows.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
-    const controls = isPanelOpen
-      ? animate(
-          rows,
-          { opacity: [0, 1], x: [-10, 0] },
-          { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
-        )
-      : animate(rows, { opacity: 0, x: -10 }, SIDEBAR_SPRING.row);
+    // 차례를 기다리는 줄이 먼저 보였다 사라지지 않게, 시작 상태를 그리기 전에 깔아 둔다.
+    rows.forEach((row) => Object.assign(row.style, { opacity: "0", transform: "translateX(-10px)" }));
+    const controls = animate(
+      rows,
+      { opacity: [0, 1], x: [-10, 0] },
+      { ...SIDEBAR_SPRING.row, delay: stagger(SIDEBAR_ROW_STAGGER.step, { startDelay: SIDEBAR_ROW_STAGGER.start }) }
+    );
     return () => controls.stop();
-  }, [isPanelOpen, fullMotion]);
+    // canAnimate·fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
+  }, [isPanelOpen]);
 
   return (
     <div className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0">
@@ -139,26 +159,26 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         </div>
       </nav>
 
-      <motion.aside
-        // 너비·간격만 스프링으로 줄이고, 안쪽은 펼친 너비 그대로 둔 채 가린다 — 접고 펼 때
-        // 글자가 좁은 폭에서 줄바꿈되며 비집고 들어오지 않는다.
-        initial={false}
-        animate={{
-          width: isPanelOpen ? PANEL_WIDTH : 0,
-          marginLeft: isPanelOpen ? PANEL_GAP : 0,
-          opacity: isPanelOpen ? 1 : 0,
-        }}
-        transition={SIDEBAR_SPRING.width}
-        aria-hidden={!isPanelOpen || undefined}
-        ref={panelRef}
-        className="glass glass-flat overflow-hidden rounded-3xl bg-surface-sidebar shadow-panel"
-      >
-        <div
-          ref={setSlotElement}
-          className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]"
-          style={{ width: PANEL_WIDTH }}
-        />
-      </motion.aside>
+      {/* 자리(너비)는 바로 바뀌고, 패널은 그 위에 떠서 투명도·12px 이동만으로 나타나고 사라진다.
+          접을 때는 본문이 미끄러져 와 사라지는 패널을 덮는다. */}
+      <div className="relative shrink-0" style={{ width: isPanelOpen ? PANEL_WIDTH + PANEL_GAP : 0 }}>
+        <aside
+          aria-hidden={!isPanelOpen || undefined}
+          ref={panelRef}
+          className={`glass glass-flat absolute inset-y-0 overflow-hidden rounded-3xl bg-surface-sidebar shadow-panel ${
+            isPanelOpen ? "" : "pointer-events-none"
+          }`}
+          style={{
+            left: PANEL_GAP,
+            width: PANEL_WIDTH,
+            opacity: isPanelOpen ? 1 : 0,
+            transform: isPanelOpen ? "none" : "translateX(-12px)",
+            transition: canAnimate ? `opacity ${PANEL_MS}ms ${PANEL_CSS_EASE}, transform ${PANEL_MS}ms ${PANEL_CSS_EASE}` : undefined,
+          }}
+        >
+          <div ref={setSlotElement} className="flex h-full flex-col gap-4 overflow-y-auto px-3.5 py-[18px]" />
+        </aside>
+      </div>
     </div>
   );
 }

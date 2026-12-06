@@ -182,7 +182,7 @@ export function BuildsView() {
         />
       )}
 
-      {repositories.length > 0 && (
+      {(isLoading || repositories.length > 0) && (
         <BuildsPanel
           builds={builds}
           links={links}

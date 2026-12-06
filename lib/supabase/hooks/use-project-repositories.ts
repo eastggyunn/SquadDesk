@@ -20,7 +20,9 @@ interface UseProjectRepositoriesResult {
 export function useProjectRepositories(projectId: string | null): UseProjectRepositoriesResult {
   const [repositories, setRepositories] = useState<ProjectRepositoryRow[]>([]);
   const [installations, setInstallations] = useState<GitHubInstallationRow[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  // 첫 요청 전부터 불러오는 중으로 둔다 — 그래야 빌드 화면이 첫 그림부터 사이드 패널을 붙여 둬
+  // 다른 화면에서 넘어올 때 패널이 닫혔다 다시 열리지 않는다(빈 안내가 번쩍이지도 않는다).
+  const [isLoading, setIsLoading] = useState(Boolean(projectId));
   const [error, setError] = useState<string | null>(null);
   const beginRequest = useLatestRequest();
 
