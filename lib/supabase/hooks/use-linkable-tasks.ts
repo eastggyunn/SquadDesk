@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
-import { listLinkableTasks } from "@/lib/supabase/repositories/builds";
+import { listLinkableTasks, type LinkableTask } from "@/lib/supabase/repositories/builds";
 
-/** 빌드 연결 팝오버의 태스크 선택지(id·제목). 실패하면 빈 목록 — 연결만 못 할 뿐 화면은 그대로 쓴다. */
-export function useLinkableTasks(projectId: string | null): { id: string; title: string }[] {
-  const [tasks, setTasks] = useState<{ id: string; title: string }[]>([]);
+/** 빌드·문서 연결 팝오버의 태스크 선택지(id·제목·상태). 실패하면 빈 목록 — 연결만 못 할 뿐 화면은 그대로 쓴다. */
+export function useLinkableTasks(projectId: string | null): LinkableTask[] {
+  const [tasks, setTasks] = useState<LinkableTask[]>([]);
 
   useEffect(() => {
     if (!projectId) {

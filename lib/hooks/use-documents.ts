@@ -1,6 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { LinkableTask } from "@/lib/supabase/repositories/builds";
+import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
+import {
+  useSupabaseDocumentTaskLinks,
+  type UseDocumentTaskLinksResult,
+} from "@/lib/supabase/hooks/use-supabase-document-task-links";
+import { useTasksStore } from "@/lib/store/tasks-store";
 import { useSupabaseDocuments, type UseDocumentsResult } from "@/lib/supabase/hooks/use-supabase-documents";
 import { useDocumentsStore } from "@/lib/store/documents-store";
 
@@ -26,4 +34,24 @@ export function useDocuments(projectId: string | null, userId: string | null): U
       return true;
     },
   };
+}
+
+/** 문서 ↔ 작업 연결(모드 무관). */
+export function useDocumentTaskLinks(projectId: string | null, userId: string | null): UseDocumentTaskLinksResult {
+  const supabaseMode = isSupabaseConfigured();
+  const remote = useSupabaseDocumentTaskLinks(supabaseMode ? projectId : null, userId);
+  const links = useDocumentsStore((state) => state.links);
+  const link = useDocumentsStore((state) => state.link);
+  const unlink = useDocumentsStore((state) => state.unlink);
+  if (supabaseMode) return remote;
+  return { links, error: null, link: async (target) => link(target), unlink: async (target) => unlink(target) };
+}
+
+/** 연결 선택지·배지용 작업(id·제목·상태, 모드 무관). */
+export function useTaskOptions(projectId: string | null): LinkableTask[] {
+  const supabaseMode = isSupabaseConfigured();
+  const remote = useLinkableTasks(supabaseMode ? projectId : null);
+  const mockTasks = useTasksStore((state) => state.tasks);
+  const mock = useMemo(() => mockTasks.map(({ id, title, status }) => ({ id, title, status })), [mockTasks]);
+  return supabaseMode ? remote : mock;
 }

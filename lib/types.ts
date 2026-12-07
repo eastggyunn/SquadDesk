@@ -63,6 +63,12 @@ export interface ProjectDocument {
   updatedAt: string;
 }
 
+/** 문서 ↔ 작업 연결(00000000000035). */
+export interface DocumentTaskLink {
+  documentId: string;
+  taskId: string;
+}
+
 export type BugSeverity = "Blocker" | "High" | "Medium" | "Low";
 export type BugStatus = "Open" | "In Progress" | "Resolved" | "Closed";
 

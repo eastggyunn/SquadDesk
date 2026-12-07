@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DocumentKind, ProjectDocument } from "@/lib/types";
+import type { DocumentKind, DocumentTaskLink, ProjectDocument } from "@/lib/types";
 import type { Database } from "../schema";
 import { mapDocumentRowToDocument } from "../mappers";
 
@@ -71,5 +71,37 @@ export async function updateDocumentContent(
 /** 하위 문서는 DB의 on delete set null로 최상위 문서가 된다. */
 export async function deleteDocument(supabase: Client, documentId: string): Promise<void> {
   const { error } = await supabase.from("documents").delete().eq("id", documentId);
+  if (error) throw error;
+}
+
+export async function listDocumentTaskLinks(supabase: Client, projectId: string): Promise<DocumentTaskLink[]> {
+  const { data, error } = await supabase
+    .from("document_task_links")
+    .select("document_id, task_id")
+    .eq("project_id", projectId)
+    .order("created_at");
+  if (error) throw error;
+  return (data ?? []).map((row) => ({ documentId: row.document_id, taskId: row.task_id }));
+}
+
+export async function linkDocumentTask(
+  supabase: Client,
+  projectId: string,
+  userId: string,
+  link: DocumentTaskLink
+): Promise<void> {
+  const { error } = await supabase
+    .from("document_task_links")
+    .insert({ project_id: projectId, linked_by: userId, document_id: link.documentId, task_id: link.taskId });
+  // 이미 연결돼 있으면(23505) 원하는 상태 그대로이므로 성공으로 본다.
+  if (error && error.code !== "23505") throw error;
+}
+
+export async function unlinkDocumentTask(supabase: Client, link: DocumentTaskLink): Promise<void> {
+  const { error } = await supabase
+    .from("document_task_links")
+    .delete()
+    .eq("document_id", link.documentId)
+    .eq("task_id", link.taskId);
   if (error) throw error;
 }

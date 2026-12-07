@@ -6,6 +6,7 @@ import { SlideOverPanel } from "@/components/ui/slide-over-panel";
 import { TaskForm, type TaskFormValues } from "./task-form";
 import { TaskComments } from "./task-comments";
 import { TaskBuildsSection } from "@/components/builds/task-builds-section";
+import { TaskDocumentsSection } from "@/components/docs/task-documents-section";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
 
@@ -60,6 +61,8 @@ export function TaskFormDrawer({
       {mode === "edit" && task && projectId && isSupabaseConfigured() && (
         <TaskBuildsSection taskId={task.id} projectId={projectId} />
       )}
+      {/* 문서 연결도 저장된 작업에만(데모 모드 포함). */}
+      {mode === "edit" && task && <TaskDocumentsSection taskId={task.id} projectId={projectId ?? null} />}
       {/* 댓글은 이미 저장된 작업에만 단다. */}
       {mode === "edit" && task && (
         <TaskComments

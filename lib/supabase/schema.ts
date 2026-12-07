@@ -99,6 +99,14 @@ export type DocumentRow = {
   updated_at: string;
 };
 
+export type DocumentTaskLinkRow = {
+  document_id: string;
+  task_id: string;
+  project_id: string;
+  linked_by: string | null;
+  created_at: string;
+};
+
 export type WorkDomainRow = {
   id: string;
   project_id: string;
@@ -403,6 +411,7 @@ export type Database = {
       work_domains: Table<WorkDomainRow>;
       sprints: Table<SprintRow>;
       documents: Table<DocumentRow>;
+      document_task_links: Table<DocumentTaskLinkRow>;
       tasks: Table<TaskRow>;
       task_comments: Table<TaskCommentRow>;
       notifications: Table<NotificationRow>;

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TaskStatus } from "@/lib/types";
 import type { BuildLinkRow, BuildRow, Database } from "../schema";
 
 type Client = SupabaseClient<Database>;
@@ -61,10 +62,17 @@ export async function unlinkBuild(supabase: Client, linkId: string): Promise<voi
 }
 
 /** 연결 팝오버의 태스크 선택지(최근 수정 순). 칸반 훅 전체를 띄우지 않으려고 제목만 읽는다. */
-export async function listLinkableTasks(supabase: Client, projectId: string): Promise<{ id: string; title: string }[]> {
+export interface LinkableTask {
+  id: string;
+  title: string;
+  status: TaskStatus;
+}
+
+/** 연결 선택지용 작업(id·제목·상태) — 빌드 연결과 문서 연결이 같이 쓴다. */
+export async function listLinkableTasks(supabase: Client, projectId: string): Promise<LinkableTask[]> {
   const { data, error } = await supabase
     .from("tasks")
-    .select("id, title")
+    .select("id, title, status")
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
     .limit(300);

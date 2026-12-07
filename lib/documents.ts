@@ -1,4 +1,4 @@
-import type { DocumentKind, ProjectDocument } from "@/lib/types";
+import type { DocumentKind, DocumentTaskLink, ProjectDocument } from "@/lib/types";
 
 /** 문서 트리 최대 깊이 — DB 트리거 ensure_document_tree()(00000000000034)와 같은 값. */
 export const MAX_DOCUMENT_DEPTH = 3;
@@ -97,6 +97,9 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = Object.fromEntries(
   DOCUMENT_TEMPLATES.map((template) => [template.kind, template.label])
 ) as Record<DocumentKind, string>;
+
+export const sameDocumentTaskLink = (a: DocumentTaskLink, b: DocumentTaskLink) =>
+  a.documentId === b.documentId && a.taskId === b.taskId;
 
 export interface DocumentTreeNode {
   document: ProjectDocument;

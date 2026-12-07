@@ -17,6 +17,7 @@ import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
 import { DocsPanel } from "./docs-panel";
 import { DocumentEditor } from "./document-editor";
 import { NewDocumentModal } from "./new-document-modal";
+import { DocumentTasksSection } from "./document-tasks-section";
 
 const DOCS_TITLE = "문서";
 const DOCS_DESCRIPTION = "기획서·결정 기록·회의록을 프로젝트 안에 모아 두세요";
@@ -90,13 +91,16 @@ export function DocsView() {
       <ErrorAlert message={error} />
 
       {selected ? (
-        <DocumentEditor
-          key={selected.id}
-          document={selected}
-          onSave={(input, expectedUpdatedAt, force) => saveDocument(selected.id, input, expectedUpdatedAt, force)}
-          onRequestDelete={() => setPendingDeleteId(selected.id)}
-          startInEdit={selected.id === createdId}
-        />
+        <div className="grid flex-1 gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <DocumentEditor
+            key={selected.id}
+            document={selected}
+            onSave={(input, expectedUpdatedAt, force) => saveDocument(selected.id, input, expectedUpdatedAt, force)}
+            onRequestDelete={() => setPendingDeleteId(selected.id)}
+            startInEdit={selected.id === createdId}
+          />
+          <DocumentTasksSection documentId={selected.id} projectId={projectId} />
+        </div>
       ) : (
         <>
           <PageHeader title={DOCS_TITLE} description={DOCS_DESCRIPTION} action={newDocumentButton} />
