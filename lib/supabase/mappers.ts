@@ -2,12 +2,12 @@
 // Zustand 스토어는 아직 이 모듈을 사용하지 않는다 — 화면은 계속 목업/localStorage
 // 데이터로 동작하고, 이 파일은 다음 단계(실 CRUD 연결)를 위한 기반이다.
 
-import type { Assignee, Attachment, Bug, ChatMessage, Sprint, Task, TaskComment } from "@/lib/types";
+import type { Assignee, Attachment, Bug, ChatMessage, ProjectDocument, Sprint, Task, TaskComment } from "@/lib/types";
 import type { ChatChannel } from "@/lib/store/chat-store";
 import type { SyncedAsset, SyncedAssetCategory } from "@/lib/store/synced-assets-store";
 import type { WorkDomain } from "@/lib/store/work-domains-store";
 import { formatChatTimestamp } from "@/lib/format";
-import type { AssetCategoryRow, AttachmentRow, BugRow, ChatChannelRow, ChatMessageRow, ProjectRow, SprintRow, TaskCommentRow, TaskRow, UserRow, WorkDomainRow } from "./schema";
+import type { AssetCategoryRow, AttachmentRow, BugRow, ChatChannelRow, ChatMessageRow, DocumentRow, ProjectRow, SprintRow, TaskCommentRow, TaskRow, UserRow, WorkDomainRow } from "./schema";
 
 // Task.assignee / Bug.reporter / ChatMessage.author는 UI 타입 상 필수 필드이지만,
 // DB의 assignee_id/reporter_id/sender_id는 nullable(담당자 미배정, 탈퇴 사용자 등)이다.
@@ -127,6 +127,19 @@ export function mapWorkDomainRowToWorkDomain(row: WorkDomainRow): WorkDomain {
 
 export function mapSprintRowToSprint(row: SprintRow): Sprint {
   return { id: row.id, name: row.name, startDate: row.start_date, endDate: row.end_date };
+}
+
+export function mapDocumentRowToDocument(row: DocumentRow): ProjectDocument {
+  return {
+    id: row.id,
+    parentId: row.parent_id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    authorId: row.author_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 export function mapChatChannelRowToChatChannel(row: ChatChannelRow): ChatChannel {

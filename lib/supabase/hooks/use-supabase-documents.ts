@@ -1,0 +1,137 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { ProjectDocument } from "@/lib/types";
+import { getBrowserSupabaseClient } from "@/lib/supabase/client";
+import { withAbortSignal } from "@/lib/supabase/abortable-client";
+import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
+import * as documentsRepo from "@/lib/supabase/repositories/documents";
+
+export type DocumentSaveResult =
+  | { status: "saved"; document: ProjectDocument }
+  /** latest가 null이면 그 사이 문서가 지워졌다. */
+  | { status: "conflict"; latest: ProjectDocument | null }
+  | { status: "error"; message: string };
+
+export interface UseDocumentsResult {
+  documents: ProjectDocument[];
+  isLoading: boolean;
+  error: string | null;
+  addDocument: (input: documentsRepo.DocumentCreateInput) => Promise<ProjectDocument | null>;
+  saveDocument: (
+    documentId: string,
+    input: documentsRepo.DocumentContentInput,
+    expectedUpdatedAt: string,
+    force?: boolean
+  ) => Promise<DocumentSaveResult>;
+  removeDocument: (documentId: string) => Promise<boolean>;
+}
+
+const documentsCache = createProjectCache<ProjectDocument[]>();
+
+/** 지운 문서의 하위 문서는 최상위로(DB on delete set null과 같게). */
+export function withoutDocument(documents: ProjectDocument[], documentId: string): ProjectDocument[] {
+  return documents
+    .filter((doc) => doc.id !== documentId)
+    .map((doc) => (doc.parentId === documentId ? { ...doc, parentId: null } : doc));
+}
+
+/** 활성 프로젝트의 문서 목록 + 생성·저장·삭제. projectId가 없으면 아무 것도 조회/쓰기하지 않는다. */
+export function useSupabaseDocuments(projectId: string | null, userId: string | null): UseDocumentsResult {
+  const [documents, setDocuments] = useState<ProjectDocument[]>(() =>
+    projectId ? (documentsCache.get(projectId) ?? []) : []
+  );
+  const [isLoading, setIsLoading] = useState(() => !!projectId && !documentsCache.has(projectId));
+  const [error, setError] = useState<string | null>(null);
+  const beginRequest = useLatestRequest();
+
+  const commit = useCallback(
+    (update: (prev: ProjectDocument[]) => ProjectDocument[]) =>
+      setDocuments((prev) => {
+        const next = update(prev);
+        if (projectId) documentsCache.set(projectId, next);
+        return next;
+      }),
+    [projectId]
+  );
+
+  const refetch = useCallback(async () => {
+    const { isCurrent, signal } = beginRequest();
+    if (!projectId) {
+      setDocuments([]);
+      setIsLoading(false);
+      return;
+    }
+    const cached = documentsCache.get(projectId);
+    setDocuments(cached ?? []);
+    setIsLoading(!cached);
+    try {
+      const rows = await documentsRepo.listDocuments(withAbortSignal(getBrowserSupabaseClient(), signal), projectId);
+      if (!isCurrent()) return;
+      documentsCache.set(projectId, rows);
+      setDocuments(rows);
+    } catch (err) {
+      if (isCurrent()) setError(err instanceof Error ? err.message : "문서를 불러오지 못했습니다.");
+    } finally {
+      if (isCurrent()) setIsLoading(false);
+    }
+  }, [projectId, beginRequest]);
+
+  useEffect(() => {
+    refetch();
+  }, [refetch]);
+
+  async function addDocument(input: documentsRepo.DocumentCreateInput) {
+    if (!projectId || !userId) return null;
+    setError(null);
+    try {
+      const document = await documentsRepo.createDocument(getBrowserSupabaseClient(), projectId, userId, input);
+      commit((prev) => [...prev, document]);
+      return document;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "문서를 만들지 못했습니다.");
+      return null;
+    }
+  }
+
+  async function saveDocument(
+    documentId: string,
+    input: documentsRepo.DocumentContentInput,
+    expectedUpdatedAt: string,
+    force = false
+  ): Promise<DocumentSaveResult> {
+    try {
+      const document = await documentsRepo.updateDocumentContent(
+        getBrowserSupabaseClient(),
+        documentId,
+        input,
+        expectedUpdatedAt,
+        force
+      );
+      commit((prev) => prev.map((doc) => (doc.id === documentId ? document : doc)));
+      return { status: "saved", document };
+    } catch (err) {
+      if (err instanceof documentsRepo.DocumentConflictError) {
+        const { latest } = err;
+        if (latest) commit((prev) => prev.map((doc) => (doc.id === documentId ? latest : doc)));
+        return { status: "conflict", latest };
+      }
+      return { status: "error", message: err instanceof Error ? err.message : "문서를 저장하지 못했습니다." };
+    }
+  }
+
+  async function removeDocument(documentId: string) {
+    setError(null);
+    try {
+      await documentsRepo.deleteDocument(getBrowserSupabaseClient(), documentId);
+      commit((prev) => withoutDocument(prev, documentId));
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "문서를 삭제하지 못했습니다.");
+      return false;
+    }
+  }
+
+  return { documents, isLoading, error, addDocument, saveDocument, removeDocument };
+}

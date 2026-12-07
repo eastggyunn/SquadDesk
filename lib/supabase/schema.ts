@@ -11,7 +11,7 @@
 // 상태/우선순위/심각도 등의 열거형은 lib/types.ts와 DB가 동일한 용어를
 // 쓰도록 마이그레이션에서 맞췄으므로(BugSeverity의 'Blocker' 등), 두 곳에
 // 같은 유니온을 따로 적어 드리프트가 생기지 않도록 여기서 재수출한다.
-import type { AttachmentKind, BugSeverity, BugStatus, NotificationKind, TaskPriority, TaskStatus } from "@/lib/types";
+import type { AttachmentKind, BugSeverity, BugStatus, DocumentKind, NotificationKind, TaskPriority, TaskStatus } from "@/lib/types";
 
 export type JobRole = "Programmer" | "Artist" | "Animator" | "Designer" | "Sound" | "QA" | "PM";
 
@@ -82,6 +82,19 @@ export type SprintRow = {
   /** 기간 미정 스프린트는 둘 다 null(00000000000032). */
   start_date: string | null;
   end_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DocumentRow = {
+  id: string;
+  project_id: string;
+  parent_id: string | null;
+  kind: DocumentKind;
+  title: string;
+  body: string;
+  author_id: string | null;
+  meeting_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -389,6 +402,7 @@ export type Database = {
       project_invitations: Table<ProjectInvitationRow>;
       work_domains: Table<WorkDomainRow>;
       sprints: Table<SprintRow>;
+      documents: Table<DocumentRow>;
       tasks: Table<TaskRow>;
       task_comments: Table<TaskCommentRow>;
       notifications: Table<NotificationRow>;

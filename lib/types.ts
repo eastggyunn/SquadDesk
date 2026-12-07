@@ -47,6 +47,22 @@ export interface Sprint {
   endDate: string | null;
 }
 
+/** 문서를 만든 템플릿. DB documents.kind와 같은 값(00000000000034). */
+export type DocumentKind = "page" | "decision" | "playtest" | "retro" | "meeting";
+
+/** 프로젝트 문서 — 마크다운 본문, parentId로 최대 3단계 트리. */
+export interface ProjectDocument {
+  id: string;
+  parentId: string | null;
+  kind: DocumentKind;
+  title: string;
+  body: string;
+  authorId: string | null;
+  createdAt: string;
+  /** 저장할 때 낙관적 잠금 기준으로 쓴다. */
+  updatedAt: string;
+}
+
 export type BugSeverity = "Blocker" | "High" | "Medium" | "Low";
 export type BugStatus = "Open" | "In Progress" | "Resolved" | "Closed";
 

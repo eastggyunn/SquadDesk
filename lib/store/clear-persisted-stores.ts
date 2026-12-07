@@ -6,6 +6,7 @@ import { SYNCED_ASSETS_STORE_KEY } from "./synced-assets-store";
 import { ACTIVE_PROJECT_STORE_KEY } from "./active-project-store";
 import { SPRINTS_STORE_KEY } from "./sprints-store";
 import { TASK_COMMENTS_STORE_KEY } from "./task-comments-store";
+import { DOCUMENTS_STORE_KEY } from "./documents-store";
 import { clearProjectCaches } from "@/lib/supabase/hooks/project-cache";
 
 const PERSISTED_STORE_KEYS = [
@@ -17,6 +18,7 @@ const PERSISTED_STORE_KEYS = [
   ACTIVE_PROJECT_STORE_KEY,
   SPRINTS_STORE_KEY,
   TASK_COMMENTS_STORE_KEY,
+  DOCUMENTS_STORE_KEY,
 ];
 
 /**
