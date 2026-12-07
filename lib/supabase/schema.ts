@@ -420,6 +420,11 @@ export type Database = {
       chat_channels: Table<ChatChannelRow>;
       chat_messages: Table<ChatMessageRow>;
       attachments: Table<AttachmentRow>;
+      guest_attachment_cleanup: Table<{
+        attachment_id: string;
+        project_id: string;
+        storage_path: string;
+      }>;
       asset_categories: Table<AssetCategoryRow>;
       asset_syncs: Table<AssetSyncRow>;
       github_installations: Table<GitHubInstallationRow>;
@@ -507,14 +512,14 @@ export type Database = {
         Args: { p_ids: string[] };
         Returns: undefined;
       };
-      // 00000000000030_guest_sandbox.sql — 게스트 샘플 프로젝트 생성(익명 사용자 본인만)과
-      // 오래된 게스트 정리(크론 service_role 전용, 지운 첨부의 storage 경로를 돌려준다).
+      // 게스트 샘플 프로젝트 생성(익명 사용자 본인만)과 오래된 게스트 정리(service_role 전용).
       seed_guest_workspace: {
         Args: Record<string, never>;
         Returns: string;
       };
       purge_stale_guests: {
         Args: { p_older_than?: string };
+        // 36번부터 경로는 guest_attachment_cleanup에 저장되며 이 결과는 비어 있다.
         Returns: string[];
       };
     };

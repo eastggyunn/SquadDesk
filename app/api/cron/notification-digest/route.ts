@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_ITEMS_PER_EMAIL = 20;
 const RESEND_BATCH_SIZE = 100;
+const GUEST_ATTACHMENT_BATCH_SIZE = 100;
 
 function escapeHtml(value: string): string {
   return value
@@ -63,6 +64,37 @@ function respond(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, { status });
 }
 
+async function cleanGuestAttachments(supabase: NonNullable<ReturnType<typeof tryCreateServiceSupabaseClient>>) {
+  const { data, error } = await supabase
+    .from("guest_attachment_cleanup")
+    .select("attachment_id, project_id, storage_path")
+    .order("attachment_id")
+    .limit(GUEST_ATTACHMENT_BATCH_SIZE);
+  if (error) throw error;
+
+  const valid = data.filter((row) => {
+    const [projectId, attachmentId, filename, ...rest] = row.storage_path.split("/");
+    const matches = projectId === row.project_id && attachmentId === row.attachment_id &&
+      Boolean(filename) && filename !== "." && filename !== ".." &&
+      !/[^A-Za-z0-9._-]/.test(filename) && rest.length === 0;
+    if (!matches) {
+      console.error("[notification-digest] Invalid guest attachment cleanup path", row.attachment_id);
+    }
+    return matches;
+  });
+  if (valid.length === 0) return;
+
+  const removed = await supabase.storage.from("attachments").remove(valid.map((row) => row.storage_path));
+  if (removed.error) throw removed.error;
+
+  // 이미 없는 객체도 재시도 성공으로 처리한다. 삭제 요청이 실패하면 큐가 그대로 남는다.
+  const acknowledged = await supabase
+    .from("guest_attachment_cleanup")
+    .delete()
+    .in("attachment_id", valid.map((row) => row.attachment_id));
+  if (acknowledged.error) throw acknowledged.error;
+}
+
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
@@ -77,13 +109,13 @@ export async function GET(request: NextRequest) {
   const dueSoon = await supabase.rpc("generate_due_soon_notifications");
   if (dueSoon.error) return respond({ error: dueSoon.error.message }, 500);
 
-  // 같은 하루 한 번 크론에 얹어 오래된 게스트 샌드박스를 지운다. DB 행은 함수가 지우고,
-  // 돌려받은 첨부 경로는 여기서 Storage에서 지운다(Storage는 SQL로 지울 수 없다).
+  // DB 정리와 함께 등록된 경로를 처리한다. 이전 실행에서 실패한 경로도 같은 큐에 남는다.
   const purged = await supabase.rpc("purge_stale_guests");
   if (purged.error) return respond({ error: purged.error.message }, 500);
-  const purgedPaths = purged.data ?? [];
-  for (let start = 0; start < purgedPaths.length; start += 1000) {
-    await supabase.storage.from("attachments").remove(purgedPaths.slice(start, start + 1000));
+  try {
+    await cleanGuestAttachments(supabase);
+  } catch (error) {
+    console.error("[notification-digest] Guest attachment cleanup will retry", error);
   }
 
   const resendKey = process.env.RESEND_API_KEY;
