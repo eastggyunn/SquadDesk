@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex min-h-screen overflow-x-clip">
         <Sidebar currentUser={currentUser} />
         {/* 메인 콘텐츠도 사이드바처럼 바탕 위에 떠 있는 둥근 글래스 패널이다. */}
-        <main id="app-main" className="glass glass-flat m-3 min-w-0 flex-1 rounded-3xl bg-surface-panel shadow-panel">
+        <main id="app-main" className="glass glass-flat m-3 min-w-0 flex-1 rounded-3xl">
           <div className="mx-auto max-w-7xl px-6 pb-8 pt-5 lg:px-10">
             <TopBar />
             {/* 보관된 프로젝트만 남은 경우도 "활성 프로젝트 없음"이다 — 같은 배너 흐름을 쓴다. */}

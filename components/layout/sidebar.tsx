@@ -103,7 +103,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
 
     const slideFrom = `translateX(${mainFrom}px)`;
     // 펼칠 때 본문 판은 좁아진 채로 왼쪽에서 출발한다 — 판을 그대로 옮기면 오른쪽 모서리가 화면 가운데를 쓸고 지나가므로,
-    // 그동안 판의 겉모습(globals.css의 #app-main[data-panel-slide] ::after·::before)을 오른쪽 끝 기준으로 늘려
+    // 그동안 판의 겉모습(globals.css의 #app-main::after·::before)을 오른쪽 끝 기준으로 늘려
     // 왼쪽 끝은 본문과 함께 움직이고 오른쪽 끝은 화면에 붙어 있게 한다. 본문 이동량 x = mainFrom·(1-p)이므로
     // 조각은 -x만큼 되돌리고 (w - x)/w배로 늘린다 — 둘 다 같은 진행률에 비례해 한 쌍의 키프레임으로 맞아떨어진다.
     const shellFrom = mainFrom < 0 ? `translateX(${-mainFrom}px) scaleX(${1 - mainFrom / main.offsetWidth})` : null;
@@ -133,8 +133,6 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       released = true;
       held.forEach(([element, names]) => names.forEach((name) => element.style.removeProperty(name)));
     };
-    if (shellFrom) main.dataset.panelSlide = "";
-    else delete main.dataset.panelSlide;
 
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
@@ -160,9 +158,6 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
           for (const pseudoElement of ["::after", "::before"]) {
             slides.current.push(main.animate(shell, { ...timing, pseudoElement }));
           }
-          mainSlide.onfinish = () => {
-            if (slides.current[0] === mainSlide) delete main.dataset.panelSlide;
-          };
         }
         const rowSlides = rows.map((row, index) =>
           row.animate([rowFrom, { opacity: 1, transform: "none" }], {
@@ -241,6 +236,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
           왼쪽·위·아래는 패널 그림자와, 본문 이동만큼 옮겨진 자리 안에서 제자리에 있는 패널이 잘리지 않게 넉넉히 연다. */}
       <div
         ref={panelWindowRef}
+        data-panel-window
         className="relative shrink-0"
         style={{
           width: isPanelOpen ? PANEL_WIDTH + PANEL_GAP : 0,
