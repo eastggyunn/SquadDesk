@@ -51,13 +51,15 @@ export function TopBar() {
   const hiddenCount = hasMounted ? memberNames.length - visible.length : 0;
 
   return (
-    <div className="mb-5 flex h-11 items-center justify-between gap-3 border-b border-surface-hairline pb-4 md:mb-8 md:gap-4">
+    // 휴대폰은 앱 상단 바처럼 화면 맨 위에 붙어 있다(노치만큼 내려 그리고, 스크롤해도 남는다). 바탕을 깔아 아래로 지나가는 내용을 가린다.
+    <div className="sticky top-0 z-30 -mx-4 mb-3 flex h-[var(--topbar-h)] items-center justify-between gap-3 border-b border-surface-hairline bg-zinc-950 px-4 pt-[env(safe-area-inset-top)] md:static md:mx-0 md:mb-8 md:h-11 md:gap-4 md:bg-transparent md:px-0 md:pb-4 md:pt-0">
       <p className="min-w-0 truncate text-sm text-zinc-500">
-        {projectName}
+        {/* 휴대폰은 좁아서 지금 화면 이름만 — 프로젝트 이름은 메뉴 서랍 맨 위 아이콘에 있다. */}
+        <span className={pageLabel ? "max-md:hidden" : undefined}>{projectName}</span>
         {pageLabel && (
           <>
-            <span className="mx-1.5 text-zinc-700">/</span>
-            <span className="font-medium text-zinc-200">{pageLabel}</span>
+            <span className="mx-1.5 text-zinc-700 max-md:hidden">/</span>
+            <span className="font-medium text-zinc-200 max-md:text-base max-md:font-semibold max-md:text-zinc-50">{pageLabel}</span>
           </>
         )}
       </p>

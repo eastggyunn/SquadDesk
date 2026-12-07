@@ -59,8 +59,9 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
     <span
       ref={anchorRef}
       className="flex"
-      onMouseEnter={() => show(false)}
-      onMouseLeave={hide}
+      // 터치 기기는 누를 때 mouseenter가 따라와 손을 뗀 뒤에도 툴팁이 남는다 — 마우스가 실제로 올라올 때만 띄운다.
+      onPointerEnter={(event) => event.pointerType === "mouse" && show(false)}
+      onPointerLeave={hide}
       // 키보드로 옮겨 다닐 때는 기다리지 않는다 — 포커스가 곧 "이게 뭔지 알려 달라"는 뜻이다.
       onFocus={(event) => event.target.matches(":focus-visible") && show(true)}
       onBlur={hide}

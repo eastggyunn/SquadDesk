@@ -129,7 +129,7 @@ export function SyncedAssetsWidget() {
 
   return (
     <HydrationGate>
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 md:p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <RefreshCw className="h-4 w-4 text-cyan-400" />

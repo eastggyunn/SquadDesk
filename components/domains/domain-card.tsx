@@ -38,7 +38,7 @@ export const DomainCard = memo(function DomainCard({
 
   return (
     <div className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80">
-      <div className="flex items-center gap-2 p-5">
+      <div className="flex items-center gap-2 p-4 md:p-5">
         {/* 손잡이는 끌어서 순서를 바꿀 수 있을 때(전체 보기)만 보인다. */}
         {dragHandleProps && (
           <button
@@ -97,7 +97,7 @@ export const DomainCard = memo(function DomainCard({
             transition={SPRING.collapse}
             className="overflow-hidden"
           >
-            <div className="border-t border-zinc-800/60 px-5 pb-5 pt-4">
+            <div className="border-t border-zinc-800/60 px-3 pb-4 pt-3 md:px-5 md:pb-5 md:pt-4">
               <DomainTaskTable
                 tasks={tasks}
                 bugCountsByTask={bugCountsByTask}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { Plus } from "lucide-react";
@@ -26,6 +26,9 @@ import { DeleteConfirmModal } from "./delete-confirm-modal";
 import { primaryButton } from "@/components/ui/button-styles";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
+import { useIsMobile } from "@/lib/hooks/use-is-mobile";
+import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { describeSprintPhase, findCurrentSprint, formatSprintRange, getSprintPhase } from "@/lib/sprint-utils";
 import { SprintManagerModal } from "./sprint-manager-modal";
 import { SprintPanel } from "./sprint-panel";
@@ -105,6 +108,10 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   /** 카드를 끌고 있는 동안 놓을 수 있는 칸(상태) — 칸을 강조하는 데 쓴다. */
   const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null);
+  // 휴대폰은 한 번에 한 칸만 — 위 상태 탭으로 고른다.
+  const isMobile = useIsMobile();
+  const [mobileStatus, setMobileStatus] = useState<TaskStatus>(STATUS_ORDER[0]);
+  const statusTabsId = useId();
   const isTasksLoading = supabaseMode && supabaseTasks.isLoading;
 
   // 알림(NotificationBell)에서 /kanban?task=<id>로 들어오면 그 작업 서랍을 연다. 작업이 목록에
@@ -216,10 +223,39 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
 
       <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
 
+      {/* 휴대폰 상태 탭 — 칸 네 개를 옆으로 넘기면 칸마다 잘려 보이고 이동 화살표가 이웃 칸과 겹쳤다.
+          한 칸을 화면 폭 그대로 보여 주고, 칸마다 개수를 탭에 단다. 탭 줄은 상단 바 아래에 붙어 있다. */}
+      {isMobile && (
+        <div className="sticky top-[var(--topbar-h)] z-20 -mx-4 -my-2 bg-zinc-950 px-4 py-2">
+          <div role="tablist" aria-label="작업 상태" className="grid grid-cols-4 gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+            {STATUS_ORDER.map((status) => {
+              const isSelected = status === mobileStatus;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setMobileStatus(status)}
+                  className={`relative flex min-h-10 flex-col items-center justify-center rounded-lg text-xs font-medium transition-[color,transform] duration-150 active:scale-95 ${
+                    isSelected ? "text-zinc-100" : "text-zinc-500"
+                  }`}
+                >
+                  {isSelected && <SegmentedIndicator layoutId={statusTabsId} />}
+                  <span className="relative max-w-full truncate px-1">{STATUS_LABELS[status]}</span>
+                  {/* 옮긴 카드는 이 화면에서 사라지므로, 옮겨 간 탭의 개수가 굴러 바뀌는 게 어디로 갔는지 알려 준다. */}
+                  <AnimatedNumber value={tasksByStatus.get(status)?.length ?? 0} className="relative text-[11px] text-zinc-500" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <LayoutGroup>
-        {/* 휴대폰은 칸을 옆으로 넘겨 본다(한 칸씩 걸리는 가로 스크롤) — 세로로 쌓으면 뒤 칸까지 한참 내려가야 했다. */}
-        <div className="scrollbar-subtle -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {STATUS_ORDER.map((status, index) => {
+            if (isMobile && status !== mobileStatus) return null;
             const columnTasks = tasksByStatus.get(status) ?? [];
             const isDropTarget = dropStatus === status;
 
@@ -241,11 +277,12 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                   const taskId = event.dataTransfer.getData(TASK_DRAG_TYPE);
                   if (taskId) handleDrop(status, taskId);
                 }}
-                className={`flex w-[82%] shrink-0 snap-start flex-col gap-2 rounded-2xl transition-colors duration-150 md:max-h-[calc(100vh-240px)] md:w-auto md:min-w-0 ${
+                // 휴대폰은 탭을 바꾸면 칸이 새로 그려진다 — 목록이 뚝 바뀌지 않게 화면 전환과 같은 짧은 페이드로 나타난다.
+                className={`flex min-w-0 flex-col gap-2 rounded-2xl transition-colors duration-150 md:max-h-[calc(100vh-240px)] ${isMobile ? "animate-content-in" : ""} ${
                   isDropTarget ? "bg-cyan-500/[0.06] ring-1 ring-inset ring-cyan-500/30" : ""
                 }`}
               >
-                <div className="flex items-center gap-2 px-1 py-1">
+                <div className="flex items-center gap-2 px-1 py-1 max-md:hidden">
                   <StatusIcon status={status} />
                   <h2 className="text-sm font-medium text-zinc-200">{STATUS_LABELS[status]}</h2>
                   <span className="text-sm text-zinc-500">{columnTasks.length}</span>

@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, AtSign, Hash, PanelRight, Paperclip, Plus, Send, X } from "lucide-react";
+import { AlertTriangle, AtSign, ChevronDown, Hash, PanelRight, Paperclip, Plus, Send, X } from "lucide-react";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { formatChatTimestamp } from "@/lib/format";
 import { AttachmentIcon, inferAttachmentKind } from "@/components/kanban/attachment-icon";
@@ -20,6 +20,7 @@ import { useChatAttachmentUploads, type FileToSend } from "@/lib/supabase/hooks/
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
 import { useChatPresence } from "@/lib/supabase/hooks/use-chat-presence";
 import { FADE, SPRING } from "@/lib/motion";
+import { useMobileNavStore } from "@/lib/store/mobile-nav-store";
 import { MessageRow } from "./message-row";
 import { ChannelInfoPanel } from "./channel-info-panel";
 import { EmojiPopover } from "./emoji-popover";
@@ -57,6 +58,7 @@ export function ChatRoom({
   projectMembersLoading,
 }: ChatRoomProps) {
   const currentUser = useCurrentUser();
+  const openMobileNav = useMobileNavStore((state) => state.setDrawerOpen);
   // ProjectMemberOption({id,name,role})은 MentionMember({id,name})의 상위 집합이라 그대로 대입된다.
   const mentionMembers: MentionMember[] = supabaseMode ? projectMembers : MOCK_MENTION_MEMBERS;
   const supabaseChat = useSupabaseChatMessages(channelId, projectId, currentUser.id, currentUser.assignee);
@@ -254,9 +256,20 @@ export function ChatRoom({
   return (
     <div className="flex min-w-0 flex-1 overflow-hidden bg-zinc-900/60">
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-zinc-800/60 px-5 py-3.5">
-        <Hash className="h-4 w-4 text-zinc-500" />
-        <h1 className="flex-1 text-sm font-medium text-zinc-50">{channelName}</h1>
+      <div className="flex items-center gap-2 border-b border-zinc-800/60 px-4 py-2.5 md:px-5 md:py-3.5">
+        {/* 휴대폰은 채널 목록이 메뉴 서랍 안에 있다 — 채널 이름을 누르면 바로 연다. */}
+        <button
+          type="button"
+          onClick={() => openMobileNav(true)}
+          aria-label={`#${channelName} · 다른 채널 보기`}
+          className="-ml-2 flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 transition-[transform,background-color] duration-150 active:scale-[0.98] active:bg-zinc-800 md:hidden"
+        >
+          <Hash className="h-4 w-4 shrink-0 text-zinc-500" />
+          <span className="truncate text-[15px] font-medium text-zinc-50">{channelName}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500" />
+        </button>
+        <Hash className="h-4 w-4 text-zinc-500 max-md:hidden" />
+        <h1 className="flex-1 text-sm font-medium text-zinc-50 max-md:hidden">{channelName}</h1>
         <button
           type="button"
           onClick={() => setIsInfoOpen((open) => !open)}
@@ -384,7 +397,7 @@ export function ChatRoom({
         </AnimatePresence>
       </div>
 
-      <form onSubmit={handleSubmit} className="px-4 pb-4">
+      <form onSubmit={handleSubmit} className="px-3 pb-3 md:px-4 md:pb-4">
         <div className="rounded-[22px] border border-zinc-800 bg-zinc-950/70 transition-colors focus-within:border-zinc-600">
           {composerAttachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-4 pb-2 pt-3">

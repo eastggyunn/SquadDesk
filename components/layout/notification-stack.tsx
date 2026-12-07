@@ -408,7 +408,7 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
                       event.stopPropagation();
                       dismiss(notification.id, 1);
                     }}
-                    className={`absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-surface-hairline bg-surface-popover text-zinc-500 opacity-0 transition-opacity duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover/card:opacity-100 ${
+                    className={`absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-surface-hairline bg-surface-popover text-zinc-500 opacity-0 transition-opacity duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover/card:opacity-100 touch:opacity-100 ${
                       isMuted ? "hidden" : ""
                     }`}
                   >

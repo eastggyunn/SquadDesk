@@ -24,7 +24,7 @@ interface ProjectHealthWidgetProps {
 export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, error }: ProjectHealthWidgetProps) {
   if (error) {
     return (
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 md:p-6">
         <ErrorAlert message={error} />
       </div>
     );
@@ -32,7 +32,7 @@ export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, e
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 md:p-6">
         <p className="text-center text-xs text-zinc-600">불러오는 중입니다...</p>
       </div>
     );
@@ -43,7 +43,7 @@ export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, e
   const myOpenTasks = tasks.filter((task) => isMyOpenTask(task, currentUserName)).length;
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-400">

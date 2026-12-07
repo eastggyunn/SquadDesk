@@ -65,6 +65,8 @@
   --raised-shadow: 0 6px 16px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.08);
   /* 왼쪽 아이콘 레일 — 두 테마 모두 어두운 유리 기둥이다(라이트에선 바탕과 대비되는 짙은 회색). */
   --rail-bg: rgb(8 8 10 / 0.72);
+  /* 휴대폰 메뉴 서랍처럼 흐림 없이 본문 위에 뜨는 레일 바탕 — 불투명. */
+  --rail-solid: rgb(12 12 14);
   --rail-active: rgb(255 255 255 / 0.1);
   --rail-icon: rgb(126 129 136);
   --rail-fg: rgb(255 255 255);
@@ -141,6 +143,7 @@
   --panel-shadow: 0 24px 60px rgb(30 32 38 / 0.12), inset 0 1px 0 #fff;
   --raised-shadow: 0 6px 16px rgb(30 32 38 / 0.08), inset 0 1px 0 #fff;
   --rail-bg: rgb(28 29 32 / 0.82);
+  --rail-solid: rgb(28 29 32);
   --rail-active: rgb(255 255 255 / 0.14);
   --rail-icon: rgb(164 167 173);
   --rail-fg: rgb(255 255 255);
@@ -203,6 +206,7 @@
     --panel-shadow: 0 24px 60px rgb(30 32 38 / 0.12), inset 0 1px 0 #fff;
     --raised-shadow: 0 6px 16px rgb(30 32 38 / 0.08), inset 0 1px 0 #fff;
     --rail-bg: rgb(28 29 32 / 0.82);
+    --rail-solid: rgb(28 29 32);
     --rail-active: rgb(255 255 255 / 0.14);
     --rail-icon: rgb(164 167 173);
     --rail-fg: rgb(255 255 255);
@@ -467,17 +471,47 @@ body {
 }
 
 /* ── 휴대폰(md 아래) ─────────────────────────────────────────────────────────
-   레일과 사이드 패널은 왼쪽 서랍(sidebar.tsx의 [data-nav-drawer])에 담기고, 하단 탭 바(mobile-tab-bar.tsx)의 「메뉴」로 연다.
-   서랍은 다른 서랍들처럼 조용히 — 24px 옆에서 또렷해지며(0.2s) 들어오고, 닫힐 땐 그 자리에서 짧게(0.12s) 흐려진다. */
+   휴대폰은 앱처럼 — 본문이 화면 가장자리까지 차고, 위는 붙어 있는 상단 바(top-bar.tsx), 아래는 붙어 있는 탭 바
+   (mobile-tab-bar.tsx)다. 떠 있는 유리 판·여백·그림자는 좁은 화면에서 자리만 먹고, 흐림·고정 배경·큰 번짐 층은
+   스크롤할 때마다 다시 칠하게 만들어 휴대폰을 무겁게 하므로 모두 걷는다. */
+/* 휴대폰 상단 바·하단 탭 바 높이 — 상단 바(top-bar.tsx), 그 아래 붙는 탭 줄(칸반), 채팅 높이(.h-app-screen)가 같은 값을 쓴다. */
+:root {
+  --topbar-h: calc(3rem + env(safe-area-inset-top));
+  --tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
+}
 @media (max-width: 767px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* 단색 바탕 — background-attachment: fixed는 안드로이드 크롬에서 스크롤마다 화면 전체를 다시 칠한다. */
+  body {
+    background-image: none;
+    background-attachment: scroll;
+  }
+  .live-backdrop {
+    display: none;
+  }
+  /* 본문 판의 겉모습(바탕·광택·그림자·테두리선)을 걷는다 — 내용이 바로 바탕 위에 놓인다. */
+  #app-main::after,
+  #app-main::before {
+    content: none;
+  }
+
+  /* 메뉴 서랍(sidebar.tsx의 [data-nav-drawer]) — 위는 어두운 레일 영역(프로젝트·설정·프로필 + 이름이 붙은 화면 격자),
+     아래는 지금 화면의 하위 항목(사이드 패널). 다른 서랍들처럼 조용히 — 24px 옆에서 또렷해지며(0.2s) 들어오고,
+     닫힐 땐 그 자리에서 짧게(0.12s) 흐려진다. 흐림 없이 불투명하게 깐다. */
   div[data-nav-drawer] {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 48;
     margin: 0;
+    width: min(86vw, 340px);
     height: 100dvh;
-    padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom))
-      max(0.5rem, env(safe-area-inset-left));
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 0 24px 24px 0;
+    background-color: var(--rail-solid);
+    box-shadow: var(--rail-shadow);
     opacity: 0;
     transform: translateX(-24px);
     visibility: hidden;
@@ -489,28 +523,64 @@ body {
     visibility: visible;
     transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  /* 서랍은 본문 위에 뜬다 — 바탕 시간대 배경 위에 맞춘 옅은 유리 대신, 레일은 뒤를 흐리고 패널은 불투명하게 깐다. */
   div[data-nav-drawer] > nav {
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    padding: calc(env(safe-area-inset-top) + 0.75rem) 1rem 1rem calc(env(safe-area-inset-left) + 1rem);
   }
-  div[data-nav-drawer] aside {
-    background-color: var(--surface-popover);
+  div[data-nav-drawer] > nav::before,
+  div[data-nav-drawer] aside::before {
+    content: none;
   }
-  /* 서랍 안에서는 본문이 패널을 덮지 않는다 — 데스크톱용 잘림 경계를 푼다(인라인 스타일이라 !important). */
+  [data-rail-divider] {
+    display: none;
+  }
+  /* 설정·프로필은 프로젝트 아이콘과 같은 줄 오른쪽 끝, 화면 격자는 그 아래 한 줄을 다 쓴다. */
+  [data-rail-footer] {
+    margin-left: auto;
+    flex-direction: row;
+  }
+  [data-rail-nav] {
+    order: 3;
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+  }
+  /* 하위 항목 패널 — 서랍의 남은 높이를 채운다. 데스크톱의 자리 너비·잘림 경계·위치는 인라인 스타일이라 !important로 푼다. */
   [data-panel-window] {
+    flex: 1 1 0;
+    min-height: 0;
+    width: auto !important;
     clip-path: none !important;
+  }
+  [data-panel-window] > aside {
+    inset: 0 !important;
+    width: auto !important;
+    border-radius: 20px 20px 0 0;
+    background-color: var(--surface-popover);
+    box-shadow: none;
+  }
+  [data-panel-window] > aside > div {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
   }
 }
 
-/* 화면 하나를 꽉 채우는 높이(채팅) — 앱 셸의 위아래 여백과 상단 바를 뺀 나머지. 휴대폰은 하단 탭 바 자리(5rem)까지 빼고,
-   주소창이 접혔다 펴지는 브라우저에 맞춰 dvh를 쓴다. 이보다 크면 문서가 넘쳐 페이지 전체가 스크롤된다. */
+/* 화면 하나를 꽉 채우는 높이(채팅) — 앱 셸의 위아래 여백과 상단 바를 뺀 나머지. 이보다 크면 문서가 넘쳐 페이지 전체가
+   스크롤된다. 휴대폰은 상단 바·그 아래 간격(0.75rem)·하단 탭 바를 빼고, 주소창이 접혔다 펴지는 브라우저에 맞춰 dvh를
+   쓴다. 본문 아래 여백(1rem)은 쓰는 쪽이 -mb-4로 겹쳐 탭 바에 바로 붙인다. */
 .h-app-screen {
   height: calc(100vh - 8rem);
 }
 @media (max-width: 767px) {
   .h-app-screen {
-    height: calc(100dvh - 11.75rem - env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--topbar-h) - 0.75rem - var(--tabbar-h));
   }
 }
 

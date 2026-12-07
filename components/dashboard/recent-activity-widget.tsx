@@ -55,7 +55,7 @@ export function RecentActivityWidget({ supabaseMode, activity, isLoading, error 
       }));
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 md:p-5">
       <div className="flex items-center gap-2">
         <Activity className="h-4 w-4 text-cyan-400" />
         <h2 className="text-sm font-medium text-zinc-200">최근 활동</h2>

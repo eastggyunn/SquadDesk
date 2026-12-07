@@ -81,7 +81,7 @@ export function BuildsPanel({
                   type="button"
                   onClick={() => onOpenSettings(repository)}
                   aria-label={`${repository.repo_full_name} 설정`}
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-surface-raised text-zinc-500 opacity-0 transition-[opacity,color] duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover:opacity-100"
+                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-surface-raised text-zinc-500 opacity-0 transition-[opacity,color] duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100"
                 >
                   <Settings2 className="h-3.5 w-3.5" />
                 </button>

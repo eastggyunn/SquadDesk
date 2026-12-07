@@ -202,6 +202,18 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     return () => void root.style.removeProperty("overflow");
   }, [isMobile, isDrawerOpen]);
 
+  // 서랍 안에서 링크(같은 화면 포함)나 패널 항목을 누르면 그 화면을 볼 수 있게 닫는다. 패널 항목은 화면이 포털로 넣어
+  // React 트리에서는 서랍 밖이라 onClickCapture로는 받지 못한다 — 실제 DOM에서 듣는다.
+  useEffect(() => {
+    const drawer = drawerRef.current;
+    if (!drawer || !isMobile) return;
+    const closeOnPick = (event: MouseEvent) => {
+      if ((event.target as Element).closest("a[href], [data-panel-item]")) setDrawerOpen(false);
+    };
+    drawer.addEventListener("click", closeOnPick, true);
+    return () => drawer.removeEventListener("click", closeOnPick, true);
+  }, [isMobile, setDrawerOpen]);
+
   // 하단 탭 바의 버그 뱃지도 이 개수를 쓴다.
   const setBugBadge = useMobileNavStore((state) => state.setBugBadge);
   useEffect(() => setBugBadge(bugBadge), [bugBadge, setBugBadge]);
@@ -221,10 +233,6 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
       ref={drawerRef}
       data-nav-drawer
       data-open={isDrawerOpen || undefined}
-      // 서랍 안에서 링크(같은 화면 포함)나 패널 항목을 누르면 그 화면을 볼 수 있게 닫는다.
-      onClickCapture={(event) => {
-        if (isMobile && (event.target as Element).closest("a[href], [data-panel-item]")) setDrawerOpen(false);
-      }}
       className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0"
     >
       <nav
@@ -244,11 +252,11 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
           </Tooltip>
         )}
 
-        <span className="my-1 h-px w-7 shrink-0 bg-rail-active" />
+        <span data-rail-divider className="my-1 h-px w-7 shrink-0 bg-rail-active" />
 
         <RailNav pathname={pathname} bugBadge={bugBadge} />
 
-        <div className="mt-auto flex flex-col items-center gap-2">
+        <div data-rail-footer className="mt-auto flex flex-col items-center gap-2">
           {hasPanel && !isMobile && (
             <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
               <button
@@ -318,7 +326,8 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
   const railHover = useHoverTarget();
   const { isEnabled: fullMotion } = useFullMotion();
   return (
-    <div className="flex flex-col items-center gap-2" {...railHover.listProps}>
+    // 휴대폰 서랍에서는 이름이 붙은 3열 격자가 된다(globals.css의 [data-rail-nav]) — 아이콘만으로는 어느 화면인지 알기 어렵다.
+    <div data-rail-nav className="flex flex-col items-center gap-2" {...railHover.listProps}>
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
         const isActive = isNavItemActive(href, pathname);
         const badge = href === "/bugs" ? bugBadge : null;
@@ -330,7 +339,7 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
               {...railHover.itemProps(href)}
               aria-label={fullLabel}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-[color,transform] duration-150 active:scale-95 ${
+              className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-[color,transform] duration-150 active:scale-95 max-md:h-16 max-md:w-full max-md:flex-col max-md:gap-1 ${
                 isActive ? "text-rail-fg" : "text-rail-icon hover:text-rail-fg"
               }`}
             >
@@ -346,7 +355,10 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
               >
                 <Icon className="h-5 w-5" />
               </motion.span>
-              {badge !== null && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-red-400" />}
+              <span className="relative text-[11px] font-medium md:hidden">{label}</span>
+              {badge !== null && (
+                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-red-400 max-md:right-[calc(50%-0.875rem)] max-md:top-3" />
+              )}
             </Link>
           </Tooltip>
         );

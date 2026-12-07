@@ -190,7 +190,7 @@ export function ChannelSidebar({
                   <span className="truncate">{channel.name}</span>
                 </button>
 
-                <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex touch:flex">
                   <button
                     type="button"
                     onClick={() => startEditing(channel)}

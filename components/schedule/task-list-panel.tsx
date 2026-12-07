@@ -33,8 +33,8 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
   }
 
   return (
-    // 휴대폰은 목록을 좁혀 막대 쪽에 자리를 남긴다(상태 배지·스프린트 기간은 뺀다).
-    <div className="sticky left-0 z-20 w-44 shrink-0 border-r border-zinc-800/60 bg-zinc-900 sm:w-64 md:w-72">
+    // 휴대폰은 목록을 좁혀 막대 쪽에 자리를 남긴다(아바타·상태 배지·스프린트 기간은 뺀다 — 담당자 이름은 둘째 줄에 있다).
+    <div className="sticky left-0 z-20 w-36 shrink-0 border-r border-zinc-800/60 bg-zinc-900 sm:w-64 md:w-72">
       <div
         className="sticky top-0 z-30 flex items-center border-b border-zinc-800/60 bg-zinc-900/95 px-4"
         style={{ height: HEADER_HEIGHT }}
@@ -88,7 +88,7 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
                   style={{ height: ROW_HEIGHT }}
                   className="flex cursor-pointer items-center gap-2.5 border-b border-zinc-800/60 bg-zinc-900 pl-4 pr-3 transition-colors hover:bg-zinc-800/60 sm:pl-8 sm:pr-4"
                 >
-                  <UserAvatar name={task.assignee.name} className="h-6 w-6 text-[11px]" />
+                  <UserAvatar name={task.assignee.name} className="h-6 w-6 shrink-0 text-[11px] max-sm:hidden" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-zinc-100">{task.title}</p>
                     <p className="truncate text-xs text-zinc-500">

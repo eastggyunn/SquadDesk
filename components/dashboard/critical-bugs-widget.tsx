@@ -19,7 +19,7 @@ export function CriticalBugsWidget({ bugs, isLoading, error }: CriticalBugsWidge
     .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
   return (
-    <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 md:p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 text-red-400" />

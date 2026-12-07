@@ -6,11 +6,15 @@ import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide
 import type { Task } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { todayString } from "@/lib/sprint-utils";
+import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { PriorityBadge } from "./priority-badge";
 
-/** 카드 가장자리에 걸친 이전·다음 단계 이동 버튼 — 마우스는 카드에 올렸을 때, 터치 기기는 늘 보인다(호버가 없다). */
+/** 카드 가장자리에 걸친 이전·다음 단계 이동 버튼 — 마우스로 카드에 올렸을 때만. 터치 기기는 카드 아래 이동 줄을 쓴다. */
 const MOVE_BUTTON =
-  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100";
+  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90 touch:hidden";
+/** 터치 기기의 카드 아래 이동 버튼 — 가장자리 화살표는 손가락으로 누르기 작고, 어디로 가는지도 보이지 않았다. */
+const TOUCH_MOVE_BUTTON =
+  "flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-400 transition-[color,background-color,transform] duration-150 active:scale-95 active:bg-zinc-800";
 
 // Keeps a press on an inner button from also triggering the card's whileTap. Must run in
 // the capture phase: React's bubble handlers fire only after framer's native card listener.
@@ -51,6 +55,11 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   const attachmentCount = task.attachments?.length ?? 0;
   const due = task.dueDate ? describeDue(task.dueDate, task.status === "Done") : null;
   const [isDragging, setIsDragging] = useState(false);
+  const statusIndex = STATUS_ORDER.indexOf(task.status);
+  const touchMoves = [
+    { direction: "prev", status: STATUS_ORDER[statusIndex - 1] },
+    { direction: "next", status: STATUS_ORDER[statusIndex + 1] },
+  ] as const;
 
   return (
     <motion.div
@@ -198,6 +207,28 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         >
           {initials}
         </span>
+      </div>
+
+      {/* 다음 단계가 오른쪽 끝(앞으로 가는 쪽)이라 이전 단계가 없어도 오른쪽에 붙는다. */}
+      <div className="-mx-1.5 -mb-2 mt-2.5 flex items-center border-t border-zinc-800/80 pt-1 mouse:hidden">
+        {touchMoves.map(
+          ({ direction, status }) =>
+            status && (
+              <button
+                key={direction}
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRequestMove(task, direction);
+                }}
+                className={`${TOUCH_MOVE_BUTTON} ${direction === "next" ? "ml-auto text-zinc-200" : ""}`}
+              >
+                {direction === "prev" && <ChevronLeft className="h-3.5 w-3.5" />}
+                {STATUS_LABELS[status]}
+                {direction === "next" && <ChevronRight className="h-3.5 w-3.5" />}
+              </button>
+            )
+        )}
       </div>
       </div>
       </div>

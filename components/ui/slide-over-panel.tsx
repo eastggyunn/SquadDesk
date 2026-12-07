@@ -69,13 +69,16 @@ function SlideOverPanelContent({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        className={`fixed bottom-3 right-3 top-3 z-50 flex w-[calc(100%-1.5rem)] ${widthClassName} flex-col rounded-3xl border border-zinc-800 bg-zinc-900 shadow-2xl`}
+        // 휴대폰은 화면 전체를 덮는다 — 둥근 떠 있는 판의 여백은 좁은 화면에서 입력칸만 좁힌다. 노치·홈 표시줄만큼 안쪽을 띄운다.
+        className={`fixed inset-0 z-50 flex w-full flex-col bg-zinc-900 md:inset-auto md:bottom-3 md:right-3 md:top-3 md:w-[calc(100%-1.5rem)] ${widthClassName} md:rounded-3xl md:border md:border-zinc-800 md:shadow-2xl`}
         initial={{ opacity: 0, x: 24 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, transition: OVERLAY_EXIT }}
         transition={SPRING.sheet}
       >
-        <div className="flex-1 overflow-y-auto rounded-3xl p-6">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:rounded-3xl md:p-6">
+          {children}
+        </div>
       </motion.div>
     </>
   );

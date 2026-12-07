@@ -85,7 +85,7 @@ const CommentList = memo(function CommentList({ comments, nameById, currentUserI
                     type="button"
                     onClick={() => onRequestDelete(comment)}
                     aria-label="댓글 삭제"
-                    className="ml-auto rounded p-1 text-zinc-600 opacity-0 transition-[opacity,color,transform] duration-150 hover:text-red-400 focus-visible:opacity-100 active:scale-90 group-hover:opacity-100"
+                    className="ml-auto rounded p-1 text-zinc-600 opacity-0 transition-[opacity,color,transform] duration-150 hover:text-red-400 focus-visible:opacity-100 active:scale-90 group-hover:opacity-100 touch:opacity-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 // 컴포넌트는 zinc(중립색)/cyan(포인트색)/상태색 클래스를 쓰지만, 실제 값은 globals.css의 CSS 변수에서 온다.
 // 테마(다크/라이트)는 변수만 바꾸면 되도록 팔레트를 토큰으로 매핑한다.
@@ -60,7 +61,13 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // 터치 기기(호버 없음)·마우스 기기 전용 — 호버로만 드러나는 조작을 터치에서는 늘 보이게 할 때 쓴다(touch:opacity-100).
+    plugin(({ addVariant }) => {
+      addVariant("touch", "@media (hover: none)");
+      addVariant("mouse", "@media (hover: hover)");
+    }),
+  ],
 };
 
 export default config;

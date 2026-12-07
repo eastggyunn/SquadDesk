@@ -30,7 +30,7 @@ export function DocsPanel({ tree, selectedId, onSelect, onCreate }: DocsPanelPro
               type="button"
               onClick={() => onCreate(document.id)}
               aria-label={`${document.title} 아래에 문서 추가`}
-              className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-surface-raised text-zinc-500 opacity-0 transition-[opacity,color] duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover:opacity-100"
+              className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-surface-raised text-zinc-500 opacity-0 transition-[opacity,color] duration-150 hover:text-zinc-100 focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100"
             >
               <FilePlus2 className="h-3.5 w-3.5" />
             </button>

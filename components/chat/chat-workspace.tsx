@@ -86,7 +86,8 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
 
   return (
     <HydrationGate>
-    <div className="flex h-app-screen overflow-hidden rounded-xl border border-zinc-800">
+    {/* 휴대폰은 테두리 없이 화면 폭을 다 쓰고, 아래 여백을 겹쳐(-mb-4) 입력칸이 하단 탭 바 바로 위에 온다. */}
+    <div className="flex h-app-screen overflow-hidden rounded-xl border border-zinc-800 max-md:-mx-4 max-md:-mb-4 max-md:rounded-none max-md:border-0">
       <ContextPanel>
       <ChannelSidebar
         channels={channels}

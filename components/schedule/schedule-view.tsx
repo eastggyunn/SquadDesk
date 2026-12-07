@@ -218,7 +218,8 @@ export function ScheduleView() {
       ) : (
         <div
           ref={scrollRef}
-          className="flex max-h-[70vh] overflow-auto rounded-xl border border-zinc-800 bg-zinc-900/70"
+          // 휴대폰은 테두리 없이 화면 폭을 다 써서 막대 쪽에 한 칸이라도 더 남긴다.
+          className="flex max-h-[70vh] overflow-auto overscroll-x-contain rounded-xl border border-zinc-800 bg-zinc-900/70 max-md:-mx-4 max-md:max-h-[calc(100dvh-12rem)] max-md:rounded-none max-md:border-x-0"
         >
           <TaskListPanel
             groups={visibleGroups}

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useOverlayStore } from "@/lib/store/overlay-store";
 import { DEPTH_CSS_TRANSITION } from "@/lib/motion";
+import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 
 const DEPTH_SCALE = 0.985;
 /** 닫힌 뒤 되돌아오는 전환이 끝날 때까지 GPU 레이어를 유지하는 시간(ms). */
@@ -18,7 +19,10 @@ const SETTLE_MS = 500;
  * 배치에 영향을 주지 않는다. 오버레이는 전부 document.body로 포털되어 이 변형 밖에 있다.
  */
 export function DepthContainer({ children }: { children: ReactNode }) {
-  const isOverlayOpen = useOverlayStore((state) => state.openCount > 0);
+  // 휴대폰은 물러나지 않는다 — 서랍·모달이 화면을 거의 다 덮어 깊이감이 보이지 않는데, 긴 화면 전체를 한 장의
+  // GPU 층으로 올려 줄이는 비용은 휴대폰에서 커서 여닫을 때 끊겼다.
+  const isMobile = useIsMobile();
+  const isOverlayOpen = useOverlayStore((state) => state.openCount > 0) && !isMobile;
   const [isSettling, setIsSettling] = useState(false);
 
   useEffect(() => {
