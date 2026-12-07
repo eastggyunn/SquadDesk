@@ -509,6 +509,10 @@ export type Database = {
         Args: Record<string, never>;
         Returns: NotificationDigestRow[];
       };
+      filter_pending_notification_digest_ids: {
+        Args: { p_ids: string[] };
+        Returns: string[];
+      };
       mark_notifications_emailed: {
         Args: { p_ids: string[] };
         Returns: undefined;

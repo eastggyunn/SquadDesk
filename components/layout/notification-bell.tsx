@@ -65,6 +65,7 @@ export function NotificationBell({ userId }: { userId: string }) {
   }, [unreadCount]);
 
   function toggleOpen() {
+    if (!isOpen) inbox.refresh();
     setIsOpen((open) => !open);
     setView("list");
   }

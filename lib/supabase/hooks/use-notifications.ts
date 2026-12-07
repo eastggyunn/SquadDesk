@@ -15,6 +15,7 @@ interface UseNotificationsResult {
   setFilter: (filter: NotificationFilter) => void;
   hasMore: boolean;
   isLoadingMore: boolean;
+  refresh: () => void;
   loadMore: () => void;
   markRead: (ids: string[]) => void;
   markAllRead: () => void;
@@ -40,6 +41,8 @@ export function useNotifications(
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const refreshVersionRef = useRef(0);
   const onArriveRef = useRef(onArrive);
   onArriveRef.current = onArrive;
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout>>();
@@ -54,14 +57,28 @@ export function useNotifications(
     }, COUNT_REFRESH_DELAY_MS);
   }, [userId]);
 
+  const refresh = useCallback(() => {
+    setNotifications([]);
+    setHasMore(false);
+    setRefreshVersion(++refreshVersionRef.current);
+    refreshUnreadCount();
+  }, [refreshUnreadCount]);
+
+  useEffect(() => {
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refresh]);
+
   const fetchPage = useCallback(
-    (before?: string) =>
-      notificationsRepo
+    (before?: string) => {
+      const version = refreshVersionRef.current;
+      return notificationsRepo
         .listNotifications(getBrowserSupabaseClient(), userId, { before, unreadOnly: filter === "unread" })
         .then((rows) => {
-          setHasMore(rows.length === notificationsRepo.NOTIFICATION_PAGE_SIZE);
+          if (version === refreshVersionRef.current) setHasMore(rows.length === notificationsRepo.NOTIFICATION_PAGE_SIZE);
           return rows;
-        }),
+        });
+    },
     [userId, filter]
   );
 
@@ -78,7 +95,7 @@ export function useNotifications(
     return () => {
       ignore = true;
     };
-  }, [fetchPage]);
+  }, [fetchPage, refreshVersion]);
 
   useEffect(() => {
     let ignore = false;
@@ -88,15 +105,21 @@ export function useNotifications(
     const realtimeFilter = `user_id=eq.${userId}`;
     const realtimeChannel = supabase
       .channel(`notifications-${userId}-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: realtimeFilter }, (payload) => {
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: realtimeFilter }, async (payload) => {
+        const version = refreshVersionRef.current;
         refreshUnreadCount();
-        notificationsRepo.enrichNotifications(supabase, [payload.new as NotificationRow]).then(([notification]) => {
-          if (ignore) return;
+        try {
+          const { data: row } = await supabase.from("notifications").select("*").eq("id", payload.new.id).maybeSingle();
+          if (ignore || !row) return;
+          const [notification] = await notificationsRepo.enrichNotifications(supabase, [row]);
+          if (ignore || version !== refreshVersionRef.current) return;
           setNotifications((prev) =>
             prev.some((item) => item.id === notification.id) ? prev : [notification, ...prev]
           );
           onArriveRef.current?.(notification);
-        });
+        } catch {
+          // 다음 새로고침에서 알림함을 동기화한다.
+        }
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: realtimeFilter }, (payload) => {
         const row = payload.new as NotificationRow;
@@ -117,9 +140,11 @@ export function useNotifications(
   const loadMore = useCallback(() => {
     const last = notifications[notifications.length - 1];
     if (!last || isLoadingMore) return;
+    const version = refreshVersionRef.current;
     setIsLoadingMore(true);
     fetchPage(last.createdAt)
       .then((rows) => {
+        if (version !== refreshVersionRef.current) return;
         setNotifications((prev) => [...prev, ...rows.filter((row) => !prev.some((item) => item.id === row.id))]);
       })
       .catch(() => {})
@@ -184,6 +209,7 @@ export function useNotifications(
     setFilter,
     hasMore,
     isLoadingMore,
+    refresh,
     loadMore,
     markRead,
     markAllRead,

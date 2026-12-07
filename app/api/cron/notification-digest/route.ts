@@ -139,19 +139,33 @@ export async function GET(request: NextRequest) {
   const sentIds: string[] = [];
   const failures: string[] = [];
   const recipients = Array.from(byUser.values());
+  let recipientCount = 0;
 
   // Resend 배치 API(요청당 최대 100통)로 묶어 보낸다 — 한 통씩 기다리면 받는 사람 수만큼 느려지고
   // 초당 요청 한도에도 걸린다. 배치는 전부 성공하거나 전부 실패하므로 결과를 배치 단위로 센다.
   for (let start = 0; start < recipients.length; start += RESEND_BATCH_SIZE) {
     const chunk = recipients.slice(start, start + RESEND_BATCH_SIZE);
+    const { data: pendingIds, error } = await supabase.rpc("filter_pending_notification_digest_ids", {
+      p_ids: chunk.flat().map((row) => row.notification_id),
+    });
+    if (error) {
+      failures.push(`알림 권한 재확인 실패: ${error.message}`);
+      continue;
+    }
+    const allowed = new Set(pendingIds);
+    const eligible = chunk.map((rows) => rows.filter((row) => allowed.has(row.notification_id)))
+      .filter((rows) => rows.length > 0);
+    if (eligible.length === 0) continue;
+    recipientCount += eligible.length;
+
     const response = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
       headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
       body: JSON.stringify(
-        chunk.map((rows) => ({ from, to: rows[0].email, ...renderDigest(rows, siteUrl) }))
+        eligible.map((rows) => ({ from, to: rows[0].email, ...renderDigest(rows, siteUrl) }))
       ),
     });
-    if (response.ok) sentIds.push(...chunk.flat().map((row) => row.notification_id));
+    if (response.ok) sentIds.push(...eligible.flat().map((row) => row.notification_id));
     else failures.push(`${response.status} ${await response.text()}`);
   }
 
@@ -162,7 +176,7 @@ export async function GET(request: NextRequest) {
 
   return respond({
     dueSoon: dueSoon.data,
-    recipients: byUser.size,
+    recipients: recipientCount,
     emailed: sentIds.length,
     failures,
   });
