@@ -5,16 +5,17 @@ import { cookies } from "next/headers";
 import type { BuildSourceSetting } from "@/lib/supabase/schema";
 import { tryCreateServerSupabaseClient } from "@/lib/supabase/server";
 import { tryCreateServiceSupabaseClient } from "@/lib/supabase/service";
-import { getInstallationToken, getInstallUrl, GitHubApiError } from "./app-auth";
+import { getAuthorizationUrl, getInstallUrl, GitHubApiError, readGitHubUserSession, revokeUserToken } from "./app-auth";
 import {
   findLatestSuccessfulRun,
-  listInstallationRepositories,
+  getGitHubUser,
+  listUserInstallationRepositories,
   listRepositoryWorkflows,
   listRunArtifacts,
 } from "./api";
 import { insertBuilds } from "./builds-store";
 import { buildsFromRun } from "./webhook";
-import { GITHUB_CONNECT_COOKIE, type GitHubConnectCookie } from "./connect-cookie";
+import { GITHUB_CONNECT_COOKIE, GITHUB_USER_SESSION_COOKIE, type GitHubConnectCookie } from "./connect-cookie";
 
 /**
  * 저장소 연결 server action (docs/design/github-build-integration.md §4.1, §4.3).
@@ -71,12 +72,20 @@ function describeError(error: unknown): string {
   return "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.";
 }
 
+function getConnectToken(userId: string, projectId: string, installationId: number): string | null {
+  const session = readGitHubUserSession(cookies().get(GITHUB_USER_SESSION_COOKIE)?.value);
+  return session?.userId === userId && session.projectId === projectId && session.installationId === installationId
+    ? session.token : null;
+}
+
+const REAUTHORIZE_ERROR = "GitHub 계정의 저장소 접근을 다시 확인해주세요.";
+
 /** GitHub 앱 설치 화면으로 보낼 주소. 돌아올 때 확인할 일회용 state를 쿠키에 남긴다. */
-export async function startGitHubInstall(projectId: string): Promise<ActionResult<{ url: string }>> {
-  const access = await requireConnectableMember(projectId);
+export async function startGitHubInstall(projectId: string, installationId?: number): Promise<ActionResult<{ url: string }>> {
+  const access = await requireConnectableMember(projectId, installationId);
   if ("error" in access) return { ok: false, error: access.error };
 
-  const value: GitHubConnectCookie = { nonce: randomUUID(), projectId };
+  const value: GitHubConnectCookie = { nonce: randomUUID(), projectId, userId: access.userId, installationId };
   cookies().set(GITHUB_CONNECT_COOKIE, JSON.stringify(value), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -84,7 +93,7 @@ export async function startGitHubInstall(projectId: string): Promise<ActionResul
     maxAge: 10 * 60,
     path: "/api/github",
   });
-  return { ok: true, url: getInstallUrl(value.nonce) };
+  return { ok: true, url: installationId === undefined ? getInstallUrl(value.nonce) : getAuthorizationUrl(value.nonce) };
 }
 
 export async function listConnectableRepositories(
@@ -93,16 +102,18 @@ export async function listConnectableRepositories(
 ): Promise<ActionResult<{ repositories: ConnectableRepository[] }>> {
   const access = await requireConnectableMember(projectId, installationId);
   if ("error" in access) return { ok: false, error: access.error };
+  const token = getConnectToken(access.userId, projectId, installationId);
+  if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
 
   try {
-    const repositories = await listInstallationRepositories(installationId);
+    const repositories = await listUserInstallationRepositories(installationId, token);
     return {
       ok: true,
       repositories: repositories.map((repo) => ({
         id: repo.id,
         fullName: repo.full_name,
         defaultBranch: repo.default_branch,
-        isPrivate: repo.private,
+        isPrivate: repo.private || repo.visibility === "internal",
       })),
     };
   } catch (error) {
@@ -115,14 +126,14 @@ export async function listRepositoryWorkflowOptions(
   installationId: number,
   repoId: number
 ): Promise<ActionResult<{ workflows: RepositoryWorkflow[] }>> {
-  // 설치 토큰 발급(서버가 막 뜬 경우 ~0.4초)을 권한 확인과 동시에 시작해 둔다. 토큰은 서버 메모리
-  // 캐시에만 남고, 아래 확인을 통과하지 못하면 GitHub을 더 부르지 않는다.
-  const tokenWarmup = getInstallationToken(installationId).catch(() => undefined);
   const access = await requireConnectableMember(projectId, installationId);
   if ("error" in access) return { ok: false, error: access.error };
+  const token = getConnectToken(access.userId, projectId, installationId);
+  if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
 
   try {
-    await tokenWarmup;
+    const repositories = await listUserInstallationRepositories(installationId, token);
+    if (!repositories.some((repo) => repo.id === repoId)) return { ok: false, error: REAUTHORIZE_ERROR };
     const workflows = await listRepositoryWorkflows(installationId, repoId);
     if (!workflows) return { ok: false, error: "이 저장소에 대한 앱 권한이 없습니다." };
     return {
@@ -147,6 +158,8 @@ export async function connectRepository(input: {
   if (!BUILD_SOURCES.includes(input.buildSource)) return { ok: false, error: "빌드 소스 값이 올바르지 않습니다." };
   const access = await requireConnectableMember(input.projectId, input.installationId);
   if ("error" in access) return { ok: false, error: access.error };
+  const token = getConnectToken(access.userId, input.projectId, input.installationId);
+  if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
   const service = tryCreateServiceSupabaseClient();
   if (!service) return { ok: false, error: "서버 설정(SUPABASE_SERVICE_ROLE_KEY)이 없어 연결할 수 없습니다." };
 
@@ -154,10 +167,10 @@ export async function connectRepository(input: {
   const branchFilter = input.branchFilter?.trim() || null;
 
   try {
-    // 설치에서 앱에 허용한 저장소 목록으로 확인한다. 저장소 id로 직접 조회하면 공개 저장소는
-    // 설치 범위 밖이어도 읽혀서, webhook이 오지 않는 남의 공개 저장소가 연결될 수 있다.
-    const repo = (await listInstallationRepositories(input.installationId)).find((item) => item.id === input.repoId);
-    if (!repo) return { ok: false, error: "이 저장소에 대한 앱 권한이 없습니다." };
+    const repositories = await listUserInstallationRepositories(input.installationId, token);
+    const repo = repositories.find((item) => item.id === input.repoId);
+    if (!repo) return { ok: false, error: REAUTHORIZE_ERROR };
+    const githubUser = await getGitHubUser(token);
 
     const { data: existing } = await service
       .from("project_repositories")
@@ -176,6 +189,7 @@ export async function connectRepository(input: {
       workflow_path: workflowPath,
       branch_filter: branchFilter,
       connected_by: access.userId,
+      verified_github_user_id: githubUser.id,
       disconnected_at: null,
     };
     // 해제했던 저장소를 다시 연결하면 같은 행을 되살린다 — 예전 빌드 이력이 그대로 이어진다.
@@ -187,6 +201,8 @@ export async function connectRepository(input: {
           .select("*")
           .single();
     if (error) throw error;
+    await revokeUserToken(token);
+    cookies().delete(GITHUB_USER_SESSION_COOKIE);
 
     // 연결 직후 빈 목록이 되지 않게 최근 성공 실행 1건을 가져온다.
     let importedBuilds = 0;

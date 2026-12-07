@@ -35,6 +35,7 @@ const BUILD_SOURCE_LABELS: Record<ProjectRepositoryRow["build_source"], string> 
 const DOWNLOAD_ERRORS: Record<string, string> = {
   expired: "보관 기간이 지난 빌드라 다운로드할 수 없습니다.",
   disconnected: "저장소 연결이 해제되어 이 빌드를 다운로드할 수 없습니다.",
+  verification: "비공개 저장소 권한을 확인할 수 없습니다. 접근 권한이 있는 계정으로 저장소를 다시 연결해주세요.",
   not_found: "빌드를 찾을 수 없습니다. 이 프로젝트의 멤버인지 확인해주세요.",
   error: "다운로드 주소를 받지 못했습니다. 잠시 후 다시 시도해주세요.",
 };

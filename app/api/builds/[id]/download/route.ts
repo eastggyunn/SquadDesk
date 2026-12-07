@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getDownloadUrl } from "@/lib/github/api";
+import { getDownloadUrl, getInstalledRepository, hasRepositoryReadAccess } from "@/lib/github/api";
 import { tryCreateServerSupabaseClient } from "@/lib/supabase/server";
 import { tryCreateServiceSupabaseClient } from "@/lib/supabase/service";
 
@@ -7,8 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * 빌드 다운로드 (docs/design/github-build-integration.md §4.5).
- * RLS로 빌드가 보이면(= 프로젝트 멤버) GitHub에서 수 분짜리 서명 URL을 받아 302로 넘긴다 —
- * 파일은 우리 서버를 거치지 않고, GitHub 권한이 없는 팀원도 받을 수 있다.
+ * 프로젝트 멤버십과 현재 GitHub 저장소 권한을 확인한 후 서명 URL을 발급한다.
  * 받을 수 없으면 /builds?download=<사유>로 돌려보내 화면에서 안내한다.
  */
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
@@ -28,20 +27,28 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 
   const { data: repository } = await supabase
     .from("project_repositories")
-    .select("installation_id, repo_full_name, disconnected_at")
+    .select("installation_id, repo_id, connected_by, verified_github_user_id, disconnected_at")
     .eq("id", build.repository_id)
+    .eq("project_id", build.project_id)
     .maybeSingle();
   if (!repository || repository.disconnected_at) return back("disconnected");
 
   try {
+    const repo = await getInstalledRepository(repository.installation_id, repository.repo_id);
+    if (!repo) return back("disconnected");
+    if (repo.private !== false || repo.visibility !== "public") {
+      if (!repository.connected_by || !repository.verified_github_user_id || !(await hasRepositoryReadAccess(
+        repository.installation_id, repo, repository.verified_github_user_id
+      ))) return back("verification");
+    }
     const url = await getDownloadUrl(
       repository.installation_id,
-      repository.repo_full_name,
+      repo.full_name,
       build.source === "artifact"
         ? { kind: "artifact", artifactId: build.github_artifact_id! }
         : { kind: "release_asset", assetId: build.github_asset_id! }
     );
-    if (url) return NextResponse.redirect(url);
+    if (url) return NextResponse.redirect(url, { headers: { "Cache-Control": "private, no-store" } });
 
     // 보관 기간이 지났다 — 다음부터 버튼을 비활성으로 보이게 기록한다(클라이언트는 이 칸을 못 쓴다).
     await tryCreateServiceSupabaseClient()

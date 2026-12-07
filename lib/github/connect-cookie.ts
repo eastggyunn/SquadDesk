@@ -3,15 +3,16 @@
  * "use server" 파일은 async 함수만 export할 수 있어 상수·타입을 여기 둔다.
  */
 export const GITHUB_CONNECT_COOKIE = "squaddesk_github_connect";
+export const GITHUB_USER_SESSION_COOKIE = "squaddesk_github_user";
 
-export type GitHubConnectCookie = { nonce: string; projectId: string };
+export type GitHubConnectCookie = { nonce: string; projectId: string; userId: string; installationId?: number };
 
 export function parseGitHubConnectCookie(raw: string | undefined): GitHubConnectCookie | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<GitHubConnectCookie>;
-    return typeof value.nonce === "string" && typeof value.projectId === "string"
-      ? { nonce: value.nonce, projectId: value.projectId }
+    return typeof value.nonce === "string" && typeof value.projectId === "string" && typeof value.userId === "string"
+      ? { nonce: value.nonce, projectId: value.projectId, userId: value.userId, installationId: value.installationId }
       : null;
   } catch {
     return null;

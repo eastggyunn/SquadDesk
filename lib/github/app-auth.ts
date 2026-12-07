@@ -1,11 +1,11 @@
 import "server-only";
-import { createSign } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createSign, randomBytes } from "node:crypto";
 
 /**
  * SquadDesk Builds GitHub App 인증 (docs/design/github-build-integration.md §2).
  * - App JWT: 앱 자체로 호출(설치 정보 조회, 설치 토큰 발급)
  * - 설치 토큰: 사용자가 고른 저장소를 읽는 1시간짜리 토큰. 저장하지 않고 메모리에만 캐시한다.
- * - 사용자 OAuth 토큰: 설치 콜백에서 "이 사용자가 그 설치에 접근 가능한가"를 확인할 때만 쓰고 바로 폐기한다.
+ * - 사용자 OAuth 토큰: 저장소를 고르는 동안 암호화된 HttpOnly 쿠키에만 보관한다.
  */
 
 export const GITHUB_API = "https://api.github.com";
@@ -38,6 +38,45 @@ export function getGitHubAppEnv(): GitHubAppEnv {
 
 export function getInstallUrl(state: string): string {
   return `https://github.com/apps/${getGitHubAppEnv().slug}/installations/new?state=${encodeURIComponent(state)}`;
+}
+
+export function getAuthorizationUrl(state: string): string {
+  const params = new URLSearchParams({ client_id: getGitHubAppEnv().clientId, state });
+  return `https://github.com/login/oauth/authorize?${params}`;
+}
+
+type GitHubUserSession = {
+  token: string;
+  userId: string;
+  projectId: string;
+  installationId: number;
+  expiresAt: number;
+};
+
+function sessionKey(): Buffer {
+  return createHash("sha256").update(`SquadDesk GitHub connect:${getGitHubAppEnv().clientSecret}`).digest();
+}
+
+export function sealGitHubUserSession(session: Omit<GitHubUserSession, "expiresAt">): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", sessionKey(), iv);
+  const payload = JSON.stringify({ ...session, expiresAt: Date.now() + 10 * 60 * 1000 });
+  const encrypted = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
+}
+
+export function readGitHubUserSession(raw: string | undefined): GitHubUserSession | null {
+  if (!raw) return null;
+  try {
+    const bytes = Buffer.from(raw, "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", sessionKey(), bytes.subarray(0, 12));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    const payload = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
+    const session = JSON.parse(payload.toString("utf8")) as GitHubUserSession;
+    return session.expiresAt > Date.now() ? session : null;
+  } catch {
+    return null;
+  }
 }
 
 /** GitHub 권장대로 iat는 시계 오차를 감안해 60초 앞당기고, 유효 시간은 최대치(10분)보다 짧게 잡는다. */

@@ -171,24 +171,23 @@ create index build_links_sprint_idx on public.build_links (sprint_id);
 ### 4.1 연결 시작 — server action `startGitHubConnect(projectId)`
 
 1. 현재 사용자가 프로젝트 **멤버**이고 **익명(게스트)이 아닌지** 확인.
-2. `state = 랜덤 nonce` 생성 → `httpOnly` 쿠키에 `{nonce, projectId}` 저장(10분).
-3. 이미 이 사용자가 설치한 GitHub 계정이 있으면 설치 단계를 건너뛰고 저장소 선택 모달로 바로 간다. 없으면 `https://github.com/apps/<slug>/installations/new?state=<nonce>`로 이동.
+2. 임의의 `state`와 함께 프로젝트 ID, SquadDesk 사용자 ID, 선택한 설치 ID를 HttpOnly 쿠키에 10분간 보관한다.
+3. 기존 설치를 고르면 GitHub 사용자 인증 화면으로 이동한다. 새 설치는 GitHub App 설치 화면에서 시작한다.
 
 ### 4.2 설치 완료 콜백 — `GET /api/github/setup?installation_id&setup_action&code&state`
 
 1. 쿠키의 nonce와 `state` 비교 → 불일치면 거부.
 2. `code`를 사용자 토큰으로 교환 → `GET /user/installations`로 **이 사용자가 해당 `installation_id`에 실제로 접근 가능한지 검증**.
-   (검증하지 않으면 남의 installation_id를 URL에 넣어 남의 저장소 빌드를 가져갈 수 있다. 멤버 누구나 연결할 수 있으므로 이 검증이 핵심이다.) 사용자 토큰은 검증 후 버린다.
-3. `github_installations` upsert (`installed_by` = 현재 사용자).
+3. 설치와 사용자별 접근 기록을 저장한다. 사용자 토큰은 암호화된 HttpOnly 쿠키에 최대 10분간 보관하고 연결을 저장한 후 폐기한다.
 4. `/builds?project=<id>&connect=<installation_id>`로 리다이렉트 (`?project=`는 기존 `project-from-url.tsx`가 활성 프로젝트로 전환) → 저장소 선택 모달이 열린다.
 
 ### 4.3 저장소 선택 — server action `linkRepository(projectId, installationId, repoId, options)`
 
-1. 멤버·비게스트 재확인, 해당 설치가 **이 사용자가 검증을 통과한 설치**(`installed_by = auth.uid()`)인지 확인.
-2. 설치 토큰으로 `GET /installation/repositories` → 선택한 `repoId`가 목록에 있는지 확인.
+1. 프로젝트 멤버십과 비게스트 여부를 재확인하고 쿠키의 사용자, 프로젝트, 설치를 현재 요청과 대조한다.
+2. 사용자 토큰으로 `GET /user/installations/{installation_id}/repositories`를 호출한다. 앱과 사용자 모두 접근할 수 있는 후보만 표시하고 워크플로 조회와 연결 직전에 선택한 `repoId`를 재확인한다.
 3. 이미 다른 멤버가 같은 저장소를 이 프로젝트에 연결했다면 "이미 연결된 저장소입니다 (연결: ○○○)"로 안내하고 중단.
 4. 저장소의 워크플로 목록(`GET /repos/{o}/{r}/actions/workflows`)을 화면에 보여 주고 `workflow_path`·`branch_filter`·`build_source` 선택.
-5. `project_repositories` insert. **최근 성공 실행 1건을 즉시 가져와** 빈 목록이 아니게 한다.
+5. `project_repositories`에 연결과 검증한 GitHub 사용자 ID를 저장하고 최근 성공 실행 1건을 가져온다.
 
 ### 4.4 Webhook — `POST /api/github/webhook` (`runtime = "nodejs"`)
 
@@ -210,7 +209,7 @@ create index build_links_sprint_idx on public.build_links (sprint_id);
 
 1. 일반 서버 클라이언트(RLS)로 `builds` 행 조회 → 안 보이면 404 (= 멤버 아님).
 2. 연결이 끊긴 빌드(`project_repositories.disconnected_at` 있음)면 "저장소 연결이 해제되어 다운로드할 수 없습니다" 응답.
-3. 설치 토큰 발급(모듈 메모리에 만료 5분 전까지 캐시).
+3. 설치 토큰으로 현재 저장소 범위와 공개 여부를 확인한다. 비공개 및 내부 저장소는 검증된 연결자의 현재 GitHub 읽기 권한을 재확인한다. 마이그레이션 37 이전의 비공개 연결은 권한이 있는 계정으로 다시 연결해야 다운로드할 수 있다.
 4. artifact: `GET /repos/{o}/{r}/actions/artifacts/{id}/zip`, release asset: `GET /repos/{o}/{r}/releases/assets/{id}` + `Accept: application/octet-stream`, 둘 다 `redirect: "manual"`.
 5. GitHub이 돌려준 `Location`(수 분짜리 서명 URL)으로 **302 리다이렉트**. 파일은 Vercel을 거치지 않는다.
 6. GitHub이 410/404 → `expired_at` 기록 후 "보관 기간이 지난 빌드입니다" 응답.
@@ -282,7 +281,7 @@ app/api/builds/[id]/download/route.ts
 - [ ] 다운로드는 RLS로 멤버 확인 후에만 서명 URL 발급, URL은 DB에 저장하지 않음
 - [ ] `build_links` 같은 프로젝트 검증 트리거
 - [ ] 개인키·시크릿은 서버 전용 env (`NEXT_PUBLIC_` 금지)
-- [ ] 사용자 OAuth 토큰은 검증 직후 폐기, 저장하지 않음
+- [ ] 사용자 OAuth 토큰은 저장소 검증 중에만 암호화된 HttpOnly 쿠키에 보관하고 연결 저장 후 폐기
 
 ## 7. 사용자에게 안내할 GitHub 측 제약
 

@@ -3,8 +3,7 @@ import { createAppJwt, getInstallationToken, GITHUB_API, githubHeaders, GitHubAp
 import { workflowPathOf, type GitHubArtifact, type GitHubWorkflowRun } from "./webhook";
 
 /**
- * 연동에 필요한 GitHub REST 호출만 모은 얇은 래퍼. 모든 호출은 설치 토큰(저장소 읽기 전용)
- * 또는 App JWT로 하며, 사용자 토큰은 쓰지 않는다.
+ * GitHub REST 호출. 저장소 연결에서는 사용자 토큰으로 앱과 사용자 모두의 접근 범위를 확인한다.
  */
 
 async function request<T>(path: string, token: string): Promise<T> {
@@ -32,19 +31,45 @@ export type GitHubRepository = {
   full_name: string;
   default_branch: string;
   private: boolean;
+  visibility?: "public" | "private" | "internal";
 };
 
-/** 사용자가 이 설치에서 앱에 허용한 저장소 전체. */
-export async function listInstallationRepositories(installationId: number): Promise<GitHubRepository[]> {
+export async function listUserInstallationRepositories(installationId: number, userToken: string): Promise<GitHubRepository[]> {
   const repositories: GitHubRepository[] = [];
   for (let page = 1; ; page += 1) {
-    const body = await installationRequest<{ repositories: GitHubRepository[] }>(
-      installationId,
-      `/installation/repositories?per_page=100&page=${page}`
+    const body = await request<{ repositories: GitHubRepository[] }>(
+      `/user/installations/${installationId}/repositories?per_page=100&page=${page}`,
+      userToken
     );
     repositories.push(...body.repositories);
     if (body.repositories.length < 100) return repositories;
   }
+}
+
+export function getGitHubUser(userToken: string): Promise<{ id: number }> {
+  return request("/user", userToken);
+}
+
+export async function getInstalledRepository(installationId: number, repoId: number): Promise<GitHubRepository | null> {
+  for (let page = 1; ; page += 1) {
+    const { repositories } = await installationRequest<{ repositories: GitHubRepository[] }>(
+      installationId,
+      `/installation/repositories?per_page=100&page=${page}`
+    );
+    const repo = repositories.find((item) => item.id === repoId);
+    if (repo) return repo;
+    if (repositories.length < 100) return null;
+  }
+}
+
+export async function hasRepositoryReadAccess(installationId: number, repo: GitHubRepository, accountId: number): Promise<boolean> {
+  const account = await installationRequest<{ id: number; login: string }>(installationId, `/user/${accountId}`);
+  if (account.id !== accountId) return false;
+  const result = await installationRequest<{ permission: string; user: { id: number } }>(
+    installationId,
+    `/repos/${repo.full_name}/collaborators/${encodeURIComponent(account.login)}/permission`
+  );
+  return result.user?.id === accountId && ["read", "write", "admin"].includes(result.permission);
 }
 
 export type GitHubWorkflow = { id: number; name: string; path: string; state: string };

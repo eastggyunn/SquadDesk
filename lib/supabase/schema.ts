@@ -357,6 +357,7 @@ export type ProjectRepositoryRow = {
   workflow_path: string | null;
   branch_filter: string | null;
   connected_by: string | null;
+  verified_github_user_id: number | null;
   disconnected_at: string | null;
   created_at: string;
   updated_at: string;

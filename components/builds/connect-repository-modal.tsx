@@ -65,9 +65,7 @@ function ConnectRepositoryModalContent({
 }: Omit<ConnectRepositoryModalProps, "open">) {
   useEscapeKey(onClose);
 
-  const [installationId, setInstallationId] = useState<number | null>(
-    initialInstallationId ?? (installations.length === 1 ? installations[0].installation_id : null)
-  );
+  const [installationId, setInstallationId] = useState<number | null>(initialInstallationId);
   const [repositories, setRepositories] = useState<ConnectableRepository[] | null>(null);
   const [repository, setRepository] = useState<ConnectableRepository | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,9 +86,9 @@ function ConnectRepositoryModalContent({
     };
   }, [projectId, installationId]);
 
-  async function handleAddAccount() {
+  async function authorizeAccount(id?: number) {
     setIsRedirecting(true);
-    const result = await startGitHubInstall(projectId);
+    const result = await startGitHubInstall(projectId, id);
     if (result.ok) {
       window.location.assign(result.url);
     } else {
@@ -170,7 +168,8 @@ function ConnectRepositoryModalContent({
                     <button
                       key={item.installation_id}
                       type="button"
-                      onClick={() => setInstallationId(item.installation_id)}
+                      onClick={() => authorizeAccount(item.installation_id)}
+                      disabled={isRedirecting}
                       className="flex items-center justify-between rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-[0.99]"
                     >
                       <span className="truncate">{item.account_login}</span>
@@ -181,7 +180,7 @@ function ConnectRepositoryModalContent({
                   ))}
                   <button
                     type="button"
-                    onClick={handleAddAccount}
+                    onClick={() => authorizeAccount()}
                     disabled={isRedirecting}
                     className={`${secondaryButton} mt-1`}
                   >
@@ -201,7 +200,7 @@ function ConnectRepositoryModalContent({
                     <p className="py-6 text-center text-xs text-zinc-500">저장소 목록을 불러오는 중...</p>
                   ) : repositories && repositories.length === 0 ? (
                     <p className="py-6 text-center text-xs text-zinc-500">
-                      이 계정에서 앱에 허용한 저장소가 없습니다. GitHub에서 앱 설정의 저장소 접근 범위를 확인해주세요.
+                      앱과 이 계정이 모두 접근할 수 있는 저장소가 없습니다.
                     </p>
                   ) : (
                     <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
@@ -227,20 +226,14 @@ function ConnectRepositoryModalContent({
                     </ul>
                   )}
                   <div className="mt-4 flex gap-2">
-                    {installations.length > 1 || initialInstallationId === null ? (
-                      <button
-                        type="button"
-                        onClick={() => setInstallationId(null)}
-                        className={`flex-1 ${secondaryButton}`}
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                        계정 선택
-                      </button>
-                    ) : (
-                      <button type="button" onClick={onClose} className={`flex-1 ${secondaryButton}`}>
-                        취소
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setInstallationId(null)}
+                      className={`flex-1 ${secondaryButton}`}
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      계정 선택
+                    </button>
                   </div>
                 </div>
               )}
