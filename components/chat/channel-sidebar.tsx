@@ -181,6 +181,7 @@ export function ChannelSidebar({
                 <button
                   type="button"
                   onClick={() => onSelectChannel(channel.id)}
+                  data-panel-item
                   className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm transition-colors ${
                     isActive ? "font-medium text-zinc-50" : "text-zinc-300 group-hover:text-zinc-100"
                   }`}

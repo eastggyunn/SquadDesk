@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { POPOVER_MOTION } from "@/lib/motion";
@@ -27,6 +27,8 @@ interface AnchoredPopoverProps {
 }
 
 const GAP = 8;
+/** 화면 가장자리와 띄우는 최소 거리 — 좁은 화면(휴대폰)에서 팝업이 밖으로 잘리지 않게 이만큼 안으로 민다. */
+const VIEWPORT_INSET = 8;
 
 export function AnchoredPopover({
   open,
@@ -98,6 +100,18 @@ export function AnchoredPopover({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, placement, align]);
 
+  // 그려진 폭을 재서 화면 밖으로 나가면 안으로 민다(휴대폰 서랍의 레일 팝업·오른쪽 끝 알림 등).
+  useLayoutEffect(() => {
+    const width = popoverRef.current?.offsetWidth;
+    if (!coords || !width) return;
+    const limit = window.innerWidth - VIEWPORT_INSET - width;
+    if (coords.left !== undefined && coords.left > limit) {
+      setCoords({ ...coords, left: Math.max(VIEWPORT_INSET, limit) });
+    } else if (coords.right !== undefined && coords.right > limit) {
+      setCoords({ ...coords, right: Math.max(VIEWPORT_INSET, limit) });
+    }
+  }, [coords]);
+
   if (typeof document === "undefined") return null;
 
   // 모든 팝업은 Stack panel과 같은 모양·움직임 — 불투명한 둥근 패널이 누른 버튼 쪽에서 살짝(97%→100%) 커지며
@@ -121,7 +135,7 @@ export function AnchoredPopover({
             bottom: coords.bottom,
             transformOrigin,
           }}
-          className={`z-[80] ${widthClassName} overflow-hidden rounded-2xl border border-zinc-800 bg-surface-popover shadow-panel ${
+          className={`z-[80] ${widthClassName} max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-zinc-800 bg-surface-popover shadow-panel ${
             padded ? "p-3" : ""
           }`}
         >

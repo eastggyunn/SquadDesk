@@ -33,7 +33,8 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
   }
 
   return (
-    <div className="sticky left-0 z-20 w-64 shrink-0 border-r border-zinc-800/60 bg-zinc-900 sm:w-72">
+    // 휴대폰은 목록을 좁혀 막대 쪽에 자리를 남긴다(상태 배지·스프린트 기간은 뺀다).
+    <div className="sticky left-0 z-20 w-44 shrink-0 border-r border-zinc-800/60 bg-zinc-900 sm:w-64 md:w-72">
       <div
         className="sticky top-0 z-30 flex items-center border-b border-zinc-800/60 bg-zinc-900/95 px-4"
         style={{ height: HEADER_HEIGHT }}
@@ -68,7 +69,7 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
               </span>
               {sprint && (
                 <span
-                  className={`shrink-0 text-[11px] ${isRunning ? "text-cyan-400" : "text-zinc-500"}`}
+                  className={`shrink-0 text-[11px] max-sm:hidden ${isRunning ? "text-cyan-400" : "text-zinc-500"}`}
                   title={formatSprintRange(sprint)}
                 >
                   {isRunning ? describeSprintPhase(sprint) : formatSprintRange(sprint)}
@@ -85,7 +86,7 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
                   onClick={() => onSelectTask(task)}
                   onKeyDown={(event) => handleRowKeyDown(event, task)}
                   style={{ height: ROW_HEIGHT }}
-                  className="flex cursor-pointer items-center gap-2.5 border-b border-zinc-800/60 bg-zinc-900 pl-8 pr-4 transition-colors hover:bg-zinc-800/60"
+                  className="flex cursor-pointer items-center gap-2.5 border-b border-zinc-800/60 bg-zinc-900 pl-4 pr-3 transition-colors hover:bg-zinc-800/60 sm:pl-8 sm:pr-4"
                 >
                   <UserAvatar name={task.assignee.name} className="h-6 w-6 text-[11px]" />
                   <div className="min-w-0 flex-1">
@@ -94,7 +95,9 @@ export function TaskListPanel({ groups, expandedKeys, onToggleGroup, onSelectTas
                       {describeSchedule(task, barlessTaskIds.has(task.id), inferred)}
                     </p>
                   </div>
-                  <StatusBadge status={task.status} />
+                  <span className="flex shrink-0 max-sm:hidden">
+                    <StatusBadge status={task.status} />
+                  </span>
                 </div>
               ))}
             </CollapsibleRows>

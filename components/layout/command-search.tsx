@@ -28,6 +28,7 @@ import { NAV_ITEMS } from "./nav-items";
  */
 
 const OPEN_WIDTH = 360;
+
 const MAX_PER_GROUP = 5;
 const SHORTCUT_KEY = "k";
 
@@ -126,7 +127,8 @@ export function CommandSearch() {
   const modLabel = mac === false ? "Ctrl" : "⌘";
 
   return (
-    <div ref={rootRef} className="relative">
+    // 휴대폰에서는 상단 바 맨 오른쪽에 둔다 — 결과 목록이 이 오른쪽 끝에서 왼쪽으로 펼쳐져 화면 안에 들어온다.
+    <div ref={rootRef} className="relative max-md:order-last">
       <motion.div
         layout
         transition={{ layout: COMMAND_SPRING.open }}
@@ -134,7 +136,8 @@ export function CommandSearch() {
         onPointerDown={() => !isOpen && press(true)}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}
-        className={`relative flex h-9 items-center overflow-hidden bg-surface-hover text-sm text-zinc-400 transition-colors duration-150 ${
+        // 휴대폰에서는 상단 바에 남은 만큼만 펼친다(화면 이름 일부·알림 버튼 자리 140px를 비켜 둔다).
+        className={`relative flex h-9 max-w-[calc(100vw-140px)] items-center overflow-hidden bg-surface-hover text-sm text-zinc-400 transition-colors duration-150 ${
           isOpen ? "" : "hover:bg-surface-hairline"
         }`}
       >
@@ -162,7 +165,9 @@ export function CommandSearch() {
                 aria-controls="command-search-results"
                 className="min-w-0 flex-1 bg-transparent text-zinc-100 outline-none placeholder:text-zinc-500"
               />
-              <Key label="Esc" />
+              <span className="flex max-md:hidden">
+                <Key label="Esc" />
+              </span>
             </motion.div>
           ) : (
             <motion.button
@@ -171,14 +176,15 @@ export function CommandSearch() {
               aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
               aria-expanded={false}
               onClick={() => setIsOpen(true)}
-              className="flex h-9 cursor-pointer select-none items-center gap-2.5 whitespace-nowrap pl-3 pr-2 outline-none"
+              className="flex h-9 cursor-pointer select-none items-center gap-2.5 whitespace-nowrap pl-3 pr-2 outline-none max-md:px-2.5"
               {...SWAP_PROPS}
             >
               <Search className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
-              검색
+              {/* 휴대폰은 아이콘만 — 단축키도 없다. */}
+              <span className="max-md:sr-only">검색</span>
               <span
                 aria-hidden="true"
-                className={`flex items-center gap-1 transition-opacity duration-200 ${mac === null ? "opacity-0" : ""}`}
+                className={`flex items-center gap-1 transition-opacity duration-200 max-md:hidden ${mac === null ? "opacity-0" : ""}`}
               >
                 <Key label={modLabel} isOn={held.mod} />
                 <Key label="K" isOn={held.key} />
@@ -335,7 +341,9 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
   }, [activeIndex]);
 
   return (
-    <div style={{ width: OPEN_WIDTH }} className="absolute right-0 top-full z-[70] mt-2 rounded-2xl border border-zinc-800 bg-surface-popover p-2 shadow-panel">
+    <div
+      style={{ width: OPEN_WIDTH }}
+      className="absolute right-0 max-w-[calc(100vw-2rem)] top-full z-[70] mt-2 rounded-2xl border border-zinc-800 bg-surface-popover p-2 shadow-panel">
       {results.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-zinc-500">&lsquo;{query.trim()}&rsquo;에 맞는 결과가 없습니다.</p>
       ) : (

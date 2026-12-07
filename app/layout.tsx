@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { MotionProvider } from "@/components/providers/motion-provider";
@@ -14,6 +14,13 @@ const pretendard = localFont({
 export const metadata: Metadata = {
   title: "SquadDesk",
   description: "인디 게임 개발팀을 위한 협업 툴",
+};
+
+// viewport-fit=cover — 노치·홈 표시줄 영역까지 그리고, 하단 탭 바·서랍은 env(safe-area-inset-*)로 비켜 선다.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

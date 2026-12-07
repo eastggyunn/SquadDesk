@@ -8,6 +8,10 @@ import { getAvatarColor } from "@/lib/avatar-color";
 import { todayString } from "@/lib/sprint-utils";
 import { PriorityBadge } from "./priority-badge";
 
+/** 카드 가장자리에 걸친 이전·다음 단계 이동 버튼 — 마우스는 카드에 올렸을 때, 터치 기기는 늘 보인다(호버가 없다). */
+const MOVE_BUTTON =
+  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100";
+
 // Keeps a press on an inner button from also triggering the card's whileTap. Must run in
 // the capture phase: React's bubble handlers fire only after framer's native card listener.
 const stopButtonPress = (event: PointerEvent) => {
@@ -91,7 +95,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
             onRequestMove(task, "prev");
           }}
           title="이전 단계로 이동"
-          className="absolute left-0 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90"
+          className={`${MOVE_BUTTON} left-0 -translate-x-1/2`}
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -105,7 +109,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
             onRequestMove(task, "next");
           }}
           title="다음 단계로 이동"
-          className="absolute right-0 top-1/2 z-10 translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90"
+          className={`${MOVE_BUTTON} right-0 translate-x-1/2`}
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>

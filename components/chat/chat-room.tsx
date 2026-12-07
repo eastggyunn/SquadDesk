@@ -301,7 +301,7 @@ export function ChatRoom({
         </div>
       )}
 
-      <div ref={messageListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto py-4">
+      <div ref={messageListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto overflow-x-hidden py-4">
         {supabaseMode && supabaseChat.isLoading ? (
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">
             메시지를 불러오는 중입니다...

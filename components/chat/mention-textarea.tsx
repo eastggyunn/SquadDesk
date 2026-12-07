@@ -224,7 +224,7 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
   }, [pattern, value, trigger?.start, popAt]);
 
   const fieldClassName =
-    "w-full whitespace-pre-wrap break-words break-keep px-4 pb-1 pt-3 text-sm leading-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+    "w-full whitespace-pre-wrap break-words break-keep px-4 pb-1 pt-3 text-base leading-6 md:text-sm md:leading-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
   return (
     <div className="relative">

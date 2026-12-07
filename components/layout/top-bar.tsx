@@ -51,7 +51,7 @@ export function TopBar() {
   const hiddenCount = hasMounted ? memberNames.length - visible.length : 0;
 
   return (
-    <div className="mb-8 flex h-11 items-center justify-between gap-4 border-b border-surface-hairline pb-4">
+    <div className="mb-5 flex h-11 items-center justify-between gap-3 border-b border-surface-hairline pb-4 md:mb-8 md:gap-4">
       <p className="min-w-0 truncate text-sm text-zinc-500">
         {projectName}
         {pageLabel && (
@@ -62,11 +62,11 @@ export function TopBar() {
         )}
       </p>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 md:gap-3">
         <CommandSearch />
         {supabaseMode && currentUser.id && <NotificationBell userId={currentUser.id} />}
         {visible.length > 0 && (
-          <div className="flex shrink-0 items-center" aria-label={`멤버 ${memberNames.length}명`}>
+          <div className="flex shrink-0 items-center max-md:hidden" aria-label={`멤버 ${memberNames.length}명`}>
             {visible.map((name) => (
               // 아바타 색이 반투명이라 겹친 부분이 비치지 않도록 불투명 바탕을 한 겹 깐다.
               <span key={name} title={name} className="-ml-1.5 rounded-full bg-zinc-900 ring-2 ring-zinc-900 first:ml-0">

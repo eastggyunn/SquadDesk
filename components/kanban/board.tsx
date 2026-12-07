@@ -217,7 +217,8 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
       <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
 
       <LayoutGroup>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {/* 휴대폰은 칸을 옆으로 넘겨 본다(한 칸씩 걸리는 가로 스크롤) — 세로로 쌓으면 뒤 칸까지 한참 내려가야 했다. */}
+        <div className="scrollbar-subtle -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 xl:grid-cols-4">
           {STATUS_ORDER.map((status, index) => {
             const columnTasks = tasksByStatus.get(status) ?? [];
             const isDropTarget = dropStatus === status;
@@ -240,7 +241,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                   const taskId = event.dataTransfer.getData(TASK_DRAG_TYPE);
                   if (taskId) handleDrop(status, taskId);
                 }}
-                className={`flex max-h-[calc(100vh-240px)] min-w-0 flex-col gap-2 rounded-2xl transition-colors duration-150 ${
+                className={`flex w-[82%] shrink-0 snap-start flex-col gap-2 rounded-2xl transition-colors duration-150 md:max-h-[calc(100vh-240px)] md:w-auto md:min-w-0 ${
                   isDropTarget ? "bg-cyan-500/[0.06] ring-1 ring-inset ring-cyan-500/30" : ""
                 }`}
               >
@@ -251,7 +252,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                 </div>
 
                 {/* 좌우 여백은 카드 가장자리에 걸친 이동 버튼이 잘리지 않게 하기 위함이다. */}
-                <div className="scrollbar-subtle -mx-3 flex-1 space-y-2 overflow-y-auto px-3 pb-2 pt-0.5">
+                <div className="scrollbar-subtle -mx-3 flex-1 space-y-2 px-3 pb-2 pt-0.5 md:overflow-y-auto">
                   {/* 보드에 들어올 때는 카드가 바로 보이고, 추가·이동·삭제될 때만 움직인다. */}
                   <AnimatePresence mode="popLayout" initial={false}>
                     {columnTasks.map((task) => (

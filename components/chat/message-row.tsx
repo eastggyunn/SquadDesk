@@ -253,10 +253,11 @@ function MessageRowComponent({
             joinsNext={joinsNext}
           />
           {/* 말풍선과 툴바 사이 간격은 여백(margin)이 아니라 투명한 안쪽 여백(padding)으로 둔다 —
-              여백이면 커서가 그 틈을 지나는 순간 호버가 끊겨 툴바가 사라진다. */}
+              여백이면 커서가 그 틈을 지나는 순간 호버가 끊겨 툴바가 사라진다.
+              휴대폰은 옆에 자리가 없어 말풍선 위(안쪽 끝 맞춤)에 띄운다 — 말풍선을 누르면 나타난다. */}
           <div
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
-              isOwn ? "right-full pr-2" : "left-full pl-2"
+            className={`pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 max-md:bottom-full max-md:top-auto max-md:translate-y-0 max-md:pb-1 ${
+              isOwn ? "right-full pr-2 max-md:right-0 max-md:pr-0" : "left-full pl-2 max-md:left-0 max-md:pl-0"
             }`}
           >
             <div className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 shadow-md">

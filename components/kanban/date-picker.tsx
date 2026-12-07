@@ -128,9 +128,19 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
   function openPicker() {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
-      const overflowsRight = rect.right + GAP + POPOVER_WIDTH > window.innerWidth;
-      const left = overflowsRight ? rect.left - GAP - POPOVER_WIDTH : rect.right + GAP;
-      setCoords({ top: rect.top, left, origin: overflowsRight ? "right" : "left" });
+      const width = Math.min(POPOVER_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2);
+      const overflowsRight = rect.right + GAP + width > window.innerWidth;
+      // 옆 어느 쪽에도 자리가 없는 좁은 화면(휴대폰)이면 트리거 아래에 화면 안으로 맞춰 연다.
+      const below = overflowsRight && rect.left - GAP - width < 0;
+      setCoords(
+        below
+          ? {
+              top: rect.bottom + GAP,
+              left: Math.min(Math.max(VIEWPORT_MARGIN, rect.left), window.innerWidth - VIEWPORT_MARGIN - width),
+              origin: "left",
+            }
+          : { top: rect.top, left: overflowsRight ? rect.left - GAP - width : rect.right + GAP, origin: overflowsRight ? "right" : "left" }
+      );
     }
     setViewDate(selectedDate ?? parseDateString(defaultMonth) ?? new Date());
     setView("days");
@@ -221,7 +231,7 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                   left: coords.left,
                   transformOrigin: coords.origin === "left" ? "left top" : "right top",
                 }}
-                className="z-[80] w-[340px] rounded-xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl"
+                className="z-[80] w-[340px] max-w-[calc(100vw-1rem)] rounded-xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl"
               >
                 <input
                   value={typed}

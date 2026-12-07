@@ -294,7 +294,8 @@ export function TaskForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        {/* 날짜는 글자가 길어 휴대폰에서는 한 줄에 하나씩 둔다. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="text-sm font-medium text-zinc-400">시작일</label>
             <div className="mt-1.5">

@@ -291,7 +291,7 @@ function SprintManagerContent({
                   animate={{ height: "auto", opacity: 1 }}
                   exit={{ height: 0, opacity: 0, transition: SPRING.exit }}
                   transition={SPRING.collapse}
-                  className="grid grid-cols-2 gap-2 overflow-hidden"
+                  className="grid grid-cols-1 gap-2 overflow-hidden sm:grid-cols-2"
                 >
                   <DatePicker value={draft.startDate} onChange={(startDate) => updateDraft({ startDate })} placeholder="시작일" />
                   <DatePicker

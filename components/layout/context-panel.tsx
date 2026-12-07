@@ -138,6 +138,7 @@ export function PanelItem({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      data-panel-item
       onPointerEnter={() => setHovered(id)}
       onPointerLeave={() => setHovered(null)}
       onFocus={() => setHovered(id)}

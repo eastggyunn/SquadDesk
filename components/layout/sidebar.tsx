@@ -23,6 +23,10 @@ import { useContextPanelHost } from "./context-panel";
 import { NAV_ITEMS, isNavItemActive } from "./nav-items";
 import { useOpenBugCount } from "@/lib/hooks/use-open-bug-count";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
+import { useIsMobile } from "@/lib/hooks/use-is-mobile";
+import { useEscapeKey } from "@/lib/hooks/use-escape-key";
+import { useMobileNavStore } from "@/lib/store/mobile-nav-store";
+import { useOverlayStore } from "@/lib/store/overlay-store";
 
 const APP_VERSION_LABEL = "v0.1.0 · Dev Build";
 const PANEL_WIDTH = 240;
@@ -34,6 +38,8 @@ const NARROW_SCREEN_MAX = 1099;
  * - 어두운 레일: 마크 · 프로젝트 전환 · 화면 메뉴 · (패널 접기) · 내 프로필. 앱 어디서나 같다.
  * - 글래스 패널: 지금 화면의 하위 항목(채널·스프린트·버그 상태 등). 화면이 <ContextPanel>로
  *   채울 때만 열리고, 대시보드·멤버처럼 하위 항목이 없는 화면에서는 접혀 사라진다.
+ * - 휴대폰(md 아래)에서는 둘 다 왼쪽 서랍에 담긴다(globals.css의 [data-nav-drawer]). 하단 탭 바의 「메뉴」로 열고,
+ *   화면을 옮기거나 패널 항목을 고르면 닫힌다. 서랍 안 패널은 접기 없이 늘 펼쳐 둔다.
  */
 export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   const pathname = usePathname();
@@ -42,7 +48,11 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   const openBugCount = useOpenBugCount();
   const hasMounted = useHasMounted();
   const bugBadge = hasMounted && openBugCount > 0 ? openBugCount : null;
-  const isPanelOpen = hasPanel && !isCollapsed;
+  const isMobile = useIsMobile();
+  const isDrawerOpen = useMobileNavStore((state) => state.isDrawerOpen);
+  const setDrawerOpen = useMobileNavStore((state) => state.setDrawerOpen);
+  const isPanelOpen = hasPanel && (isMobile || !isCollapsed);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const panelWindowRef = useRef<HTMLDivElement>(null);
   const { isEnabled: fullMotion } = useFullMotion();
@@ -93,7 +103,8 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     const main = document.getElementById("app-main");
     const panel = panelRef.current;
     const panelWindow = panelWindowRef.current;
-    if (!main || !panel || !panelWindow || !canAnimate.current) return;
+    // 휴대폰 서랍 안에서는 본문이 패널 옆에 있지 않으므로 미끄러지지 않는다.
+    if (!main || !panel || !panelWindow || !canAnimate.current || isMobile) return;
 
     // 움직이는 도중에 다시 바뀌면 지금 보이는 자리(붙잡아 둔 스타일이든 도는 애니메이션이든)에서 이어 간다.
     const mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1) + new DOMMatrix(getComputedStyle(main).transform).m41;
@@ -178,8 +189,44 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   // 사이드바가 사라질 때(로그아웃 등) 붙잡아 둔 출발 장면이 남지 않게 한다.
   useEffect(() => () => releaseHold.current(), []);
 
+  // 휴대폰 서랍: 화면을 옮기거나 모달·서랍이 뜨면 닫는다(모달이 열리면 DepthContainer가 transform을 걸어 fixed 서랍이 어긋난다).
+  const isOverlayOpen = useOverlayStore((state) => state.openCount > 0);
+  useEffect(() => setDrawerOpen(false), [pathname, isOverlayOpen, isMobile, setDrawerOpen]);
+  // 서랍은 휴대폰에서만 열린다(폭이 바뀌면 위에서 닫는다). 닫힌 서랍은 포커스·스크린 리더에서 빼고,
+  // 열린 동안은 뒤 페이지가 스크롤되지 않게 한다.
+  useEffect(() => {
+    if (drawerRef.current) drawerRef.current.inert = isMobile && !isDrawerOpen;
+    if (!isDrawerOpen) return;
+    const root = document.documentElement;
+    root.style.overflow = "hidden";
+    return () => void root.style.removeProperty("overflow");
+  }, [isMobile, isDrawerOpen]);
+
+  // 하단 탭 바의 버그 뱃지도 이 개수를 쓴다.
+  const setBugBadge = useMobileNavStore((state) => state.setBugBadge);
+  useEffect(() => setBugBadge(bugBadge), [bugBadge, setBugBadge]);
+
   return (
-    <div className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0">
+    <>
+    {/* 휴대폰 서랍 뒤 어둠막 — 누르면 닫힌다. */}
+    <div
+      aria-hidden="true"
+      onClick={() => setDrawerOpen(false)}
+      className={`fixed inset-0 z-[47] bg-black/50 transition-opacity md:hidden ${
+        isDrawerOpen ? "duration-200 ease-out" : "pointer-events-none opacity-0 duration-[120ms] ease-out"
+      }`}
+    />
+    {isDrawerOpen && <DrawerEscape onClose={() => setDrawerOpen(false)} />}
+    <div
+      ref={drawerRef}
+      data-nav-drawer
+      data-open={isDrawerOpen || undefined}
+      // 서랍 안에서 링크(같은 화면 포함)나 패널 항목을 누르면 그 화면을 볼 수 있게 닫는다.
+      onClickCapture={(event) => {
+        if (isMobile && (event.target as Element).closest("a[href], [data-panel-item]")) setDrawerOpen(false);
+      }}
+      className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0"
+    >
       <nav
         aria-label="주 메뉴"
         className="flex w-16 shrink-0 flex-col items-center gap-2 glass-dark glass-flat rounded-[22px] bg-rail px-2.5 py-3 shadow-rail"
@@ -202,7 +249,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         <RailNav pathname={pathname} bugBadge={bugBadge} />
 
         <div className="mt-auto flex flex-col items-center gap-2">
-          {hasPanel && (
+          {hasPanel && !isMobile && (
             <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
               <button
                 type="button"
@@ -256,7 +303,14 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         </aside>
       </div>
     </div>
+    </>
   );
+}
+
+/** 휴대폰 서랍이 열려 있는 동안만 Esc 스택에 올린다(위에 뜬 팝오버·모달이 먼저 받는다). */
+function DrawerEscape({ onClose }: { onClose: () => void }) {
+  useEscapeKey(onClose);
+  return null;
 }
 
 /** 레일의 화면 메뉴 — 마우스가 지나가는 메뉴만 다시 그리도록 호버 상태를 이 안에 둔다(사이드바 전체가 다시 그려지지 않게). */

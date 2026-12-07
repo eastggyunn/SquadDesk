@@ -5,7 +5,9 @@ import { getAvatarColor } from "@/lib/avatar-color";
 import { SeverityBadge } from "./severity-badge";
 import { BugStatusIcon } from "./bug-status-icon";
 
-const GRID_COLS = "grid-cols-[40px_92px_minmax(0,1fr)_120px_130px_90px_60px]";
+const GRID_COLS = "md:grid-cols-[40px_92px_minmax(0,1fr)_120px_130px_90px_60px]";
+/** 휴대폰은 두 줄 — 위는 제목, 아래는 치명도·발생 위치(담당자·등록일은 상세에서 본다). 상태 버튼은 두 줄에 걸친다. */
+const MOBILE_ROW = "grid-cols-[28px_auto_minmax(0,1fr)] gap-y-1.5 max-md:py-2.5";
 
 interface BugTableProps {
   bugs: Bug[];
@@ -24,7 +26,7 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
   return (
     <div className="overflow-hidden rounded-xl border border-zinc-800">
       <div
-        className={`grid ${GRID_COLS} gap-2 border-b border-zinc-800/60 bg-zinc-900/60 px-3 py-2 text-[11px] font-medium text-zinc-500`}
+        className={`hidden ${GRID_COLS} gap-2 border-b md:grid border-zinc-800/60 bg-zinc-900/60 px-3 py-2 text-[11px] font-medium text-zinc-500`}
       >
         <span className="text-center">상태</span>
         <span>치명도</span>
@@ -52,11 +54,11 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
               tabIndex={0}
               onClick={() => onSelectBug(bug)}
               onKeyDown={(event) => handleRowKeyDown(event, bug)}
-              className={`grid ${GRID_COLS} w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-zinc-800/40 ${
+              className={`grid ${MOBILE_ROW} ${GRID_COLS} w-full cursor-pointer items-center gap-x-2 px-3 py-2 text-left transition-colors hover:bg-zinc-800/40 ${
                 isBlocker ? "bg-red-500/[0.04]" : "bg-zinc-900/70"
               }`}
             >
-              <span className="flex justify-center">
+              <span className="flex justify-center max-md:row-span-2 max-md:self-start">
                 <button
                   type="button"
                   onClick={(event) => {
@@ -69,12 +71,14 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
                   <BugStatusIcon status={bug.status} />
                 </button>
               </span>
-              <span>
+              <span className="max-md:col-start-2 max-md:row-start-2">
                 <SeverityBadge severity={bug.severity} />
               </span>
-              <span className="truncate text-sm text-zinc-100">{bug.title}</span>
-              <span className="truncate text-xs text-zinc-500">{bug.location}</span>
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm text-zinc-100 max-md:col-span-2 max-md:col-start-2 max-md:row-start-1">
+                {bug.title}
+              </span>
+              <span className="truncate text-xs text-zinc-500 max-md:col-start-3 max-md:row-start-2">{bug.location}</span>
+              <span className="flex min-w-0 items-center gap-2 max-md:hidden">
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(
                     bug.reporter.name
@@ -84,7 +88,7 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
                 </span>
                 <span className="truncate text-xs text-zinc-300">{bug.reporter.name}</span>
               </span>
-              <span className="truncate text-xs text-zinc-500">{bug.createdAt}</span>
+              <span className="truncate text-xs text-zinc-500 max-md:hidden">{bug.createdAt}</span>
             </div>
           );
         })}

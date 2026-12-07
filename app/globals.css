@@ -465,3 +465,63 @@ body {
 :root[data-platform="mac"] [data-panel-window] > aside {
   will-change: transform;
 }
+
+/* ── 휴대폰(md 아래) ─────────────────────────────────────────────────────────
+   레일과 사이드 패널은 왼쪽 서랍(sidebar.tsx의 [data-nav-drawer])에 담기고, 하단 탭 바(mobile-tab-bar.tsx)의 「메뉴」로 연다.
+   서랍은 다른 서랍들처럼 조용히 — 24px 옆에서 또렷해지며(0.2s) 들어오고, 닫힐 땐 그 자리에서 짧게(0.12s) 흐려진다. */
+@media (max-width: 767px) {
+  div[data-nav-drawer] {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 48;
+    margin: 0;
+    height: 100dvh;
+    padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem max(0.5rem, env(safe-area-inset-bottom))
+      max(0.5rem, env(safe-area-inset-left));
+    opacity: 0;
+    transform: translateX(-24px);
+    visibility: hidden;
+    transition: opacity 120ms ease-out, transform 0s linear 120ms, visibility 0s linear 120ms;
+  }
+  div[data-nav-drawer][data-open] {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  /* 서랍은 본문 위에 뜬다 — 바탕 시간대 배경 위에 맞춘 옅은 유리 대신, 레일은 뒤를 흐리고 패널은 불투명하게 깐다. */
+  div[data-nav-drawer] > nav {
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  div[data-nav-drawer] aside {
+    background-color: var(--surface-popover);
+  }
+  /* 서랍 안에서는 본문이 패널을 덮지 않는다 — 데스크톱용 잘림 경계를 푼다(인라인 스타일이라 !important). */
+  [data-panel-window] {
+    clip-path: none !important;
+  }
+}
+
+/* 화면 하나를 꽉 채우는 높이(채팅) — 앱 셸의 위아래 여백과 상단 바를 뺀 나머지. 휴대폰은 하단 탭 바 자리(5rem)까지 빼고,
+   주소창이 접혔다 펴지는 브라우저에 맞춰 dvh를 쓴다. 이보다 크면 문서가 넘쳐 페이지 전체가 스크롤된다. */
+.h-app-screen {
+  height: calc(100vh - 8rem);
+}
+@media (max-width: 767px) {
+  .h-app-screen {
+    height: calc(100dvh - 11.75rem - env(safe-area-inset-bottom));
+  }
+}
+
+/* iOS Safari는 16px보다 작은 입력칸에 포커스하면 화면을 확대한다 — 휴대폰 iOS에서만 입력 글자를 16px로 올린다.
+   거울 층을 쓰는 입력(채팅 입력·탄력 입력칸)은 처음부터 휴대폰에서 16px이라 어긋나지 않는다. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+}
