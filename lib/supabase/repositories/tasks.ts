@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
+import { compareIsoTimestamps } from "@/lib/format";
 import type { Database, TaskRow } from "../schema";
 import { mapTaskRowToTask } from "../mappers";
 import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
@@ -54,7 +55,7 @@ export async function listTasks(supabase: Client, projectId: string): Promise<Ta
     if (data.length < pageSize) break;
     afterId = data[data.length - 1].id;
   }
-  return pages.sort(({ row: a }, { row: b }) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+  return pages.sort(({ row: a }, { row: b }) => compareIsoTimestamps(a.created_at, b.created_at) || a.id.localeCompare(b.id))
     .map(({ item }) => item);
 }
 

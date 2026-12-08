@@ -7,6 +7,7 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import * as chatRepo from "@/lib/supabase/repositories/chat";
 import type { SavedChatMessage } from "@/lib/supabase/repositories/chat";
+import { compareIsoTimestamps } from "@/lib/format";
 
 /** 메시지 목록 조회가 이 시간 안에 끝나지 않으면 끊고 「다시 시도」를 보여 준다 — 무한 로딩 대신. */
 const LOAD_TIMEOUT_MS = 12_000;
@@ -14,7 +15,7 @@ const LOAD_TIMEOUT_MS = 12_000;
 function mergeMessages(current: SavedChatMessage[], incoming: SavedChatMessage[], deleted: Set<string>) {
   const byId = new Map([...current, ...incoming].map((message) => [message.id, message]));
   return [...byId.values()].filter((message) => !deleted.has(message.id)).sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
+    compareIsoTimestamps(a.createdAt, b.createdAt) || a.id.localeCompare(b.id)
   );
 }
 

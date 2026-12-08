@@ -52,3 +52,9 @@ export function formatFileSize(bytes: number): string {
   }
   return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
+export function compareIsoTimestamps(a: string, b: string): number {
+  const milliseconds = Date.parse(a) - Date.parse(b);
+  if (milliseconds || a === b) return milliseconds;
+  // PostgreSQL timestamps can include microseconds beyond JavaScript Date's precision.
+  return Number(a.match(/\.\d+/)?.[0] ?? 0) - Number(b.match(/\.\d+/)?.[0] ?? 0);
+}

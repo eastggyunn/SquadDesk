@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Assignee, Bug, Task } from "@/lib/types";
+import { compareIsoTimestamps } from "@/lib/format";
 import type { AttachmentRow, BugRow, Database, TaskRow } from "../schema";
 import { mapUserRowToAssignee, UNKNOWN_USER } from "../mappers";
 
@@ -163,5 +164,5 @@ async function buildActivityEntries(
     }),
   ];
 
-  return entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  return entries.sort((a, b) => compareIsoTimestamps(b.createdAt, a.createdAt)).slice(0, limit);
 }

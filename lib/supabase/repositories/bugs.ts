@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Attachment, Bug, BugSeverity, BugStatus } from "@/lib/types";
+import { compareIsoTimestamps } from "@/lib/format";
 import type { BugRow, Database } from "../schema";
 import { mapBugRowToBug } from "../mappers";
 import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
@@ -48,7 +49,7 @@ export async function listBugs(supabase: Client, projectId: string): Promise<Bug
     if (data.length < pageSize) break;
     afterId = data[data.length - 1].id;
   }
-  return pages.sort(({ row: a }, { row: b }) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+  return pages.sort(({ row: a }, { row: b }) => compareIsoTimestamps(b.created_at, a.created_at) || a.id.localeCompare(b.id))
     .map(({ item }) => item);
 }
 

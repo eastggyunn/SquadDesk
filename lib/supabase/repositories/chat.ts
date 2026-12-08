@@ -139,13 +139,7 @@ export async function refreshMessages(supabase: Client, channelId: string, ids: 
   return enrichMessages(supabase, data);
 }
 
-/**
- * Realtime postgres_changes로 들어온, 방금 막 생성된 단일 메시지 행에 발신자
- * 정보를 붙인다. 메시지는 항상 첨부보다 먼저 저장되므로(sendMessage 참고)
- * 이 시점의 메시지는 첨부를 가질 수 없다 — enrichMessages를 거치지 않고
- * attachments 조회를 건너뛴다. 뒤이어 도착하는 첨부는 attachments 테이블의
- * 별도 realtime 구독(use-chat-attachment-uploads.ts)이 채운다.
- */
+/** 메시지 이벤트가 도착할 때 이미 저장된 첨부도 함께 읽는다. */
 export async function enrichMessageRow(supabase: Client, row: ChatMessageRow): Promise<SavedChatMessage> {
   const [message] = await enrichMessages(supabase, [row]);
   return message;
