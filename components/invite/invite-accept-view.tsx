@@ -50,6 +50,12 @@ const BLOCKED_STATES: Record<
     Icon: MailWarning,
     iconClassName: "text-amber-400",
   },
+  email_unconfirmed: {
+    title: "확인된 이메일이 필요합니다",
+    detail: "초대받은 이메일을 인증한 뒤 해당 계정으로 로그인해주세요.",
+    Icon: MailWarning,
+    iconClassName: "text-amber-400",
+  },
   already_member: {
     title: "이미 이 프로젝트의 멤버입니다",
     detail: "추가로 수락할 필요가 없습니다. 바로 프로젝트를 이용하실 수 있습니다.",

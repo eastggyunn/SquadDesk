@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { tryCreateServerSupabaseClient } from "@/lib/supabase/server";
 import { sanitizeRedirectPath } from "@/lib/supabase/redirect";
 
 /**
@@ -11,10 +11,19 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const target = sanitizeRedirectPath(searchParams.get("redirectTo"));
 
-  if (code) {
-    const supabase = createServerSupabaseClient();
-    await supabase.auth.exchangeCodeForSession(code);
+  if (code && !searchParams.has("error") && !searchParams.has("error_code")) {
+    const supabase = await tryCreateServerSupabaseClient();
+    if (supabase) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error && data.session && data.user?.email_confirmed_at) {
+        return NextResponse.redirect(new URL(target, origin));
+      }
+      if (data.session) await supabase.auth.signOut({ scope: "local" });
+    }
   }
 
-  return NextResponse.redirect(`${origin}${target}`);
+  const login = new URL("/login", origin);
+  login.searchParams.set("authError", "callback");
+  if (target !== "/") login.searchParams.set("redirectTo", target);
+  return NextResponse.redirect(login);
 }

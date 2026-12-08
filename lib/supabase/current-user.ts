@@ -39,7 +39,7 @@ export interface CurrentUser {
  * 사이드바)는 이 경우 안전한 기본 표시(게스트 등)로 대체해야 한다.
  */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return null;
 
   const {

@@ -25,7 +25,7 @@ export function GanttBar({ layout, colorClassName, onClick, size = "md" }: Gantt
   const [tooltipPos, setTooltipPos] = useState<{ left: number; top: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
-  const hoverTimerRef = useRef<number>();
+  const hoverTimerRef = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(hoverTimerRef.current), []);
 
   // 툴팁은 body로 포털되어 고정 좌표에 떠 있으므로, 간트를 스크롤하면 막대와 어긋나기 전에 닫는다.

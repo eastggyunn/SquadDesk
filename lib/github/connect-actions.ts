@@ -30,7 +30,7 @@ export type RepositoryWorkflow = { path: string; name: string };
 
 const BUILD_SOURCES: BuildSourceSetting[] = ["artifact", "release", "both"];
 
-type ServerClient = NonNullable<ReturnType<typeof tryCreateServerSupabaseClient>>;
+type ServerClient = NonNullable<Awaited<ReturnType<typeof tryCreateServerSupabaseClient>>>;
 type MemberCheck = { error: string } | { supabase: ServerClient; userId: string };
 
 /**
@@ -38,7 +38,7 @@ type MemberCheck = { error: string } | { supabase: ServerClient; userId: string 
  * 접근 검증(설치 콜백이 남긴 github_installation_access)도 프로젝트 조회와 동시에 확인한다.
  */
 async function requireConnectableMember(projectId: string, installationId?: number): Promise<MemberCheck> {
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return { error: "Supabase 설정 오류가 발생했습니다." };
 
   const {
@@ -72,8 +72,8 @@ function describeError(error: unknown): string {
   return "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.";
 }
 
-function getConnectToken(userId: string, projectId: string, installationId: number): string | null {
-  const session = readGitHubUserSession(cookies().get(GITHUB_USER_SESSION_COOKIE)?.value);
+async function getConnectToken(userId: string, projectId: string, installationId: number): Promise<string | null> {
+  const session = readGitHubUserSession((await cookies()).get(GITHUB_USER_SESSION_COOKIE)?.value);
   return session?.userId === userId && session.projectId === projectId && session.installationId === installationId
     ? session.token : null;
 }
@@ -86,7 +86,7 @@ export async function startGitHubInstall(projectId: string, installationId?: num
   if ("error" in access) return { ok: false, error: access.error };
 
   const value: GitHubConnectCookie = { nonce: randomUUID(), projectId, userId: access.userId, installationId };
-  cookies().set(GITHUB_CONNECT_COOKIE, JSON.stringify(value), {
+  (await cookies()).set(GITHUB_CONNECT_COOKIE, JSON.stringify(value), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -102,7 +102,7 @@ export async function listConnectableRepositories(
 ): Promise<ActionResult<{ repositories: ConnectableRepository[] }>> {
   const access = await requireConnectableMember(projectId, installationId);
   if ("error" in access) return { ok: false, error: access.error };
-  const token = getConnectToken(access.userId, projectId, installationId);
+  const token = await getConnectToken(access.userId, projectId, installationId);
   if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
 
   try {
@@ -128,7 +128,7 @@ export async function listRepositoryWorkflowOptions(
 ): Promise<ActionResult<{ workflows: RepositoryWorkflow[] }>> {
   const access = await requireConnectableMember(projectId, installationId);
   if ("error" in access) return { ok: false, error: access.error };
-  const token = getConnectToken(access.userId, projectId, installationId);
+  const token = await getConnectToken(access.userId, projectId, installationId);
   if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
 
   try {
@@ -158,7 +158,7 @@ export async function connectRepository(input: {
   if (!BUILD_SOURCES.includes(input.buildSource)) return { ok: false, error: "빌드 소스 값이 올바르지 않습니다." };
   const access = await requireConnectableMember(input.projectId, input.installationId);
   if ("error" in access) return { ok: false, error: access.error };
-  const token = getConnectToken(access.userId, input.projectId, input.installationId);
+  const token = await getConnectToken(access.userId, input.projectId, input.installationId);
   if (!token) return { ok: false, error: REAUTHORIZE_ERROR };
   const service = tryCreateServiceSupabaseClient();
   if (!service) return { ok: false, error: "서버 설정(SUPABASE_SERVICE_ROLE_KEY)이 없어 연결할 수 없습니다." };
@@ -202,7 +202,7 @@ export async function connectRepository(input: {
           .single();
     if (error) throw error;
     await revokeUserToken(token);
-    cookies().delete(GITHUB_USER_SESSION_COOKIE);
+    (await cookies()).delete(GITHUB_USER_SESSION_COOKIE);
 
     // 연결 직후 빈 목록이 되지 않게 최근 성공 실행 1건을 가져온다.
     let importedBuilds = 0;

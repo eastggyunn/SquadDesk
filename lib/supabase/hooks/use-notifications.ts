@@ -45,7 +45,7 @@ export function useNotifications(
   const refreshVersionRef = useRef(0);
   const onArriveRef = useRef(onArrive);
   onArriveRef.current = onArrive;
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const refreshUnreadCount = useCallback(() => {
     clearTimeout(refreshTimerRef.current);

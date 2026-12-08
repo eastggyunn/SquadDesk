@@ -10,17 +10,17 @@ export const dynamic = "force-dynamic";
  * 프로젝트 멤버십과 현재 GitHub 저장소 권한을 확인한 후 서명 URL을 발급한다.
  * 받을 수 없으면 /builds?download=<사유>로 돌려보내 화면에서 안내한다.
  */
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const back = (reason: string) =>
     NextResponse.redirect(new URL(`/builds?download=${reason}`, request.nextUrl.origin));
 
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return back("error");
 
   const { data: build } = await supabase
     .from("builds")
     .select("id, project_id, repository_id, source, github_artifact_id, github_asset_id, expired_at")
-    .eq("id", params.id)
+    .eq("id", (await params).id)
     .maybeSingle();
   if (!build) return back("not_found");
   if (build.expired_at) return back("expired");

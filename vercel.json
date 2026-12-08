@@ -1,4 +1,5 @@
 {
+  "installCommand": "npm ci",
   "regions": ["sin1"],
   "crons": [{ "path": "/api/cron/notification-digest", "schedule": "0 0 * * *" }]
 }

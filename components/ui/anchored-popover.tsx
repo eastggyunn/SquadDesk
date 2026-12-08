@@ -15,7 +15,7 @@ interface Coords {
 interface AnchoredPopoverProps {
   open: boolean;
   onClose: () => void;
-  anchorRef: RefObject<HTMLElement>;
+  anchorRef: RefObject<HTMLElement | null>;
   /** "right"는 트리거 오른쪽 옆으로 연다(왼쪽 레일 버튼용) — 이때 align은 세로 기준(start=위, end=아래 맞춤). */
   placement?: "top" | "bottom" | "right";
   /** "end"면 트리거 오른쪽 끝에 맞춰 왼쪽으로 펼친다 — 화면 오른쪽 가장자리의 버튼용. */

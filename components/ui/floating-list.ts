@@ -39,7 +39,7 @@ export function useFloatingList({
   onClose,
 }: {
   isOpen: boolean;
-  anchorRef: RefObject<HTMLElement>;
+  anchorRef: RefObject<HTMLElement | null>;
   itemCount: number;
   onClose: () => void;
 }) {

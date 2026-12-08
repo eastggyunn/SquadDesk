@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { signup } from "@/lib/supabase/auth-actions";
 import { INITIAL_AUTH_FORM_STATE } from "@/lib/supabase/auth-form-state";
 import { SpringyInput } from "./springy-input";
@@ -10,7 +10,7 @@ import { AuthSubmitButton } from "./auth-submit-button";
 import { AuthErrorAlert } from "./auth-error-alert";
 
 export function SignupForm({ redirectTo }: { redirectTo?: string }) {
-  const [state, formAction] = useFormState(signup, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction] = useActionState(signup, INITIAL_AUTH_FORM_STATE);
   // 제출이 실패해 돌아올 때마다(새 state 객체) 입력칸이 흔들린다.
   const [shakeKey, setShakeKey] = useState(0);
   useEffect(() => {

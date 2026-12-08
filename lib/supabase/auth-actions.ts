@@ -26,7 +26,7 @@ export async function login(_prevState: AuthFormState, formData: FormData): Prom
     return { error: "이메일과 비밀번호를 입력해주세요.", message: null };
   }
 
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return SUPABASE_NOT_CONFIGURED_ERROR;
 
   const { error } = await supabase.auth.signInWithPassword(credentials);
@@ -49,10 +49,10 @@ export async function signup(_prevState: AuthFormState, formData: FormData): Pro
 
   const name = formData.get("name");
 
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return SUPABASE_NOT_CONFIGURED_ERROR;
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL!;
 
   // 초대 링크로 들어온 가입은 인증 메일을 거쳐도 원래 초대 화면으로 돌아와야 하므로,
   // redirectTo를 콜백 URL의 쿼리로 실어 보낸다(/auth/callback이 이어서 처리한다).
@@ -84,7 +84,7 @@ export async function signup(_prevState: AuthFormState, formData: FormData): Pro
 }
 
 export async function loginAsGuest(): Promise<AuthFormState> {
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return SUPABASE_NOT_CONFIGURED_ERROR;
 
   // 게스트마다 별도 익명 사용자를 만든다 — 방문자끼리 데이터가 섞이지 않는다(00000000000030_guest_sandbox.sql).
@@ -104,7 +104,7 @@ export async function loginAsGuest(): Promise<AuthFormState> {
 }
 
 export async function logout(): Promise<void> {
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) {
     redirect("/login");
   }

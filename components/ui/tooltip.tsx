@@ -22,7 +22,7 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
   // fromY: 옆 툴팁에서 이어받을 때 출발할 세로 거리(px). null이면 제자리에서 새로 나타난다.
   const [position, setPosition] = useState<{ left: number; top: number; fromY: number | null } | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
-  const timerRef = useRef<number>();
+  const timerRef = useRef<number>(undefined);
 
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
 

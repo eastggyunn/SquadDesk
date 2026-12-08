@@ -85,7 +85,7 @@ export function FileDropZone({
   const zoneRef = useRef<HTMLDivElement>(null);
   const circleRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
-  const absorbTimer = useRef<number>();
+  const absorbTimer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(absorbTimer.current), []);
   /** 끄는 동안 칸의 위치 — dragover마다 다시 재지 않도록 들어올 때 한 번 잰다. */
   const zoneRect = useRef<DOMRect | null>(null);

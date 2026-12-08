@@ -9,6 +9,6 @@ import type { Database } from "./schema";
 export function tryCreateServiceSupabaseClient(): SupabaseClient<Database> | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) return null;
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "1" || !url || !serviceRoleKey) return null;
   return createClient<Database>(url, serviceRoleKey, { auth: { persistSession: false } });
 }

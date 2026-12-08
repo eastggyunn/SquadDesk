@@ -250,6 +250,7 @@ export type InvitationLookupStatus =
   | "revoked"
   | "accepted"
   | "email_mismatch"
+  | "email_unconfirmed"
   | "already_member"
   /** 00000000000018_*.sql — 보관된 프로젝트의 초대는 수락할 수 없다. */
   | "archived";

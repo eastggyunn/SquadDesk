@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { loginAsGuest } from "@/lib/supabase/auth-actions";
 import { INITIAL_AUTH_FORM_STATE } from "@/lib/supabase/auth-form-state";
 import { AuthSubmitButton } from "./auth-submit-button";
@@ -8,7 +8,7 @@ import { AuthErrorAlert } from "./auth-error-alert";
 
 /** 가입 없이 샘플 프로젝트로 둘러보는 게스트 로그인. 게스트마다 별도 샌드박스가 만들어진다. */
 export function GuestLoginButton() {
-  const [state, formAction] = useFormState(loginAsGuest, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction] = useActionState(loginAsGuest, INITIAL_AUTH_FORM_STATE);
 
   return (
     <form action={formAction} className="space-y-3">

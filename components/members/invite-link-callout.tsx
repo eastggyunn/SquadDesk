@@ -13,7 +13,7 @@ import { primaryButtonSm } from "@/components/ui/button-styles";
 export function InviteLinkCallout({ token, email, onClose }: { token: string; email: string; onClose: () => void }) {
   const [inviteUrl, setInviteUrl] = useState("");
   const [isCopied, setIsCopied] = useState(false);
-  const copyResetTimer = useRef<ReturnType<typeof setTimeout>>();
+  const copyResetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // origin은 브라우저에서만 알 수 있으므로 마운트 후 조합한다(SSR 불일치 방지).
   useEffect(() => {

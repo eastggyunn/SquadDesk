@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     return redirectTo({ github: "state" });
   }
 
-  const supabase = tryCreateServerSupabaseClient();
+  const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return redirectTo({ github: "server" });
   const {
     data: { user },

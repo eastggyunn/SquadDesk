@@ -2,12 +2,13 @@ import Link from "next/link";
 import { SignupForm } from "@/components/auth/signup-form";
 import { withRedirectTo } from "@/lib/supabase/redirect";
 
-export default function SignupPage({
+export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: { redirectTo?: string };
+  searchParams: Promise<{ redirectTo?: string }>;
 }) {
-  const loginHref = withRedirectTo("/login", searchParams.redirectTo);
+  const { redirectTo } = await searchParams;
+  const loginHref = withRedirectTo("/login", redirectTo);
 
   return (
     <div>
@@ -15,7 +16,7 @@ export default function SignupPage({
       <p className="mt-1 text-sm text-zinc-500">이메일과 비밀번호로 SquadDesk 계정을 만드세요.</p>
 
       <div className="mt-6">
-        <SignupForm redirectTo={searchParams.redirectTo} />
+        <SignupForm redirectTo={redirectTo} />
       </div>
 
       <p className="mt-6 text-center text-sm text-zinc-500">

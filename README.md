@@ -6,7 +6,7 @@
 
 - **프론트엔드 화면**: Next.js(App Router) + Zustand.
 - **데이터 계층(1단계)**: `supabase/migrations/`에 다중 사용자 협업 서비스를 전제로 한 Postgres 스키마(프로젝트/팀, 업무 영역, 작업, 버그, 채팅 채널·메시지, 첨부파일 메타데이터, 통합 에셋)를 정의하고, `lib/supabase/`에 그 스키마를 프론트엔드 타입으로 변환하는 mapper를 준비했다.
-- **인증 및 프로젝트 접근 권한(2단계)**: Supabase Auth(이메일/비밀번호)로 로그인/회원가입/로그아웃을 구현하고, `middleware.ts`가 모든 요청에서 세션을 검사해 미인증 사용자는 앱 화면에, 인증된 사용자는 `/login`·`/signup`에 접근하지 못하게 막는다. 프로젝트 단위 접근 제어(owner/member)는 RLS로 보장된다.
+- **인증 및 프로젝트 접근 권한(2단계)**: Supabase Auth(이메일/비밀번호)로 로그인/회원가입/로그아웃을 구현하고, `proxy.ts`가 모든 요청에서 세션을 검사해 미인증 사용자는 앱 화면에, 인증된 사용자는 `/login`·`/signup`에 접근하지 못하게 막는다. 프로젝트 단위 접근 제어(owner/member)는 RLS로 보장된다.
 - **칸반·버그 실데이터 전환(3-A)**: Supabase 환경 변수가 설정된 경우, 칸반 보드와 버그 리포트가 사이드바에서 고른 활성 프로젝트의 실제 Supabase 데이터로 동작한다(조회/생성/수정/삭제/상태 이동).
 - **일정·업무 영역·대시보드 실데이터 전환(3-B)**: Supabase 환경 변수가 설정된 경우, 일정(Gantt) 화면·업무 영역 화면·대시보드가 활성 프로젝트의 실제 Supabase 작업·버그·업무 영역 데이터로 동작한다(대시보드의 정보 구조는 11단계에서 다시 정리했다). 업무 영역은 추가/삭제/드래그 순서 변경이 Supabase에 반영되며, 삭제해도 소속 작업은 삭제되지 않고 미분류로 남는다(DB의 `on delete set null`). 칸반/일정/업무 영역 세 화면의 작업 생성·수정·삭제 폼 제출 로직은 `lib/hooks/use-task-form-actions.ts`로 공유한다.
 - **팀 채팅 실데이터·실시간 전환(4단계)**: Supabase 환경 변수가 설정된 경우, 팀 채팅이 활성 프로젝트의 실제 Supabase 채널·메시지 데이터로 동작한다. 채널 목록 조회/생성/이름 변경이 Supabase에 반영되고, 채널 삭제는 메시지 이력을 보존하기 위해 물리 삭제 대신 보관(`archived_at`) 처리한다(`supabase/migrations/00000000000010_chat_archive_and_realtime.sql`). 같은 프로젝트 내 활성 채널 이름 중복은 부분 유니크 인덱스로 막는다. 현재 열린 채널의 새 메시지는 Supabase Realtime(`postgres_changes` INSERT 구독)으로 실시간 반영되며, 내가 보낸 메시지는 전송 응답으로 먼저 반영해 realtime 에코가 와도 중복 표시되지 않는다. 실시간 구독 오류 시 한국어 안내와 재시도 버튼을 보여준다. 이모지·멘션은 입력 편의 기능만 유지한다.
@@ -27,11 +27,15 @@
 
 ## 로컬 환경 설정
 
+`24.x` Node.js를 사용한다. nvm을 사용하는 환경에서는 `nvm use`로 전환할 수 있다.
+
 ```bash
-npm install
+npm ci
 cp .env.local.example .env.local   # 아래 "환경 변수" 참고
 npm run dev
 ```
+
+Supabase 없이 목업 데이터를 보려면 Windows와 Linux에서 `npm run dev:demo`를 실행해 `http://localhost:3100`을 연다. 데모 빌드 폴더는 `.next-demo`다.
 
 ## 환경 변수
 
@@ -40,10 +44,10 @@ npm run dev
 | 변수 | 설명 |
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon(public) API 키. **service_role 키는 절대 여기 넣지 않는다** — 브라우저에 노출되는 `NEXT_PUBLIC_*` 변수는 공개돼도 안전한 키만 허용한다. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable 키 또는 기존 anon 공개 키 |
 | `NEXT_PUBLIC_SITE_URL` | 회원가입 확인 메일의 리디렉션 기준 URL(`/auth/callback`로 이어짐). 로컬은 `http://localhost:3000`. |
 
-Supabase 환경 변수가 비어 있으면 `middleware.ts`의 인증 게이트가 자동으로 통과 모드로 동작한다 — Supabase 없이도 UI를 목업 데이터로 확인할 수 있게 하기 위한 의도적 동작이다. **인증을 실제로 검증하려면 반드시 위 변수를 채워야 한다.**
+일반 개발 서버와 운영 빌드는 위 세 변수를 확인한다. Vercel에서는 Supabase URL과 사이트 URL에 HTTPS를 사용한다. GitHub App 변수에 값이 하나라도 있으면 App 변수 6개와 `SUPABASE_SERVICE_ROLE_KEY`가 필요하다. 알림 메일을 사용하려면 `RESEND_API_KEY`, `NOTIFICATION_EMAIL_FROM`, `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`를 모두 설정한다. Vercel Production의 예약 작업에는 메일 사용 여부와 관계없이 `CRON_SECRET`과 서비스 역할 키가 필요하다. 서버 전용 변수 이름과 값의 형식은 `.env.local.example`을 참고한다.
 
 ## 마이그레이션
 
@@ -75,8 +79,34 @@ supabase db push
 | `00000000000018_archive_readonly_hardening.sql` | 보관 하드닝 — `projects` DELETE 정책 제거(영구 삭제 불가), UPDATE는 활성 프로젝트 owner만, `project_members` 쓰기와 초대 생성·취소·수락을 활성 프로젝트로 제한(`is_project_active()`), `restore_project()` 이름 검사 직렬화 |
 | `00000000000019_chat_attachment_delete_hardening.sql` | 채팅 첨부 삭제(13단계) — `attachments`/`storage.objects` 삭제 RLS에 "채팅 첨부는 발신자만" 조건 추가(`is_chat_attachment_deletable()` 공유 함수), `attachments`를 `REPLICA IDENTITY FULL`로 전환(Realtime DELETE 반영용), 삭제 전 한국어 실패 사유 RPC `assert_can_delete_chat_attachment` 추가 |
 | `00000000000020_attachment_integrity_hardening.sql` | 첨부 구조적 무결성 강화(14단계) — `attachments` UPDATE 권한을 `original_filename` 컬럼 하나로 좁힘(컬럼 단위 GRANT/REVOKE, `project_id`/`target_type`/`target_id`/`storage_path` 등은 삽입 후 불변), `assert_can_delete_chat_attachment`가 검증된 `storage_path`를 반환하도록 재정의(브라우저가 전달한 경로를 신뢰하지 않음) |
+| `00000000000021_fix_list_project_members_ambiguous_role.sql` | 멤버 목록 RPC의 역할 컬럼 참조 수정 |
+| `00000000000022_fix_accept_invitation_ambiguous_project_id.sql` | 초대 수락 RPC의 프로젝트 컬럼 참조 수정 |
+| `00000000000023_sprints.sql` | 스프린트와 작업 연결 |
+| `00000000000024_tasks_realtime.sql` | 작업 Realtime 등록 |
+| `00000000000025_task_comments_and_notifications.sql` | 작업 댓글과 멘션 알림 |
+| `00000000000026_attachment_size_limit_50mb.sql` | 첨부 용량을 50MB로 상향 |
+| `00000000000027_chat_messages_delete_realtime.sql` | 채팅 삭제 Realtime 처리 |
+| `00000000000028_notification_center.sql` | 사용자별 알림 설정, 요약과 기한 임박 알림 |
+| `00000000000029_notification_digest_project_id.sql` | 요약 메일에 프로젝트 ID 포함 |
+| `00000000000030_guest_sandbox.sql` | 익명 로그인 게스트 작업 공간과 정리 RPC |
+| `00000000000031_github_builds.sql` | GitHub 설치·저장소 연결·빌드 데이터 |
+| `00000000000032_undated_sprints.sql` | 기간 없는 스프린트와 일정 이동 |
+| `00000000000033_profile_status_and_avatars.sql` | 상태 메시지와 프로필 사진 |
+| `00000000000034_documents.sql` | 문서와 폴더 |
+| `00000000000035_document_task_links.sql` | 문서·작업 연결 |
+| `00000000000036_guest_attachment_cleanup.sql` | 게스트 정리 시 첨부 경로 검증 및 삭제 재시도 |
+| `00000000000037_github_repository_verification.sql` | GitHub 저장소 권한 검증 정보 |
+| `00000000000038_notification_membership.sql` | 알림 조회·발송 시 현재 멤버십 확인 |
+| `00000000000039_explicit_api_privileges.sql` | 역할별 테이블·뷰·RPC 권한과 초대 이메일 확인 |
 
-원격 Supabase 프로젝트 생성이나 실제 적용은 이 저장소 작업 범위에 포함되어 있지 않다 — 마이그레이션 파일만 준비된 상태다.
+## 배포 검증
+
+1. Node 24에서 `npm ci`, `npm run typecheck`, `npm run build`를 실행한다. GitHub Actions는 Linux에서 세 명령을 실행하고, Vercel은 `npm ci`로 설치한 뒤 운영 빌드를 실행한다.
+2. 검증 DB 두 개에서 확인한다. 신규 DB는 Data API 자동 노출을 끈 상태에서 1–39번 전체를 적용한다. 기존 DB는 35번까지 적용한 뒤 테스트 데이터를 만들고 36–39번을 적용한다. 앱 배포 전에 대상 DB에 누락된 마이그레이션을 순서대로 적용한다.
+3. 배포 URL의 `/login`과 `/signup`을 열고 로그아웃 상태에서 `/docs`와 초대 링크가 로그인으로 이어지는지 확인한다. 메일 확인을 마친 계정이 초대 링크로 돌아와 수락하는지, 만료 링크와 미확인 이메일에 오류가 표시되는지 확인한다. Supabase Auth의 Redirect URLs에 배포 URL의 `/auth/callback`을 허용한다.
+4. 소유자와 멤버로 프로젝트 조회, 작업 저장, 채팅, 문서 저장, 빌드 목록을 확인한다. 비멤버와 게스트는 해당 프로젝트에 접근할 수 없어야 한다. 첨부는 `original_filename`, 알림은 `read_at`만 UPDATE 가능한지 확인한다. 운영에서 활성화한 GitHub 연동과 Cron의 로그를 확인하고, 사용 중인 경우 요약 메일도 확인한다. 배포 기록에 커밋·DB 버전·권한 및 인증 점검 결과를 남긴다.
+
+`anon`에는 SquadDesk 테이블·뷰·RPC를 공개하지 않는다. `authenticated`에는 앱의 직접 조회·쓰기와 RLS에 필요한 권한을 부여한다. 익명 로그인에 성공한 게스트도 이 역할을 사용하며 RLS는 게스트의 프로젝트만 허용한다. `service_role`의 앱 스키마 권한은 GitHub 연동, Cron RPC, 게스트 첨부 정리로 제한한다. 새 테이블과 RPC를 추가할 때는 필요한 동작을 마이그레이션에 명시한다.
 
 ### 프로젝트 보관 기능에 필요한 적용 순서
 
@@ -112,7 +142,7 @@ supabase db push
    - private 버킷 `attachments`(공개 아님, 50MB 제한 — `00000000000026`에서 상향)와 그 RLS 정책은 `00000000000011_attachment_storage.sql`이 만들고, `00000000000017`/`00000000000019`/`00000000000020`이 보관·채팅 삭제 규칙에 맞춰 갱신한다.
    - `chat_messages`/`attachments` 테이블의 Realtime 반영은 `00000000000010`/`00000000000013`이 `supabase_realtime` publication에 테이블을 추가하고, `00000000000019`가 `attachments`를 `REPLICA IDENTITY FULL`로 바꿔 DELETE 이벤트도 select 정책 평가를 통과하게 한다.
    - 적용 후에는 Supabase 대시보드의 **Storage**(버킷 `attachments`가 보이는지)와 **Database > Replication**(두 테이블이 `supabase_realtime`에 포함돼 있는지)에서 눈으로 한 번 확인하는 것을 권장한다.
-6. migration 1~20을 **반드시 파일명 순서대로** 적용한다. `supabase db push`는 기본적으로 아직 적용되지 않은 파일을 오름차순으로 순서대로 적용하므로 이 요건은 CLI가 지켜준다. 특히 16→17→18, 19→20은 중간 상태로 오래 두지 않는 것을 권장한다(위 "프로젝트 보관 기능에 필요한 적용 순서" 표의 "미적용 시 증상" 참고 — 같은 원리로 19만 있고 20이 없으면 채팅 첨부 삭제는 되지만 `attachments`의 `target_type`/`storage_path` 등이 여전히 임의로 UPDATE될 수 있다).
+6. migration 1–39을 **반드시 파일명 순서대로** 적용한다. `supabase db push`는 기본적으로 아직 적용되지 않은 파일을 오름차순으로 순서대로 적용하므로 이 요건은 CLI가 지켜준다. 특히 16→17→18, 19→20은 중간 상태로 오래 두지 않는 것을 권장한다(위 "프로젝트 보관 기능에 필요한 적용 순서" 표의 "미적용 시 증상" 참고 — 같은 원리로 19만 있고 20이 없으면 채팅 첨부 삭제는 되지만 `attachments`의 `target_type`/`storage_path` 등이 여전히 임의로 UPDATE될 수 있다).
 
 **적용 중 오류가 나면**: 다음 마이그레이션을 강행하지 말고 그 시점에서 멈춘다. `supabase db push`는 실패한 파일 이후를 적용하지 않으므로 자연히 멈추지만, SQL Editor에서 파일을 하나씩 손으로 실행하는 경우에는 실패한 파일의 오류 메시지를 먼저 해결한 뒤 그 파일부터 다시 실행한다.
 
@@ -220,7 +250,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 ## 인증 흐름 요약
 
 - `/login`, `/signup`: 이메일/비밀번호 폼(서버 액션 `lib/supabase/auth-actions.ts`). 에러/로딩 상태는 한국어로 표시된다.
-- `middleware.ts` (`lib/supabase/middleware.ts`의 `updateSession`)가 모든 요청에서 세션을 갱신하고, 미인증 사용자의 `/`, `/kanban`, `/bugs`, `/chat`, `/domains`, `/schedule` 접근을 `/login`으로, 인증된 사용자의 `/login`·`/signup` 접근을 `/`로 리다이렉트한다.
+- `proxy.ts` (`lib/supabase/middleware.ts`의 `updateSession`)가 모든 요청에서 세션을 갱신하고, 미인증 사용자의 `/`, `/kanban`, `/bugs`, `/chat`, `/domains`, `/schedule`, `/docs`, `/invite` 접근을 `/login`으로, 인증된 사용자의 `/login`·`/signup` 접근을 `/`로 리다이렉트한다.
 - 로그아웃은 사이드바 하단 버튼에서: Supabase 세션을 끊고, 같은 브라우저에 남아있던 Zustand persist(localStorage) 목업 데이터를 지운 뒤 `/login`으로 이동한다(`lib/store/clear-persisted-stores.ts`) — 인증되지 않은 상태에서 이전 세션의 목업 데이터가 남아있지 않도록 하기 위함이다.
 - 사이드바의 이름/역할은 `public.users` 프로필을 우선 쓰고, 프로필이 없으면(트리거가 아직 안 돌았거나 Supabase 미설정) 이메일 아이디나 "게스트"로 안전하게 대체된다.
 
@@ -234,7 +264,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] 버그 리포트 생성 시 보고자가 현재 로그인 계정으로 자동 기록되고 수정 화면에는 보고자 입력란이 없다.
 - [ ] 버그의 "연결 작업" select에 활성 프로젝트의 실제 작업만 표시된다.
 - [ ] 서로 다른 프로젝트에 각각 속한 두 계정으로 로그인해 상대 프로젝트의 작업/버그가 보이지 않는지 확인한다(RLS).
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 칸반/버그가 기존 목업 데이터로 정상 동작한다.
+- [ ] `npm run dev:demo`로 실행하면 칸반/버그가 기존 목업 데이터로 정상 동작한다.
 
 ## 일정·업무 영역·대시보드 실데이터 전환 확인 항목 (사람이 직접 확인)
 
@@ -248,7 +278,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] 업무 영역 카드 안에서 작업을 추가/수정/삭제하면 실제 Supabase 작업 데이터에 반영된다.
 - [ ] 버그와 연결된 작업이 있는 업무 영역 카드에 실제 버그 개수 아이콘이 표시된다.
 - [ ] 소속 프로젝트가 없는 계정으로 로그인하면 일정/업무 영역 화면 모두 목업 데이터 대신 "소속된 프로젝트가 없습니다" 안내만 보인다.
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 일정/업무 영역이 기존 목업 데이터로 정상 동작한다.
+- [ ] `npm run dev:demo`로 실행하면 일정/업무 영역이 기존 목업 데이터로 정상 동작한다.
 
 대시보드는 11단계에서 정보 구조가 바뀌었다 — 아래 "대시보드 정보 구조 개선 확인 항목"을 본다.
 
@@ -298,7 +328,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 
 **로컬 데모 모드**
 
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 대시보드가 기존 목업 데이터(`MOCK_TASKS`/`MOCK_BUGS`/`MOCK_ACTIVITY`)로 정상 동작하고, "프로젝트 건강 요약"도 그 목업 작업/버그로 계산된 실제 백분율을 보여준다(더 이상 고정된 62%가 아니다).
+- [ ] `npm run dev:demo`로 실행하면 대시보드가 기존 목업 데이터(`MOCK_TASKS`/`MOCK_BUGS`/`MOCK_ACTIVITY`)로 정상 동작하고, "프로젝트 건강 요약"도 그 목업 작업/버그로 계산된 실제 백분율을 보여준다(더 이상 고정된 62%가 아니다).
 - [ ] 데모 모드에서 "최근 활동"은 여전히 `MOCK_ACTIVITY` 6건을 그대로 보여준다.
 
 ## 팀 채팅 실데이터·실시간 전환 확인 항목 (사람이 직접 확인)
@@ -313,7 +343,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] 내가 보낸 메시지가 실시간 이벤트로 다시 들어와도 화면에 중복 표시되지 않는다.
 - [ ] 소속 프로젝트가 없는 계정으로 로그인하면 채팅 화면에 목업 채널 대신 "소속된 프로젝트가 없습니다" 안내만 보인다.
 - [ ] 서로 다른 프로젝트에 속한 두 계정으로 로그인해 상대 프로젝트의 채널/메시지가 보이지 않는지 확인한다(RLS).
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 채팅이 기존 목업 채널·메시지로 정상 동작한다.
+- [ ] `npm run dev:demo`로 실행하면 채팅이 기존 목업 채널·메시지로 정상 동작한다.
 
 ## 채팅 파일 첨부 실업로드 확인 항목 (사람이 직접 확인)
 
@@ -394,7 +424,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] 서로 다른 프로젝트에 속한 두 계정으로 로그인해, 한 프로젝트의 첨부 파일 Storage 경로를 다른 프로젝트 멤버가 직접 조회/다운로드할 수 없는지 확인한다(Storage RLS).
 - [ ] 소속 프로젝트가 없는 계정으로 로그인하면 작업/버그 폼의 첨부 영역이 "활성 프로젝트가 없어 첨부파일을 업로드할 수 없습니다" 안내로 대체된다.
 - [ ] Figma 등 외부 링크 첨부는 여전히 별도 입력란으로 추가되고, 실 파일 업로드와 섞이지 않는다.
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 작업/버그 첨부가 기존 목업 첨부·목업 다운로드로 정상 동작한다.
+- [ ] `npm run dev:demo`로 실행하면 작업/버그 첨부가 기존 목업 첨부·목업 다운로드로 정상 동작한다.
 
 ## 팀 멤버 초대·권한 관리 확인 항목 (사람이 직접 확인)
 
@@ -452,7 +482,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] 대시보드에서 직접 업로드한 파일만 있는 카테고리를 삭제하면, Storage에서도 해당 파일이 사라진다(Supabase 대시보드의 Storage 탐색기에서 확인).
 - [ ] 소속 프로젝트가 없는 계정으로 로그인하면 통합 에셋 위젯에 목업 카테고리 대신 "소속된 프로젝트가 없습니다" 안내만 보인다.
 - [ ] 서로 다른 프로젝트에 속한 두 계정으로 로그인해 상대 프로젝트의 카테고리/에셋이 보이지 않는지 확인한다(RLS).
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 통합 에셋 위젯과 작업 폼의 동기화 토글이 기존 목업 카테고리로 정상 동작한다(카테고리 빠른 생성 버튼도 다시 보인다).
+- [ ] `npm run dev:demo`로 실행하면 통합 에셋 위젯과 작업 폼의 동기화 토글이 기존 목업 카테고리로 정상 동작한다(카테고리 빠른 생성 버튼도 다시 보인다).
 
 ## 프로젝트 생성·이름 변경 확인 항목 (사람이 직접 확인)
 
@@ -537,7 +567,7 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
   ```
 
 - [ ] 미로그인(anon) 상태에서 두 RPC를 호출하면 실행 권한이 없어 거부된다(`grant execute ... to authenticated`만 부여).
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면 사이드바 프로젝트 영역이 사라지고 기존 목업(demo) 화면이 그대로 동작한다.
+- [ ] `npm run dev:demo`로 실행하면 사이드바 프로젝트 영역이 사라지고 기존 목업(demo) 화면이 그대로 동작한다.
 
 **영구 삭제 차단 (직접 DELETE)**
 
@@ -628,12 +658,12 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 
 **로컬 데모 모드**
 
-- [ ] `.env.local`의 Supabase 변수를 비우고 재시작하면, 작업/버그 폼의 이미지 첨부(`waveform_reference.png` 등)에 미리보기 버튼이 보이지 않고 기존 목업 다운로드 버튼만 보인다.
+- [ ] `npm run dev:demo`로 실행하면, 작업/버그 폼의 이미지 첨부(`waveform_reference.png` 등)에 미리보기 버튼이 보이지 않고 기존 목업 다운로드 버튼만 보인다.
 - [ ] 대시보드 "최신 통합 에셋" 카드에도 미리보기·버전 이력 버튼이 보이지 않고, 업로드·이름 변경·삭제·다운로드는 이전과 동일하게 동작한다.
 
 ## 원격 Supabase 통합 검증 마스터 체크리스트 (15단계)
 
-실제 원격 Supabase 프로젝트에 migration 1~20을 전부 적용한 뒤, 한 번에 훑어보는 요약 체크리스트다. 각 항목의 세부 절차·엣지 케이스·SQL 우회 검증은 이미 위의 해당 "OO 확인 항목" 절에 있다 — 여기서는 그 절들을 순서대로 모아 빠뜨리는 항목이 없게 하는 것이 목적이다. 이 체크리스트는 원격 프로젝트가 실제로 연결되고 위 "원격 Supabase 연결 프리플라이트"의 준비가 끝난 뒤에만 의미가 있다 — `.env.local`이 없는 환경에서는 수행했다고 보고하지 말고 계획으로만 남겨둔다.
+실제 원격 Supabase 프로젝트에 migration 1–39을 전부 적용한 뒤, 한 번에 훑어보는 요약 체크리스트다. 각 항목의 세부 절차·엣지 케이스·SQL 우회 검증은 이미 위의 해당 "OO 확인 항목" 절에 있다 — 여기서는 그 절들을 순서대로 모아 빠뜨리는 항목이 없게 하는 것이 목적이다. 이 체크리스트는 원격 프로젝트가 실제로 연결되고 위 "원격 Supabase 연결 프리플라이트"의 준비가 끝난 뒤에만 의미가 있다 — `.env.local`이 없는 환경에서는 수행했다고 보고하지 말고 계획으로만 남겨둔다.
 
 - [ ] **회원가입/로그인/로그아웃**: 서로 다른 계정 2개로 각각 회원가입 → (Confirm email 설정에 따라 인증 후) 로그인 → 로그아웃까지 정상 동작한다("Supabase Auth 설정", "인증 흐름 요약" 참고).
 - [ ] **프로젝트 생성·이름 변경·보관·복원**: "프로젝트 생성·이름 변경 확인 항목", "프로젝트 보관·복원 확인 항목" 전체.
@@ -647,4 +677,4 @@ where table_name = 'attachments' and privilege_type = 'UPDATE';
 - [ ] **두 브라우저 세션 간 Realtime 반영**: "팀 채팅 실데이터·실시간 전환 확인 항목", "채팅 파일 첨부 실업로드 확인 항목", "채팅 첨부파일 삭제 확인 항목"의 Realtime 반영 항목 세 가지.
 - [ ] **대시보드 실제 지표와 원본 데이터 일치**: "대시보드 정보 구조 개선 확인 항목"의 "실데이터 반영" 절.
 - [ ] **이미지 미리보기·에셋 버전 이력·비교**: "첨부파일 미리보기 · 통합 에셋 버전 이력/비교 확인 항목" 전체.
-- [ ] **로컬 데모 모드 회귀 확인**: `.env.local`의 Supabase 변수를 비우고 재시작해, 위 각 절의 "로컬 데모 모드" 항목들이 전부 기존 목업 동작으로 정상 회귀하는지 확인한다.
+- [ ] **로컬 데모 모드 회귀 확인**: `npm run dev:demo`로 다시 실행해, 위 각 절의 "로컬 데모 모드" 항목들이 전부 기존 목업 동작으로 정상 회귀하는지 확인한다.
