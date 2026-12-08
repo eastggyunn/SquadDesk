@@ -203,7 +203,7 @@ export function TaskForm({
     });
   }
 
-  const defaultAssigneeId = projectMembers?.find((member) => member.name === task?.assignee.name)?.id ?? "";
+  const defaultAssigneeId = task?.assigneeId ?? "";
 
   return (
     <div>
@@ -259,10 +259,14 @@ export function TaskForm({
               <Select
                 id="assigneeId"
                 name="assigneeId"
-                required
                 defaultValue={defaultAssigneeId}
-                placeholder="담당자 선택"
-                options={projectMembers.map((member) => ({ value: member.id, label: member.name }))}
+                options={[
+                  { value: "", label: "미배정" },
+                  ...(defaultAssigneeId && !projectMembers.some((member) => member.id === defaultAssigneeId)
+                    ? [{ value: defaultAssigneeId, label: `${task?.assignee.name} (기존 담당자)` }]
+                    : []),
+                  ...projectMembers.map((member) => ({ value: member.id, label: member.name })),
+                ]}
                 className={FIELD_CLASSNAME}
               />
             ) : (

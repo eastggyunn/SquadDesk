@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
-import type { BuildSourceSetting } from "@/lib/supabase/schema";
+import type { BuildSourceSetting, ProjectRepositoryRow } from "@/lib/supabase/schema";
 import { tryCreateServerSupabaseClient } from "@/lib/supabase/server";
 import { tryCreateServiceSupabaseClient } from "@/lib/supabase/service";
 import { getAuthorizationUrl, getInstallUrl, GitHubApiError, readGitHubUserSession, revokeUserToken } from "./app-auth";
@@ -147,6 +147,47 @@ export async function listRepositoryWorkflowOptions(
   }
 }
 
+async function importLatestBuilds(service: NonNullable<ReturnType<typeof tryCreateServiceSupabaseClient>>, link: ProjectRepositoryRow) {
+  if (link.build_source === "release") return 0;
+  const run = await findLatestSuccessfulRun(link.installation_id, link.repo_full_name, {
+    workflowPath: link.workflow_path,
+    branch: link.branch_filter,
+  });
+  if (!run) return 0;
+  const artifacts = await listRunArtifacts(link.installation_id, link.repo_full_name, run.id);
+  return insertBuilds(service, buildsFromRun(run, artifacts, link));
+}
+
+async function finishGitHubAuthorization(token: string) {
+  await revokeUserToken(token);
+  (await cookies()).delete(GITHUB_USER_SESSION_COOKIE);
+}
+
+export async function retryRepositoryImport(projectId: string, installationId: number, repoId: number): Promise<ActionResult<{ importedBuilds: number }>> {
+  const access = await requireConnectableMember(projectId, installationId);
+  if ("error" in access) return { ok: false, error: access.error };
+  const service = tryCreateServiceSupabaseClient();
+  const token = await getConnectToken(access.userId, projectId, installationId);
+  if (!service || !token) return { ok: false, error: REAUTHORIZE_ERROR };
+
+  try {
+    const repos = await listUserInstallationRepositories(installationId, token);
+    const repo = repos.find((item) => item.id === repoId);
+    if (!repo) return { ok: false, error: REAUTHORIZE_ERROR };
+    const { data: link, error } = await access.supabase.from("project_repositories").select("*")
+      .eq("project_id", projectId).eq("installation_id", installationId).eq("repo_id", repoId)
+      .is("disconnected_at", null).maybeSingle();
+    if (error) throw error;
+    if (!link) return { ok: false, error: "활성 저장소 연결을 찾지 못했습니다." };
+    const importedBuilds = await importLatestBuilds(service, { ...link, repo_full_name: repo.full_name });
+    await finishGitHubAuthorization(token);
+    return { ok: true, importedBuilds };
+  } catch (error) {
+    console.error("[github-import-retry]", error);
+    return { ok: false, error: describeError(error) };
+  }
+}
+
 export async function connectRepository(input: {
   projectId: string;
   installationId: number;
@@ -154,7 +195,7 @@ export async function connectRepository(input: {
   buildSource: BuildSourceSetting;
   workflowPath: string | null;
   branchFilter: string | null;
-}): Promise<ActionResult<{ importedBuilds: number }>> {
+}): Promise<ActionResult<{ importedBuilds: number; importError?: string }>> {
   if (!BUILD_SOURCES.includes(input.buildSource)) return { ok: false, error: "빌드 소스 값이 올바르지 않습니다." };
   const access = await requireConnectableMember(input.projectId, input.installationId);
   if ("error" in access) return { ok: false, error: access.error };
@@ -172,12 +213,13 @@ export async function connectRepository(input: {
     if (!repo) return { ok: false, error: REAUTHORIZE_ERROR };
     const githubUser = await getGitHubUser(token);
 
-    const { data: existing } = await service
+    const { data: existing, error: lookupError } = await service
       .from("project_repositories")
       .select("id, disconnected_at, connected_by")
       .eq("project_id", input.projectId)
       .eq("repo_id", repo.id)
       .maybeSingle();
+    if (lookupError) throw lookupError;
     if (existing && !existing.disconnected_at) {
       return { ok: false, error: "이미 이 프로젝트에 연결된 저장소입니다." };
     }
@@ -201,22 +243,14 @@ export async function connectRepository(input: {
           .select("*")
           .single();
     if (error) throw error;
-    await revokeUserToken(token);
-    (await cookies()).delete(GITHUB_USER_SESSION_COOKIE);
-
-    // 연결 직후 빈 목록이 되지 않게 최근 성공 실행 1건을 가져온다.
-    let importedBuilds = 0;
-    if (link.build_source !== "release") {
-      const run = await findLatestSuccessfulRun(input.installationId, repo.full_name, {
-        workflowPath,
-        branch: branchFilter,
-      });
-      if (run) {
-        const artifacts = await listRunArtifacts(input.installationId, repo.full_name, run.id);
-        importedBuilds = await insertBuilds(service, buildsFromRun(run, artifacts, link));
-      }
+    try {
+      const importedBuilds = await importLatestBuilds(service, link);
+      await finishGitHubAuthorization(token);
+      return { ok: true, importedBuilds };
+    } catch (error) {
+      console.error("[github-initial-import]", error);
+      return { ok: true, importedBuilds: 0, importError: describeError(error) };
     }
-    return { ok: true, importedBuilds };
   } catch (error) {
     console.error("[github-connect]", error);
     return { ok: false, error: describeError(error) };

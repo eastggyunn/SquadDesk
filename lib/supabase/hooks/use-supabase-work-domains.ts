@@ -121,13 +121,13 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
   }
 
   async function removeDomain(domainId: string): Promise<boolean> {
-    if (isRemoveInFlightRef.current) return false; // 이전 삭제 요청이 아직 끝나지 않음 — 중복 실행 무시
+    if (!projectId || isRemoveInFlightRef.current) return false;
     isRemoveInFlightRef.current = true;
     setIsRemovingDomain(true);
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await workDomainsRepo.deleteWorkDomain(supabase, domainId);
+      await workDomainsRepo.deleteWorkDomain(supabase, projectId, domainId);
       // reorderDomains와 동일하게 성공 시 로컬 상태만 갱신한다 — 전체 목록 재조회(및 그에 따른
       // isLoading 깜빡임으로 카드 그리드 전체가 "불러오는 중" 화면으로 바뀌는 현상)를 피한다.
       setDomains((prev) => prev.filter((domain) => domain.id !== domainId));
@@ -142,6 +142,7 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
   }
 
   async function reorderDomains(startIndex: number, endIndex: number) {
+    if (!projectId) return;
     setError(null);
     const next = [...domains];
     const [moved] = next.splice(startIndex, 1);
@@ -149,7 +150,7 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
     setDomains(next);
     try {
       const supabase = getBrowserSupabaseClient();
-      await workDomainsRepo.reorderWorkDomains(supabase, next.map((domain) => domain.id));
+      await workDomainsRepo.reorderWorkDomains(supabase, projectId, next.map((domain) => domain.id));
       // 낙관적으로 반영한 next가 이미 서버에 저장한 순서와 같으므로 refetch로 다시
       // 확인하지 않는다 — 실패 시에만 서버 상태로 되돌린다.
     } catch (err) {

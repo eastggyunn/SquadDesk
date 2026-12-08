@@ -8,6 +8,7 @@ import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
 import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as tasksRepo from "@/lib/supabase/repositories/tasks";
+import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { TaskWriteInput } from "@/lib/supabase/repositories/tasks";
 
 export type { TaskWriteInput };
@@ -16,8 +17,7 @@ interface UseSupabaseTasksResult {
   tasks: Task[];
   isLoading: boolean;
   error: string | null;
-  addTask: (input: TaskWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
-  updateTask: (taskId: string, input: TaskWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
+  saveTask: (input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   moveTask: (taskId: string, toStatus: TaskStatus) => Promise<void>;
 }
@@ -32,7 +32,7 @@ interface UseSupabaseTasksResult {
  * 조용히(로딩 표시 없이) 목록 전체를 다시 조회한다. 재연결 시에도 끊긴 동안 놓친
  * 변경을 메우려고 한 번 다시 조회한다.
  *
- * addTask/updateTask는 실패 시 에러를 표시(setError)만 하지 않고 다시 던진다 —
+ * saveTask는 실패 시 에러를 표시(setError)만 하지 않고 다시 던진다 —
  * 호출부(TaskForm)가 이를 await로 잡아 폼을 닫지 않고 재시도할 수 있게 하기 위함이다.
  */
 /** 프로젝트별 마지막 목록(project-cache) — 화면을 옮길 때 먼저 보여 주고 조용히 새로 읽는다. */
@@ -94,7 +94,7 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
 
     // 같은 화면에서 이 훅을 여러 번 써도(예: 버그 화면의 작업 연결) 채널 이름이 겹치지 않게 한다.
     const realtimeChannel = supabase
-      .channel(`tasks-${projectId}-${crypto.randomUUID()}`)
+      .channel(`tasks-${projectId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter }, scheduleRefetch)
       .on("postgres_changes", { event: "*", schema: "public", table: "attachments", filter }, (payload) => {
         // attachments는 REPLICA IDENTITY FULL(00000000000019)이라 DELETE의 old에도 target_type이 있다.
@@ -113,39 +113,25 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     };
   }, [projectId, refetch]);
 
-  async function addTask(input: TaskWriteInput, pendingFiles: Map<string, File>) {
-    if (!projectId || !reporterId) return;
+  async function saveTask(input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) {
+    if (!projectId || !reporterId) throw new Error("활성 프로젝트를 확인해주세요.");
     setError(null);
     try {
-      const supabase = getBrowserSupabaseClient();
-      await tasksRepo.createTask(supabase, projectId, reporterId, input, pendingFiles);
+      await tasksRepo.saveTask(getBrowserSupabaseClient(), projectId, reporterId, input, files, saved);
       await refetch();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "작업을 저장하지 못했습니다.";
-      setError(message);
-      throw err instanceof Error ? err : new Error(message);
-    }
-  }
-
-  async function updateTask(taskId: string, input: TaskWriteInput, pendingFiles: Map<string, File>) {
-    if (!projectId || !reporterId) return;
-    setError(null);
-    try {
-      const supabase = getBrowserSupabaseClient();
-      await tasksRepo.updateTask(supabase, taskId, projectId, reporterId, input, pendingFiles);
-      await refetch();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "작업을 저장하지 못했습니다.";
-      setError(message);
-      throw err instanceof Error ? err : new Error(message);
+      const error = err instanceof Error ? err : new Error("작업을 저장하지 못했습니다.");
+      setError(error.message);
+      throw error;
     }
   }
 
   async function deleteTask(taskId: string) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await tasksRepo.deleteTask(supabase, taskId);
+      await tasksRepo.deleteTask(supabase, projectId, taskId);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "작업을 삭제하지 못했습니다.");
@@ -153,10 +139,11 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
   }
 
   async function moveTask(taskId: string, toStatus: TaskStatus) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await tasksRepo.moveTaskStatus(supabase, taskId, toStatus);
+      await tasksRepo.moveTaskStatus(supabase, projectId, taskId, toStatus);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "작업 상태를 변경하지 못했습니다.");
@@ -167,5 +154,5 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
   // 첫 진입 때 빈 보드가 잠깐 보였다가 채워지지 않게.
   const isFirstLoad = projectId !== null && !tasksCache.has(projectId) && error === null;
 
-  return { tasks, isLoading: isLoading || isFirstLoad, error, addTask, updateTask, deleteTask, moveTask };
+  return { tasks, isLoading: isLoading || isFirstLoad, error, saveTask, deleteTask, moveTask };
 }

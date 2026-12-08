@@ -149,6 +149,9 @@ export async function discardStagedUpload(supabase: Client, attachmentId: string
   clearUploadProgress(attachmentId);
   if (!storagePath) return;
   stagedPaths.delete(attachmentId);
+  const existing = await supabase.from("attachments").select("id")
+    .eq("id", attachmentId).eq("storage_path", storagePath).maybeSingle();
+  if (existing.error || existing.data) return;
   await supabase.storage.from(ATTACHMENTS_BUCKET).remove([storagePath]);
 }
 
@@ -215,6 +218,14 @@ async function recordUpload(
   });
 
   if (insertError) {
+    const existing = await supabase.from("attachments").select("storage_path")
+      .eq("id", ctx.id).eq("project_id", ctx.projectId)
+      .eq("target_type", ctx.targetType).eq("target_id", ctx.targetId).maybeSingle();
+    if (existing.data?.storage_path === storagePath) return { storagePath };
+    if (existing.error) {
+      stagedPaths.set(ctx.id, storagePath);
+      throw new Error(`파일 저장 결과를 확인하지 못했습니다: ${ctx.file.name}`);
+    }
     clearUploadProgress(ctx.id);
     await supabase.storage.from(ATTACHMENTS_BUCKET).remove([storagePath]);
     throw new Error(`파일 정보를 저장하지 못해 업로드를 취소했습니다: ${ctx.file.name}`);
@@ -253,6 +264,13 @@ export async function deleteAttachmentRow(
   if (error) throw new Error("첨부파일 정보를 삭제하지 못했습니다. 다시 시도해주세요.");
 }
 
+export interface SavedAttachmentTarget {
+  id?: string;
+  createId?: string;
+  body?: string;
+  knownAttachments: Set<string>;
+}
+
 /**
  * 채팅 메시지에 달린 첨부 하나만 지운다(메시지 본문·다른 첨부는 그대로 둔다).
  * 실제 삭제 권한 경계는 attachments/storage.objects의 RLS 정책(발신자만
@@ -286,13 +304,15 @@ export async function deleteChatAttachment(supabase: Client, attachment: { id: s
 export async function deleteAttachmentsForTarget(
   supabase: Client,
   targetType: AttachmentTargetType,
-  targetId: string
+  targetId: string,
+  projectId?: string
 ): Promise<void> {
-  const { data, error } = await supabase
+  const query = supabase
     .from("attachments")
     .select("id, storage_path")
     .eq("target_type", targetType)
     .eq("target_id", targetId);
+  const { data, error } = await (projectId ? query.eq("project_id", projectId) : query);
   if (error) throw error;
   if (!data || data.length === 0) return;
 
@@ -305,8 +325,7 @@ export async function deleteAttachmentsForTarget(
   const { error: deleteError } = await supabase
     .from("attachments")
     .delete()
-    .eq("target_type", targetType)
-    .eq("target_id", targetId);
+    .in("id", data.map((row) => row.id));
   if (deleteError) throw deleteError;
 }
 
@@ -321,40 +340,43 @@ export async function syncAttachments(
   supabase: Client,
   ctx: AttachmentTarget,
   finalAttachments: Attachment[],
-  pendingFiles: Map<string, File>
+  pendingFiles: Map<string, File>,
+  knownAttachments: Set<string>
 ): Promise<void> {
   const { data: existingRows, error } = await supabase
     .from("attachments")
     .select("id, storage_path")
+    .eq("project_id", ctx.projectId)
     .eq("target_type", ctx.targetType)
     .eq("target_id", ctx.targetId);
   if (error) throw error;
 
   const existingById = new Map((existingRows ?? []).map((row) => [row.id, row]));
   const finalIds = new Set(finalAttachments.map((attachment) => attachment.id));
-
-  const toDelete = (existingRows ?? []).filter((row) => !finalIds.has(row.id));
-  await Promise.all(toDelete.map((row) => deleteAttachmentRow(supabase, row)));
+  for (const id of finalIds) {
+    if (existingById.has(id)) stagedPaths.delete(id);
+  }
 
   const toAdd = finalAttachments.filter((attachment) => !existingById.has(attachment.id));
-  await Promise.all(
-    toAdd.map((attachment) => {
-      const file = pendingFiles.get(attachment.id);
-      if (file) {
-        return uploadAttachment(supabase, { ...ctx, id: attachment.id, file });
-      }
-      if (attachment.url) {
-        return insertLinkAttachment(supabase, {
-          ...ctx,
-          id: attachment.id,
-          name: attachment.name,
-          url: attachment.url,
-          kind: attachment.kind,
-        });
-      }
-      return Promise.resolve();
-    })
-  );
+  for (const attachment of toAdd) {
+    const file = pendingFiles.get(attachment.id);
+    knownAttachments.add(attachment.id);
+    if (file) {
+      await uploadAttachment(supabase, { ...ctx, id: attachment.id, file });
+    } else if (attachment.url) {
+      await insertLinkAttachment(supabase, {
+        ...ctx,
+        id: attachment.id,
+        name: attachment.name,
+        url: attachment.url,
+        kind: attachment.kind,
+      });
+    }
+  }
+
+  for (const row of existingRows ?? []) {
+    if (knownAttachments.has(row.id) && !finalIds.has(row.id)) await deleteAttachmentRow(supabase, row);
+  }
 }
 
 /** 여러 작업/버그의 첨부를 한 번에 조회해 target_id별로 묶는다 (enrichTasks/enrichBugs용). */

@@ -148,6 +148,7 @@ function AssetVersionHistoryModalContent({
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 py-3">
+            <p className="mb-3 text-xs text-zinc-500">원본 첨부를 삭제하면 해당 버전도 이력에서 제거됩니다.</p>
             {error ? (
               <ErrorAlert message={error} />
             ) : isLoading ? (

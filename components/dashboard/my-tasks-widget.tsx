@@ -10,13 +10,14 @@ import { isMyOpenTask } from "@/lib/dashboard-metrics";
 interface MyTasksWidgetProps {
   tasks: Task[];
   currentUserName: string;
+  currentUserId: string | null;
   isLoading: boolean;
   error: string | null;
 }
 
-export function MyTasksWidget({ tasks, currentUserName, isLoading, error }: MyTasksWidgetProps) {
+export function MyTasksWidget({ tasks, currentUserName, currentUserId, isLoading, error }: MyTasksWidgetProps) {
   const myTasks = tasks
-    .filter((task) => isMyOpenTask(task, currentUserName))
+    .filter((task) => isMyOpenTask(task, currentUserName, currentUserId))
     .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
     .slice(0, 4);
 

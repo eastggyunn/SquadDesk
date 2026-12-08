@@ -101,9 +101,11 @@ export function useSupabaseDocuments(projectId: string | null, userId: string | 
     expectedUpdatedAt: string,
     force = false
   ): Promise<DocumentSaveResult> {
+    if (!projectId) return { status: "error", message: "활성 프로젝트를 확인해주세요." };
     try {
       const document = await documentsRepo.updateDocumentContent(
         getBrowserSupabaseClient(),
+        projectId,
         documentId,
         input,
         expectedUpdatedAt,
@@ -122,9 +124,10 @@ export function useSupabaseDocuments(projectId: string | null, userId: string | 
   }
 
   async function removeDocument(documentId: string) {
+    if (!projectId) return false;
     setError(null);
     try {
-      await documentsRepo.deleteDocument(getBrowserSupabaseClient(), documentId);
+      await documentsRepo.deleteDocument(getBrowserSupabaseClient(), projectId, documentId);
       commit((prev) => withoutDocument(prev, documentId));
       return true;
     } catch (err) {

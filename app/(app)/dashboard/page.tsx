@@ -56,6 +56,7 @@ function DashboardBody() {
         tasks={tasks}
         bugs={bugs}
         currentUserName={currentUser.assignee.name}
+        currentUserId={currentUser.id}
         isLoading={isLoading}
         error={dataError}
       />
@@ -64,6 +65,7 @@ function DashboardBody() {
         <MyTasksWidget
           tasks={tasks}
           currentUserName={currentUser.assignee.name}
+          currentUserId={currentUser.id}
           isLoading={isLoading}
           error={dataError}
         />

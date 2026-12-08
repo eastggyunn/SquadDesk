@@ -3,6 +3,7 @@ import type { Assignee } from "@/lib/types";
 import type { JobRole, ProjectMemberRole } from "./schema";
 import { isProjectArchived, mapUserRowToAssignee } from "./mappers";
 import { tryCreateServerSupabaseClient } from "./server";
+import { ownAvatarPath, signAvatar } from "./repositories/users";
 
 export interface ProjectSummary {
   id: string;
@@ -16,11 +17,12 @@ export interface ProjectSummary {
 /** 프로필 화면·레일 프로필 카드에 쓰는 내 프로필 정보. */
 export interface ProfileInfo {
   avatarUrl: string | null;
+  avatarPath: string | null;
   statusMessage: string | null;
   jobRoles: JobRole[];
 }
 
-export const EMPTY_PROFILE: ProfileInfo = { avatarUrl: null, statusMessage: null, jobRoles: [] };
+export const EMPTY_PROFILE: ProfileInfo = { avatarUrl: null, avatarPath: null, statusMessage: null, jobRoles: [] };
 
 export interface CurrentUser {
   id: string;
@@ -60,6 +62,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     projectIds.length > 0 ? await supabase.from("projects").select("*").in("id", projectIds) : { data: [] };
 
   const fallbackName = user.email?.split("@")[0] ?? "사용자";
+  const avatarPath = ownAvatarPath(profile?.avatar_url ?? null, user.id);
 
   return {
     id: user.id,
@@ -67,7 +70,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     isGuest: user.is_anonymous === true,
     assignee: mapUserRowToAssignee(profile, { name: fallbackName, role: "Member" }),
     profile: profile
-      ? { avatarUrl: profile.avatar_url, statusMessage: profile.status_message ?? null, jobRoles: profile.job_roles }
+      ? { avatarUrl: await signAvatar(supabase, avatarPath), avatarPath, statusMessage: profile.status_message ?? null, jobRoles: profile.job_roles }
       : EMPTY_PROFILE,
     projects: (projectRows ?? []).map((project) => ({
       id: project.id,

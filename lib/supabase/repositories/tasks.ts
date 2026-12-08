@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
-import type { Database, TaskRow, UserRow } from "../schema";
+import type { Database, TaskRow } from "../schema";
 import { mapTaskRowToTask } from "../mappers";
-import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments } from "./attachments";
+import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
+
+import { fetchUsersById } from "./users";
 
 type Client = SupabaseClient<Database>;
 
@@ -20,24 +22,14 @@ type Client = SupabaseClient<Database>;
 export async function enrichTasks(supabase: Client, rows: TaskRow[]): Promise<Task[]> {
   if (rows.length === 0) return [];
 
-  const assigneeIds = Array.from(
-    new Set(rows.map((row) => row.assignee_id).filter((id): id is string => Boolean(id)))
-  );
-
-  const [userRowsResult, attachmentsByTaskId] = await Promise.all([
-    assigneeIds.length > 0
-      ? supabase.from("users").select("*").in("id", assigneeIds)
-      : Promise.resolve({ data: [] as UserRow[], error: null }),
+  const [usersById, attachmentsByTaskId] = await Promise.all([
+    fetchUsersById(supabase, rows[0].project_id, rows.map((row) => row.assignee_id)),
     listAttachmentsForTargets(
       supabase,
       "task",
       rows.map((row) => row.id)
     ),
   ]);
-  if (userRowsResult.error) throw userRowsResult.error;
-
-  const usersById = new Map<string, UserRow>();
-  for (const user of userRowsResult.data ?? []) usersById.set(user.id, user);
 
   return rows.map((row) =>
     mapTaskRowToTask({
@@ -71,79 +63,60 @@ export interface TaskWriteInput {
   attachments: Attachment[];
 }
 
-export async function createTask(
+export async function saveTask(
   supabase: Client,
-  projectId: string,
-  reporterId: string,
-  input: TaskWriteInput,
-  pendingFiles: Map<string, File>
-): Promise<void> {
-  const { data, error } = await supabase
-    .from("tasks")
-    .insert({
-      project_id: projectId,
-      reporter_id: reporterId,
-      title: input.title,
-      description: input.description || null,
-      status: input.status,
-      assignee_id: input.assigneeId,
-      priority: input.priority,
-      start_date: input.startDate || null,
-      due_date: input.dueDate || null,
-      domain_id: input.domainId || null,
-      sprint_id: input.sprintId || null,
-    })
-    .select("id")
-    .single();
-  if (error) throw error;
-
-  await syncAttachments(
-    supabase,
-    { projectId, targetType: "task", targetId: data.id, uploadedBy: reporterId },
-    input.attachments,
-    pendingFiles
-  );
-}
-
-export async function updateTask(
-  supabase: Client,
-  taskId: string,
   projectId: string,
   currentUserId: string,
   input: TaskWriteInput,
-  pendingFiles: Map<string, File>
+  pendingFiles: Map<string, File>,
+  saved: SavedAttachmentTarget
 ): Promise<void> {
-  const { error } = await supabase
-    .from("tasks")
-    .update({
-      title: input.title,
-      description: input.description || null,
-      status: input.status,
-      assignee_id: input.assigneeId,
-      priority: input.priority,
-      start_date: input.startDate || null,
-      due_date: input.dueDate || null,
-      domain_id: input.domainId || null,
-      sprint_id: input.sprintId || null,
-    })
-    .eq("id", taskId);
-  if (error) throw error;
+  const fields = {
+    title: input.title,
+    description: input.description || null,
+    status: input.status,
+    assignee_id: input.assigneeId || null,
+    priority: input.priority,
+    start_date: input.startDate || null,
+    due_date: input.dueDate || null,
+    domain_id: input.domainId || null,
+    sprint_id: input.sprintId || null,
+  };
+  const body = JSON.stringify(fields);
+  if (!saved.id) {
+    const { data, error } = await supabase.from("tasks")
+      .upsert({ ...fields, id: saved.createId ??= crypto.randomUUID(), project_id: projectId, reporter_id: currentUserId },
+        { onConflict: "id", ignoreDuplicates: true })
+      .select("id").maybeSingle();
+    if (error) throw error;
+    saved.id = data?.id ?? saved.createId;
+    if (data) saved.body = body;
+  }
+  if (saved.body !== body) {
+    const { error } = await supabase.from("tasks").update(fields)
+      .eq("project_id", projectId).eq("id", saved.id).select("id").single();
+    if (error) throw error;
+    saved.body = body;
+  }
 
   await syncAttachments(
     supabase,
-    { projectId, targetType: "task", targetId: taskId, uploadedBy: currentUserId },
+    { projectId, targetType: "task", targetId: saved.id, uploadedBy: currentUserId },
     input.attachments,
-    pendingFiles
+    pendingFiles,
+    saved.knownAttachments
   );
 }
 
-export async function deleteTask(supabase: Client, taskId: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "task", taskId);
-  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
+export async function deleteTask(supabase: Client, projectId: string, id: string): Promise<void> {
+  await deleteAttachmentsForTarget(supabase, "task", id, projectId);
+  const { error } = await supabase.from("tasks").delete()
+    .eq("project_id", projectId).eq("id", id).select("id").single();
   if (error) throw error;
 }
 
-export async function moveTaskStatus(supabase: Client, taskId: string, status: TaskStatus): Promise<void> {
-  const { error } = await supabase.from("tasks").update({ status }).eq("id", taskId);
+export async function moveTaskStatus(supabase: Client, projectId: string, id: string, status: TaskStatus): Promise<void> {
+  const { error } = await supabase.from("tasks").update({ status })
+    .eq("project_id", projectId).eq("id", id).select("id").single();
   if (error) throw error;
 }

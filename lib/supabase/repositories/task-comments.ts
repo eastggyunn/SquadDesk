@@ -8,7 +8,8 @@ type Client = SupabaseClient<Database>;
 
 /** 작성자(users) 행을 따로 조회해 붙인다 — chat.ts의 enrichMessages와 같은 이유(임베디드 select 미사용). */
 export async function enrichTaskComments(supabase: Client, rows: TaskCommentRow[]): Promise<TaskComment[]> {
-  const usersById = await fetchUsersById(supabase, rows.map((row) => row.author_id));
+  if (rows.length === 0) return [];
+  const usersById = await fetchUsersById(supabase, rows[0].project_id, rows.map((row) => row.author_id));
   return rows.map((row) =>
     mapTaskCommentRowToTaskComment({ ...row, author: row.author_id ? (usersById.get(row.author_id) ?? null) : null })
   );
@@ -48,7 +49,8 @@ export async function createTaskComment(
   return { ...mapTaskCommentRowToTaskComment({ ...data, author: null }), author: authorAssignee };
 }
 
-export async function deleteTaskComment(supabase: Client, commentId: string): Promise<void> {
-  const { error } = await supabase.from("task_comments").delete().eq("id", commentId);
+export async function deleteTaskComment(supabase: Client, projectId: string, taskId: string, commentId: string): Promise<void> {
+  const { error } = await supabase.from("task_comments").delete()
+    .eq("project_id", projectId).eq("task_id", taskId).eq("id", commentId).select("id").single();
   if (error) throw error;
 }

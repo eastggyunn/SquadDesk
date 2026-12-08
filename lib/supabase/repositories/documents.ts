@@ -52,25 +52,28 @@ export async function createDocument(
  */
 export async function updateDocumentContent(
   supabase: Client,
+  projectId: string,
   documentId: string,
   input: DocumentContentInput,
   expectedUpdatedAt: string,
   force = false
 ): Promise<ProjectDocument> {
-  let query = supabase.from("documents").update({ title: input.title, body: input.body }).eq("id", documentId);
+  let query = supabase.from("documents").update({ title: input.title, body: input.body })
+    .eq("project_id", projectId).eq("id", documentId);
   if (!force) query = query.eq("updated_at", expectedUpdatedAt);
   const { data, error } = await query.select("*").maybeSingle();
   if (error) throw error;
   if (data) return mapDocumentRowToDocument(data);
 
-  const latest = await supabase.from("documents").select("*").eq("id", documentId).maybeSingle();
+  const latest = await supabase.from("documents").select("*").eq("project_id", projectId).eq("id", documentId).maybeSingle();
   if (latest.error) throw latest.error;
   throw new DocumentConflictError(latest.data ? mapDocumentRowToDocument(latest.data) : null);
 }
 
 /** 하위 문서는 DB의 on delete set null로 최상위 문서가 된다. */
-export async function deleteDocument(supabase: Client, documentId: string): Promise<void> {
-  const { error } = await supabase.from("documents").delete().eq("id", documentId);
+export async function deleteDocument(supabase: Client, projectId: string, documentId: string): Promise<void> {
+  const { error } = await supabase.from("documents").delete()
+    .eq("project_id", projectId).eq("id", documentId).select("id").single();
   if (error) throw error;
 }
 

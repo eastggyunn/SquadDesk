@@ -40,7 +40,7 @@ export function useChatPresence(
   useEffect(() => {
     if (!projectId || !userId) return;
     const supabase = getBrowserSupabaseClient();
-    const realtime = supabase.channel(`chat-presence-${projectId}`, { config: { presence: { key: userId } } });
+    const realtime = supabase.channel(`chat-presence-${projectId}`, { config: { private: true, presence: { key: userId } } });
 
     realtime
       .on("presence", { event: "sync" }, () => {

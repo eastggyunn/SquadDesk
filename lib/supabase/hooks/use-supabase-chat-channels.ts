@@ -115,10 +115,11 @@ export function useSupabaseChatChannels(
   }
 
   async function renameChannel(channelId: string, name: string) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await chatRepo.renameChannel(supabase, channelId, name);
+      await chatRepo.renameChannel(supabase, projectId, channelId, name);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "채널 이름을 바꾸지 못했습니다.");
@@ -126,10 +127,11 @@ export function useSupabaseChatChannels(
   }
 
   async function archiveChannel(channelId: string) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await chatRepo.archiveChannel(supabase, channelId);
+      await chatRepo.archiveChannel(supabase, projectId, channelId);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "채널을 보관하지 못했습니다.");

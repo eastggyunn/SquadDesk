@@ -55,7 +55,7 @@ export function useSupabaseTaskComments(
       });
 
     const realtimeChannel = supabase
-      .channel(`task-comments-${taskId}-${crypto.randomUUID()}`)
+      .channel(`task-comments-${taskId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "task_comments", filter: `task_id=eq.${taskId}` },
@@ -104,9 +104,10 @@ export function useSupabaseTaskComments(
   }
 
   async function deleteComment(commentId: string) {
+    if (!projectId || !taskId) return;
     setError(null);
     try {
-      await commentsRepo.deleteTaskComment(getBrowserSupabaseClient(), commentId);
+      await commentsRepo.deleteTaskComment(getBrowserSupabaseClient(), projectId, taskId, commentId);
       setComments((prev) => prev.filter((comment) => comment.id !== commentId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "댓글을 삭제하지 못했습니다.");

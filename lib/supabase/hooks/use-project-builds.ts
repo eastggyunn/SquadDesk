@@ -61,7 +61,7 @@ export function useProjectBuilds(projectId: string | null): UseProjectBuildsResu
       timer = setTimeout(() => refetch({ silent: true }), 250);
     };
     const channel = supabase
-      .channel(`builds-${projectId}-${crypto.randomUUID()}`)
+      .channel(`builds-${projectId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "builds", filter: `project_id=eq.${projectId}` },

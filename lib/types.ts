@@ -28,6 +28,7 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   assignee: Assignee;
+  assigneeId?: string;
   startDate?: string;
   dueDate?: string;
   attachments?: Attachment[];

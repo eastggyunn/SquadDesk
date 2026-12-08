@@ -50,7 +50,7 @@ export function useBuildLinks(projectId: string | null): UseBuildLinksResult {
     if (!projectId) return;
     const supabase = getBrowserSupabaseClient();
     const channel = supabase
-      .channel(`build-links-${projectId}-${crypto.randomUUID()}`)
+      .channel(`build-links-${projectId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "build_links", filter: `project_id=eq.${projectId}` },

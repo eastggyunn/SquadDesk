@@ -7,6 +7,7 @@ import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
 import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import * as bugsRepo from "@/lib/supabase/repositories/bugs";
+import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { BugWriteInput } from "@/lib/supabase/repositories/bugs";
 
 export type { BugWriteInput };
@@ -15,8 +16,7 @@ interface UseSupabaseBugsResult {
   bugs: Bug[];
   isLoading: boolean;
   error: string | null;
-  addBug: (input: BugWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
-  updateBug: (bugId: string, input: BugWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
+  saveBug: (input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
   deleteBug: (bugId: string) => Promise<void>;
   setBugStatus: (bugId: string, status: BugStatus) => Promise<void>;
 }
@@ -27,7 +27,7 @@ interface UseSupabaseBugsResult {
  * 미배정) 아무 것도 조회/쓰기하지 않는다. 보고자는 항상 현재 로그인 사용자로
  * 고정되고, 수정 화면에서는 바꿀 수 없다.
  *
- * addBug/updateBug는 실패 시 다시 던진다 — 호출부(BugForm)가 await로 잡아
+ * saveBug는 실패 시 다시 던진다 — 호출부(BugForm)가 await로 잡아
  * 폼을 닫지 않고 재시도할 수 있게 하기 위함이다.
  */
 const bugsCache = createProjectCache<Bug[]>();
@@ -69,39 +69,25 @@ export function useSupabaseBugs(projectId: string | null, reporterId: string | n
     refetch();
   }, [refetch]);
 
-  async function addBug(input: BugWriteInput, pendingFiles: Map<string, File>) {
-    if (!projectId || !reporterId) return;
+  async function saveBug(input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) {
+    if (!projectId || !reporterId) throw new Error("활성 프로젝트를 확인해주세요.");
     setError(null);
     try {
-      const supabase = getBrowserSupabaseClient();
-      await bugsRepo.createBug(supabase, projectId, reporterId, input, pendingFiles);
+      await bugsRepo.saveBug(getBrowserSupabaseClient(), projectId, reporterId, input, files, saved);
       await refetch();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "버그를 저장하지 못했습니다.";
-      setError(message);
-      throw err instanceof Error ? err : new Error(message);
-    }
-  }
-
-  async function updateBug(bugId: string, input: BugWriteInput, pendingFiles: Map<string, File>) {
-    if (!projectId || !reporterId) return;
-    setError(null);
-    try {
-      const supabase = getBrowserSupabaseClient();
-      await bugsRepo.updateBug(supabase, bugId, projectId, reporterId, input, pendingFiles);
-      await refetch();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "버그를 저장하지 못했습니다.";
-      setError(message);
-      throw err instanceof Error ? err : new Error(message);
+      const error = err instanceof Error ? err : new Error("버그를 저장하지 못했습니다.");
+      setError(error.message);
+      throw error;
     }
   }
 
   async function deleteBug(bugId: string) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await bugsRepo.deleteBug(supabase, bugId);
+      await bugsRepo.deleteBug(supabase, projectId, bugId);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "버그를 삭제하지 못했습니다.");
@@ -109,15 +95,16 @@ export function useSupabaseBugs(projectId: string | null, reporterId: string | n
   }
 
   async function setBugStatus(bugId: string, status: BugStatus) {
+    if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await bugsRepo.setBugStatus(supabase, bugId, status);
+      await bugsRepo.setBugStatus(supabase, projectId, bugId, status);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "버그 상태를 변경하지 못했습니다.");
     }
   }
 
-  return { bugs, isLoading, error, addBug, updateBug, deleteBug, setBugStatus };
+  return { bugs, isLoading, error, saveBug, deleteBug, setBugStatus };
 }

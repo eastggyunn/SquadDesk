@@ -111,7 +111,7 @@ export function useSupabaseChatMessages(
     let ignore = false;
 
     const realtimeChannel = supabase
-      .channel(`chat-messages-${channelId}`)
+      .channel(`chat-messages-${channelId}`, { config: { private: true } })
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "chat_messages", filter: `channel_id=eq.${channelId}` },
@@ -177,10 +177,11 @@ export function useSupabaseChatMessages(
   }
 
   const deleteMessage = useCallback(async (messageId: string) => {
+    if (!projectId || !channelId) return;
     setDeletingMessageIds((prev) => new Set(prev).add(messageId));
     setError(null);
     try {
-      await chatRepo.deleteMessage(getBrowserSupabaseClient(), messageId);
+      await chatRepo.deleteMessage(getBrowserSupabaseClient(), projectId, channelId, messageId);
       setMessages((prev) => prev.filter((message) => message.id !== messageId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "메시지를 삭제하지 못했습니다.");
@@ -191,7 +192,7 @@ export function useSupabaseChatMessages(
         return next;
       });
     }
-  }, []);
+  }, [projectId, channelId]);
 
   function retryRealtime() {
     setRealtimeError(null);

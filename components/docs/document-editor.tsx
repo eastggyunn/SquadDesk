@@ -23,6 +23,7 @@ type SaveState =
 
 interface DocumentEditorProps {
   document: ProjectDocument;
+  draftKey: string;
   onSave: (input: DocumentContentInput, expectedUpdatedAt: string, force?: boolean) => Promise<DocumentSaveResult>;
   onRequestDelete: () => void;
   /** 방금 만든 문서는 바로 쓸 수 있게 편집으로 연다. 기존 문서는 본문이 있으면 미리보기로. */
@@ -35,27 +36,47 @@ const normalize = (draft: DocumentContentInput): DocumentContentInput => ({
   body: draft.body,
 });
 
+type SavedContent = { content: DocumentContentInput; updatedAt: string };
+const localDrafts = new Map<string, { content: DocumentContentInput; base: SavedContent }>();
+
+export function discardDocumentDraft(key: string) {
+  localDrafts.delete(key);
+}
+
 /**
  * 문서 하나의 편집기. 문서를 바꾸면 key로 새로 그려진다.
  * 입력이 멈추면 자동 저장하고, 그 사이 다른 사람이 먼저 고쳤으면(낙관적 잠금) 자동 저장을 멈추고 고르게 한다.
  */
-export function DocumentEditor({ document, onSave, onRequestDelete, startInEdit = false }: DocumentEditorProps) {
+export function DocumentEditor({ document, draftKey, onSave, onRequestDelete, startInEdit = false }: DocumentEditorProps) {
   const indicatorId = useId();
-  const [mode, setMode] = useState<Mode>(startInEdit || !document.body ? "edit" : "preview");
-  const [draft, setDraft] = useState<DocumentContentInput>({ title: document.title, body: document.body });
-  const [saveState, setSaveState] = useState<SaveState>({ status: "saved" });
+  const remembered = localDrafts.get(draftKey);
+  const [mode, setMode] = useState<Mode>(remembered || startInEdit || !document.body ? "edit" : "preview");
+  const [draft, setDraft] = useState<DocumentContentInput>(remembered?.content ?? { title: document.title, body: document.body });
+  const [saveState, setSaveState] = useState<SaveState>({ status: remembered ? "dirty" : "saved" });
 
   // 저장 흐름은 렌더와 상관없이 최신 값을 봐야 해서 ref로 들고 있는다.
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const savedRef = useRef<{ content: DocumentContentInput; updatedAt: string }>({
+  const savedRef = useRef<SavedContent>(remembered?.base ?? {
     content: { title: document.title, body: document.body },
     updatedAt: document.updatedAt,
   });
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(false);
   const blockedRef = useRef(false); // 충돌 안내 중에는 자동 저장하지 않는다.
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
+
+  function updateDraft(content: DocumentContentInput) {
+    if (sameContent(normalize(content), savedRef.current.content) && !inFlightRef.current && !blockedRef.current) {
+      localDrafts.delete(draftKey);
+      setSaveState({ status: "saved" });
+    } else {
+      localDrafts.set(draftKey, { content, base: savedRef.current });
+    }
+    draftRef.current = content;
+    setDraft(content);
+  }
 
   async function save(force = false) {
     if (inFlightRef.current || (blockedRef.current && !force)) return;
@@ -66,19 +87,30 @@ export function DocumentEditor({ document, onSave, onRequestDelete, startInEdit 
     }
     inFlightRef.current = true;
     setSaveState({ status: "saving" });
-    const result = await onSaveRef.current(content, savedRef.current.updatedAt, force);
+    const base = savedRef.current;
+    const result = await onSaveRef.current(content, base.updatedAt, force).catch((): DocumentSaveResult => ({
+      status: "error", message: "문서를 저장하지 못했습니다.",
+    }));
     inFlightRef.current = false;
 
-    if (result.status === "saved") {
+    const saved = result.status === "saved" ? result.document
+      : result.status === "conflict" && result.latest && sameContent(result.latest, content) ? result.latest : null;
+    if (saved) {
       blockedRef.current = false;
-      savedRef.current = { content, updatedAt: result.document.updatedAt };
+      savedRef.current = { content, updatedAt: saved.updatedAt };
+      const pending = localDrafts.get(draftKey);
+      if (pending?.base === base) {
+        if (sameContent(normalize(pending.content), content)) localDrafts.delete(draftKey);
+        else localDrafts.set(draftKey, { ...pending, base: savedRef.current });
+      }
+      if (!mountedRef.current) return;
       // 저장하는 동안 더 입력했으면 이어서 한 번 더.
       if (!sameContent(normalize(draftRef.current), content)) void save();
       else setSaveState({ status: "saved" });
     } else if (result.status === "conflict") {
       blockedRef.current = true;
       setSaveState({ status: "conflict", latest: result.latest });
-    } else {
+    } else if (result.status === "error") {
       setSaveState({ status: "error", message: result.message });
     }
   }
@@ -92,12 +124,18 @@ export function DocumentEditor({ document, onSave, onRequestDelete, startInEdit 
     return () => window.clearTimeout(timer);
   }, [draft]);
 
-  // 다른 문서로 옮기거나 화면을 떠날 때 아직 저장 안 된 입력을 흘려보내지 않는다.
-  useEffect(() => () => void saveRef.current(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (localDrafts.has(draftKey)) void saveRef.current();
+    };
+  }, [draftKey]);
 
   function loadLatest(latest: ProjectDocument) {
     blockedRef.current = false;
     savedRef.current = { content: { title: latest.title, body: latest.body }, updatedAt: latest.updatedAt };
+    discardDocumentDraft(draftKey);
     setDraft({ title: latest.title, body: latest.body });
     setSaveState({ status: "saved" });
   }
@@ -165,7 +203,7 @@ export function DocumentEditor({ document, onSave, onRequestDelete, startInEdit 
 
       <input
         value={draft.title}
-        onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
+        onChange={(event) => updateDraft({ ...draftRef.current, title: event.target.value })}
         maxLength={DOCUMENT_TITLE_MAX_LENGTH}
         placeholder={UNTITLED}
         aria-label="문서 제목"
@@ -175,7 +213,7 @@ export function DocumentEditor({ document, onSave, onRequestDelete, startInEdit 
       {mode === "edit" ? (
         <textarea
           value={draft.body}
-          onChange={(event) => setDraft((prev) => ({ ...prev, body: event.target.value }))}
+          onChange={(event) => updateDraft({ ...draftRef.current, body: event.target.value })}
           placeholder="마크다운으로 작성하세요. ## 제목, - 목록, - [ ] 체크박스, | 표 | 를 쓸 수 있습니다."
           aria-label="문서 본문"
           spellCheck={false}

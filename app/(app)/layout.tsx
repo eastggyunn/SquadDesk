@@ -7,6 +7,7 @@ import { ContextPanelProvider } from "@/components/layout/context-panel";
 import { UploadLeaveGuard } from "@/components/layout/upload-leave-guard";
 import { LiveBackdrop } from "@/components/layout/live-backdrop";
 import { ProjectFromUrl } from "@/components/layout/project-from-url";
+import { ProjectContent } from "@/components/layout/project-content";
 import { CurrentUserProvider } from "@/components/providers/current-user-provider";
 import { getCurrentUser } from "@/lib/supabase/current-user";
 
@@ -37,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 canRestoreArchived={currentUser.projects.some((project) => project.role === "owner")}
               />
             )}
-            {children}
+            <ProjectContent>{children}</ProjectContent>
           </div>
         </main>
       </div>

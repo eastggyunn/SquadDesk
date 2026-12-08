@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { Task } from "@/lib/types";
 import type { TaskDraft } from "@/lib/store/tasks-store";
 import type { TaskFormValues } from "@/components/kanban/task-form-drawer";
@@ -13,8 +15,7 @@ interface UseTaskFormActionsArgs<T extends TaskFormState> {
   formState: T | null;
   setFormState: (state: T | null) => void;
   setIsDeleteConfirmOpen: (open: boolean) => void;
-  supabaseAddTask: (input: TaskWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
-  supabaseUpdateTask: (taskId: string, input: TaskWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
+  supabaseSaveTask: (input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
   supabaseDeleteTask: (taskId: string) => void;
   mockAddTask: (draft: TaskDraft) => void;
   mockUpdateTask: (taskId: string, draft: TaskDraft) => void;
@@ -32,13 +33,14 @@ export function useTaskFormActions<T extends TaskFormState>({
   formState,
   setFormState,
   setIsDeleteConfirmOpen,
-  supabaseAddTask,
-  supabaseUpdateTask,
+  supabaseSaveTask,
   supabaseDeleteTask,
   mockAddTask,
   mockUpdateTask,
   mockDeleteTask,
 }: UseTaskFormActionsArgs<T>) {
+  const savedRecords = useRef(new WeakMap<T, SavedAttachmentTarget>());
+
   async function handleFormSubmit(values: TaskFormValues) {
     if (supabaseMode) {
       const input: TaskWriteInput = {
@@ -53,11 +55,13 @@ export function useTaskFormActions<T extends TaskFormState>({
         sprintId: values.sprintId,
         attachments: values.attachments,
       };
-      if (formState?.mode === "edit" && formState.task) {
-        await supabaseUpdateTask(formState.task.id, input, values.pendingFiles);
-      } else {
-        await supabaseAddTask(input, values.pendingFiles);
-      }
+      if (!formState) return;
+      const saved = savedRecords.current.get(formState) ?? {
+        id: formState.task?.id,
+        knownAttachments: new Set(formState.task?.attachments?.map((attachment) => attachment.id)),
+      };
+      savedRecords.current.set(formState, saved);
+      await supabaseSaveTask(input, values.pendingFiles, saved);
       setFormState(null);
       return;
     }

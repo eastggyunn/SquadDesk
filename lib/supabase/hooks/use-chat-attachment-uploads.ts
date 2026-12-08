@@ -79,7 +79,7 @@ export function useChatAttachmentUploads(
     const supabase = getBrowserSupabaseClient();
 
     const realtimeChannel = supabase
-      .channel(`chat-attachments-${channelId}`)
+      .channel(`chat-attachments-${channelId}`, { config: { private: true } })
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "attachments", filter: `project_id=eq.${projectId}` },

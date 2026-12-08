@@ -32,7 +32,9 @@ export function isPlaceholderAssignee(assignee: Assignee): boolean {
   return assignee === UNASSIGNED || assignee === UNKNOWN_USER;
 }
 
-export function mapUserRowToAssignee(user: UserRow | null | undefined, fallback: Assignee): Assignee {
+type DisplayUser = Pick<UserRow, "name" | "job_roles">;
+
+export function mapUserRowToAssignee(user: DisplayUser | null | undefined, fallback: Assignee): Assignee {
   if (!user) return fallback;
   return { name: user.name, role: user.job_roles[0] ?? "Team" };
 }
@@ -52,7 +54,7 @@ function mapAttachments(rows: AttachmentRow[]): Attachment[] | undefined {
 }
 
 export interface TaskRowWithRelations extends TaskRow {
-  assignee: UserRow | null;
+  assignee: DisplayUser | null;
   attachments: AttachmentRow[];
 }
 
@@ -64,6 +66,7 @@ export function mapTaskRowToTask(row: TaskRowWithRelations): Task {
     status: row.status,
     priority: row.priority,
     assignee: mapUserRowToAssignee(row.assignee, UNASSIGNED),
+    assigneeId: row.assignee_id ?? undefined,
     startDate: row.start_date ?? undefined,
     dueDate: row.due_date ?? undefined,
     attachments: mapAttachments(row.attachments),
@@ -73,7 +76,7 @@ export function mapTaskRowToTask(row: TaskRowWithRelations): Task {
 }
 
 export interface BugRowWithRelations extends BugRow {
-  reporter: UserRow | null;
+  reporter: DisplayUser | null;
   attachments: AttachmentRow[];
 }
 
@@ -94,7 +97,7 @@ export function mapBugRowToBug(row: BugRowWithRelations): Bug {
 }
 
 export interface ChatMessageRowWithRelations extends ChatMessageRow {
-  sender: UserRow | null;
+  sender: DisplayUser | null;
   attachments: AttachmentRow[];
 }
 
@@ -109,7 +112,7 @@ export function mapChatMessageRowToChatMessage(row: ChatMessageRowWithRelations)
   };
 }
 
-export function mapTaskCommentRowToTaskComment(row: TaskCommentRow & { author: UserRow | null }): TaskComment {
+export function mapTaskCommentRowToTaskComment(row: TaskCommentRow & { author: DisplayUser | null }): TaskComment {
   return {
     id: row.id,
     taskId: row.task_id,

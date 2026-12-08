@@ -68,17 +68,17 @@ export async function findChannelByName(
   return data ? mapChatChannelRowToChatChannel(data) : null;
 }
 
-export async function renameChannel(supabase: Client, channelId: string, name: string): Promise<void> {
-  const { error } = await supabase.from("chat_channels").update({ name }).eq("id", channelId);
+export async function renameChannel(supabase: Client, projectId: string, channelId: string, name: string): Promise<void> {
+  const { error } = await supabase.from("chat_channels").update({ name }).eq("project_id", projectId).eq("id", channelId).select("id").single();
   throwChannelWriteError(error);
 }
 
 /** 영구 삭제 대신 보관 처리한다 — 메시지 이력은 그대로 남는다. */
-export async function archiveChannel(supabase: Client, channelId: string): Promise<void> {
+export async function archiveChannel(supabase: Client, projectId: string, channelId: string): Promise<void> {
   const { error } = await supabase
     .from("chat_channels")
     .update({ archived_at: new Date().toISOString() })
-    .eq("id", channelId);
+    .eq("project_id", projectId).eq("id", channelId).select("id").single();
   if (error) throw error;
 }
 
@@ -95,7 +95,7 @@ async function enrichMessages(supabase: Client, rows: ChatMessageRow[]): Promise
   const messageIds = rows.map((row) => row.id);
 
   const [usersById, attachmentsByMessageId] = await Promise.all([
-    fetchUsersById(supabase, rows.map((row) => row.sender_id)),
+    fetchUsersById(supabase, rows[0].project_id, rows.map((row) => row.sender_id)),
     listAttachmentsForTargets(supabase, "chat_message", messageIds),
   ]);
 
@@ -126,7 +126,7 @@ export async function listMessages(supabase: Client, channelId: string): Promise
  * 별도 realtime 구독(use-chat-attachment-uploads.ts)이 채운다.
  */
 export async function enrichMessageRow(supabase: Client, row: ChatMessageRow): Promise<ChatMessage> {
-  const usersById = await fetchUsersById(supabase, [row.sender_id]);
+  const usersById = await fetchUsersById(supabase, row.project_id, [row.sender_id]);
   return mapChatMessageRowToChatMessage({
     ...row,
     sender: row.sender_id ? (usersById.get(row.sender_id) ?? null) : null,
@@ -178,9 +178,9 @@ export async function sendMessage(
  * 권한 경계는 chat_messages_delete_self RLS(활성 프로젝트의 본인 메시지만)이고,
  * RLS는 거부 대신 0행을 조용히 거르므로 삭제된 행이 없으면 오류로 바꾼다.
  */
-export async function deleteMessage(supabase: Client, messageId: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "chat_message", messageId);
-  const { data, error } = await supabase.from("chat_messages").delete().eq("id", messageId).select("id");
+export async function deleteMessage(supabase: Client, projectId: string, channelId: string, messageId: string): Promise<void> {
+  await deleteAttachmentsForTarget(supabase, "chat_message", messageId, projectId);
+  const { data, error } = await supabase.from("chat_messages").delete().eq("project_id", projectId).eq("channel_id", channelId).eq("id", messageId).select("id");
   if (error) throw error;
   if (!data || data.length === 0) {
     throw new Error("메시지를 삭제할 수 없습니다. 본인 메시지인지, 보관된 프로젝트가 아닌지 확인해주세요.");

@@ -11,6 +11,7 @@ interface ProjectHealthWidgetProps {
   tasks: Task[];
   bugs: Bug[];
   currentUserName: string;
+  currentUserId: string | null;
   isLoading: boolean;
   error: string | null;
 }
@@ -21,7 +22,7 @@ interface ProjectHealthWidgetProps {
  * 필드가 스키마에 없으므로 새로 만들지 않고 "목표일 정보 없음"으로 고정 표시한다.
  * 완료율은 (구)스프린트 요약 카드의 같은 계산과 중복이었으므로 이 카드로 합쳤다.
  */
-export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, error }: ProjectHealthWidgetProps) {
+export function ProjectHealthWidget({ tasks, bugs, currentUserName, currentUserId, isLoading, error }: ProjectHealthWidgetProps) {
   if (error) {
     return (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 md:p-6">
@@ -40,7 +41,7 @@ export function ProjectHealthWidget({ tasks, bugs, currentUserName, isLoading, e
 
   const { done, total, percent } = computeTaskCompletion(tasks);
   const openCriticalBugs = bugs.filter(isOpenCriticalBug).length;
-  const myOpenTasks = tasks.filter((task) => isMyOpenTask(task, currentUserName)).length;
+  const myOpenTasks = tasks.filter((task) => isMyOpenTask(task, currentUserName, currentUserId)).length;
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 md:p-6">

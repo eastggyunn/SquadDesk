@@ -20,7 +20,7 @@ const GUEST_VALUE: CurrentUserContextValue = {
   email: null,
   isGuest: false,
   assignee: { name: "나", role: "PM" },
-  profile: { avatarUrl: null, statusMessage: null, jobRoles: [] },
+  profile: { avatarUrl: null, avatarPath: null, statusMessage: null, jobRoles: [] },
   projects: [],
 };
 

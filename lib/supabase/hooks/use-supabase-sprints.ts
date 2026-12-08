@@ -63,9 +63,10 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
   }
 
   async function updateSprint(sprintId: string, input: sprintsRepo.SprintWriteInput) {
+    if (!projectId) return false;
     setError(null);
     try {
-      const sprint = await sprintsRepo.updateSprint(getBrowserSupabaseClient(), sprintId, input);
+      const sprint = await sprintsRepo.updateSprint(getBrowserSupabaseClient(), projectId, sprintId, input);
       setSprints((prev) =>
         prev.map((item) => (item.id === sprintId ? sprint : item)).sort(compareSprints)
       );
@@ -77,9 +78,10 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
   }
 
   async function removeSprint(sprintId: string) {
+    if (!projectId) return false;
     setError(null);
     try {
-      await sprintsRepo.deleteSprint(getBrowserSupabaseClient(), sprintId);
+      await sprintsRepo.deleteSprint(getBrowserSupabaseClient(), projectId, sprintId);
       setSprints((prev) => prev.filter((item) => item.id !== sprintId));
       return true;
     } catch (err) {
@@ -90,6 +92,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
 
   // 소속 작업 날짜는 작업 훅이 tasks realtime으로 받아 다시 읽는다.
   async function shiftSprints(fromSprintId: string, days: number, withTasks: boolean) {
+    if (!projectId || !sprints.some((sprint) => sprint.id === fromSprintId)) return false;
     setError(null);
     try {
       const shifted = await sprintsRepo.shiftSprints(getBrowserSupabaseClient(), fromSprintId, days, withTasks);

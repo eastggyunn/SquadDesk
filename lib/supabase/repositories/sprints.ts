@@ -41,10 +41,11 @@ export async function createSprint(supabase: Client, projectId: string, input: S
   return mapSprintRowToSprint(data);
 }
 
-export async function updateSprint(supabase: Client, sprintId: string, input: SprintWriteInput): Promise<Sprint> {
+export async function updateSprint(supabase: Client, projectId: string, sprintId: string, input: SprintWriteInput): Promise<Sprint> {
   const { data, error } = await supabase
     .from("sprints")
     .update({ name: input.name, start_date: input.startDate, end_date: input.endDate })
+    .eq("project_id", projectId)
     .eq("id", sprintId)
     .select("*")
     .single();
@@ -69,7 +70,7 @@ export async function shiftSprints(
 }
 
 /** 스프린트를 지우면 DB의 on delete set null로 소속 작업은 백로그가 된다. */
-export async function deleteSprint(supabase: Client, sprintId: string): Promise<void> {
-  const { error } = await supabase.from("sprints").delete().eq("id", sprintId);
+export async function deleteSprint(supabase: Client, projectId: string, sprintId: string): Promise<void> {
+  const { error } = await supabase.from("sprints").delete().eq("project_id", projectId).eq("id", sprintId).select("id").single();
   if (error) throw error;
 }

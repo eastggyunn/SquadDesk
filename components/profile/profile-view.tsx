@@ -38,6 +38,7 @@ export function ProfileView() {
   const [jobRoles, setJobRoles] = useState<JobRole[]>(currentUser.profile.jobRoles);
   const [statusMessage, setStatusMessage] = useState(currentUser.profile.statusMessage ?? "");
   const [avatarUrl, setAvatarUrl] = useState(currentUser.profile.avatarUrl);
+  const [avatarPath, setAvatarPath] = useState(currentUser.profile.avatarPath);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -48,7 +49,7 @@ export function ProfileView() {
     trimmedName !== currentUser.assignee.name ||
     jobRoles.join() !== currentUser.profile.jobRoles.join() ||
     statusMessage.trim() !== (currentUser.profile.statusMessage ?? "") ||
-    avatarUrl !== currentUser.profile.avatarUrl;
+    avatarPath !== currentUser.profile.avatarPath;
 
   function toggleRole(role: JobRole) {
     // 표시 순서는 늘 JOB_ROLES 순서로 맞춘다 — 첫 직군이 대표 직군(assignee.role)이 된다.
@@ -66,7 +67,9 @@ export function ProfileView() {
     setIsUploading(true);
     setMessage(null);
     try {
-      setAvatarUrl(await uploadAvatar(getBrowserSupabaseClient(), currentUser.id, file));
+      const avatar = await uploadAvatar(getBrowserSupabaseClient(), currentUser.id, file);
+      setAvatarUrl(avatar.url);
+      setAvatarPath(avatar.path);
     } catch {
       setMessage({ tone: "error", text: "사진을 올리지 못했어요. PNG·JPG·WEBP·GIF인지 확인해 주세요." });
     } finally {
@@ -84,7 +87,7 @@ export function ProfileView() {
         name: trimmedName,
         jobRoles,
         statusMessage: statusMessage.trim() || null,
-        avatarUrl,
+        avatarPath,
       });
       setMessage({ tone: "ok", text: "저장했어요." });
       // 이름·사진은 서버 레이아웃이 내려 주는 값이라 새로 받아 와야 레일·멤버 화면에 반영된다.
@@ -99,7 +102,7 @@ export function ProfileView() {
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <form onSubmit={handleSubmit}>
-        <Card title="프로필" description="팀원에게 보이는 사진·이름·직군·상태 메시지예요.">
+        <Card title="프로필" description="이름·직군·상태 메시지는 팀원이 볼 수 있고, 사진은 본인에게 표시돼요.">
           {!canEdit && (
             <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
               데모 모드에서는 프로필을 저장할 수 없어요.
@@ -119,11 +122,11 @@ export function ProfileView() {
                   <Camera className="h-3.5 w-3.5" />
                   {isUploading ? "올리는 중..." : "사진 바꾸기"}
                 </button>
-                {avatarUrl && (
+                {avatarPath && (
                   <button
                     type="button"
                     disabled={!canEdit}
-                    onClick={() => setAvatarUrl(null)}
+                    onClick={() => { setAvatarPath(null); setAvatarUrl(null); }}
                     title="사진 지우기"
                     className="rounded-lg border border-zinc-800 px-2 text-zinc-500 transition-[transform,color] duration-150 hover:text-red-400 motion-control-press"
                   >

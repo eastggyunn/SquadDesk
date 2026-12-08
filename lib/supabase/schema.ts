@@ -36,6 +36,15 @@ export type UserRow = {
   updated_at: string;
 };
 
+export type NotificationDigestBatchRow = {
+  id: string;
+  notification_ids: string[];
+  created_at: string;
+  lease_until: string | null;
+  attempted_at: string | null;
+  payload_hash: string | null;
+};
+
 export type ProjectRow = {
   id: string;
   name: string;
@@ -417,6 +426,7 @@ export type Database = {
       tasks: Table<TaskRow>;
       task_comments: Table<TaskCommentRow>;
       notifications: Table<NotificationRow>;
+      notification_digest_batches: Table<NotificationDigestBatchRow>;
       notification_preferences: Table<NotificationPreferencesRow>;
       bugs: Table<BugRow>;
       chat_channels: Table<ChatChannelRow>;
@@ -428,7 +438,7 @@ export type Database = {
         storage_path: string;
       }>;
       asset_categories: Table<AssetCategoryRow>;
-      asset_syncs: Table<AssetSyncRow>;
+      asset_syncs: Table<AssetSyncRow & { project_id: string }>;
       github_installations: Table<GitHubInstallationRow>;
       github_installation_access: Table<GitHubInstallationAccessRow>;
       project_repositories: Table<ProjectRepositoryRow>;
@@ -439,6 +449,11 @@ export type Database = {
       latest_asset_syncs: View<AssetSyncRow>;
     };
     Functions: {
+      claim_notification_digest_batch: { Args: { p_ids: string[] }; Returns: NotificationDigestBatchRow[] };
+      finish_notification_digest_batch: {
+        Args: { p_id: string; p_sent_ids: string[]; p_lease_until: string };
+        Returns: boolean;
+      };
       // 00000000000032_undated_sprints.sql — 일정 일괄 이동(스프린트 + 선택적으로 소속 작업). 옮긴 스프린트 행을 돌려준다.
       shift_sprints: {
         Args: { p_from_sprint_id: string; p_days: number; p_with_tasks: boolean };
@@ -467,6 +482,10 @@ export type Database = {
       list_project_members: {
         Args: { p_project_id: string };
         Returns: ProjectMemberDetailRow[];
+      };
+      list_project_display_users: {
+        Args: { p_project_id: string; p_user_ids: string[] };
+        Returns: Pick<UserRow, "id" | "name" | "job_roles">[];
       };
       list_project_invitations: {
         Args: { p_project_id: string };

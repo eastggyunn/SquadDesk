@@ -2,10 +2,10 @@ import type { Bug, Task } from "./types";
 
 /**
  * MyTasksWidget과 ProjectHealthWidget이 공유하는 "내 미완료 작업" 정의.
- * Task.assignee엔 user id가 없어 이름으로 판별한다(기존 MyTasksWidget 로직 그대로).
+ * 실데이터에서는 담당자 ID를, 데모에서는 목업의 이름을 사용한다.
  */
-export function isMyOpenTask(task: Task, myName: string): boolean {
-  return task.assignee.name === myName && task.status !== "Done";
+export function isMyOpenTask(task: Task, myName: string, myId: string | null): boolean {
+  return task.status !== "Done" && (myId ? task.assigneeId === myId : task.assignee.name === myName);
 }
 
 /** CriticalBugsWidget과 ProjectHealthWidget이 공유하는 "열린 치명적 버그" 정의. */

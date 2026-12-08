@@ -104,7 +104,7 @@ export function useNotifications(
 
     const realtimeFilter = `user_id=eq.${userId}`;
     const realtimeChannel = supabase
-      .channel(`notifications-${userId}-${crypto.randomUUID()}`)
+      .channel(`notifications-${userId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: realtimeFilter }, async (payload) => {
         const version = refreshVersionRef.current;
         refreshUnreadCount();

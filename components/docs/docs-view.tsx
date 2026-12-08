@@ -15,7 +15,7 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { primaryButton } from "@/components/ui/button-styles";
 import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
 import { DocsPanel } from "./docs-panel";
-import { DocumentEditor } from "./document-editor";
+import { discardDocumentDraft, DocumentEditor } from "./document-editor";
 import { NewDocumentModal } from "./new-document-modal";
 import { DocumentTasksSection } from "./document-tasks-section";
 
@@ -44,6 +44,7 @@ export function DocsView() {
   const requestedId = searchParams.get("doc");
   const selected = documents.find((doc) => doc.id === requestedId) ?? tree[0]?.document ?? null;
   const pendingDelete = documents.find((doc) => doc.id === pendingDeleteId) ?? null;
+  const draftKey = (id: string) => `${userId ?? "demo"}:${projectId ?? "demo"}:${id}`;
 
   function select(documentId: string | null) {
     router.replace(documentId ? `${pathname}?doc=${documentId}` : pathname, { scroll: false });
@@ -64,7 +65,10 @@ export function DocsView() {
     if (!pendingDeleteId) return;
     const removed = await removeDocument(pendingDeleteId);
     setPendingDeleteId(null);
-    if (removed && selected?.id === pendingDeleteId) select(null);
+    if (removed) {
+      discardDocumentDraft(draftKey(pendingDeleteId));
+      if (selected?.id === pendingDeleteId) select(null);
+    }
   }
 
   // 활성 프로젝트는 localStorage에서 마운트 후에 정해진다 — 그 전에 "프로젝트 없음"이 번쩍이지 않게 기다린다.
@@ -95,6 +99,7 @@ export function DocsView() {
           <DocumentEditor
             key={selected.id}
             document={selected}
+            draftKey={draftKey(selected.id)}
             onSave={(input, expectedUpdatedAt, force) => saveDocument(selected.id, input, expectedUpdatedAt, force)}
             onRequestDelete={() => setPendingDeleteId(selected.id)}
             startInEdit={selected.id === createdId}

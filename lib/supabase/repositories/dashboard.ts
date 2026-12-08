@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Assignee, Bug, Task } from "@/lib/types";
-import type { AssetSyncRow, AttachmentRow, BugRow, ChatMessageRow, Database, TaskRow, UserRow } from "../schema";
+import type { AssetSyncRow, AttachmentRow, BugRow, ChatMessageRow, Database, TaskRow } from "../schema";
 import { mapUserRowToAssignee } from "../mappers";
 import { enrichTasks } from "./tasks";
 import { enrichBugs } from "./bugs";
+
+import { fetchUsersById } from "./users";
 
 type Client = SupabaseClient<Database>;
 
@@ -133,12 +135,7 @@ async function buildActivityEntries(
     )
   );
 
-  const usersResult =
-    authorIds.length > 0
-      ? await supabase.from("users").select("*").in("id", authorIds)
-      : { data: [] as UserRow[], error: null };
-  if (usersResult.error) throw usersResult.error;
-  const usersById = new Map((usersResult.data ?? []).map((row) => [row.id, row]));
+  const usersById = await fetchUsersById(supabase, projectId, authorIds);
 
   const author = (userId: string | null) => mapUserRowToAssignee(userId ? usersById.get(userId) : null, UNKNOWN_USER);
 

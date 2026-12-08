@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { Assignee, Bug } from "@/lib/types";
 import type { BugDraft } from "@/lib/store/bugs-store";
 import type { BugFormValues } from "@/components/bugs/bug-form-drawer";
@@ -14,8 +16,7 @@ interface UseBugFormActionsArgs<T extends BugFormState> {
   setFormState: (state: T | null) => void;
   setIsDeleteConfirmOpen: (open: boolean) => void;
   currentUserAssignee: Assignee;
-  supabaseAddBug: (input: BugWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
-  supabaseUpdateBug: (bugId: string, input: BugWriteInput, pendingFiles: Map<string, File>) => Promise<void>;
+  supabaseSaveBug: (input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
   supabaseDeleteBug: (bugId: string) => void;
   mockAddBug: (draft: BugDraft, reporter: Assignee) => void;
   mockUpdateBug: (bugId: string, draft: BugDraft) => void;
@@ -33,13 +34,14 @@ export function useBugFormActions<T extends BugFormState>({
   setFormState,
   setIsDeleteConfirmOpen,
   currentUserAssignee,
-  supabaseAddBug,
-  supabaseUpdateBug,
+  supabaseSaveBug,
   supabaseDeleteBug,
   mockAddBug,
   mockUpdateBug,
   mockDeleteBug,
 }: UseBugFormActionsArgs<T>) {
+  const savedRecords = useRef(new WeakMap<T, SavedAttachmentTarget>());
+
   async function handleFormSubmit(values: BugFormValues) {
     if (supabaseMode) {
       const input: BugWriteInput = {
@@ -52,11 +54,13 @@ export function useBugFormActions<T extends BugFormState>({
         taskId: values.taskId,
         attachments: values.attachments,
       };
-      if (formState?.mode === "edit" && formState.bug) {
-        await supabaseUpdateBug(formState.bug.id, input, values.pendingFiles);
-      } else {
-        await supabaseAddBug(input, values.pendingFiles);
-      }
+      if (!formState) return;
+      const saved = savedRecords.current.get(formState) ?? {
+        id: formState.bug?.id,
+        knownAttachments: new Set(formState.bug?.attachments?.map((attachment) => attachment.id)),
+      };
+      savedRecords.current.set(formState, saved);
+      await supabaseSaveBug(input, values.pendingFiles, saved);
       setFormState(null);
       return;
     }

@@ -8,6 +8,7 @@ import {
   connectRepository,
   listConnectableRepositories,
   listRepositoryWorkflowOptions,
+  retryRepositoryImport,
   startGitHubInstall,
   type ConnectableRepository,
   type RepositoryWorkflow,
@@ -26,10 +27,10 @@ interface ConnectRepositoryModalProps {
   installations: GitHubInstallationRow[];
   /** 설치 콜백에서 막 돌아왔을 때 그 계정으로 바로 저장소 선택을 연다. */
   initialInstallationId: number | null;
-  /** 이 프로젝트에 이미 연결된(해제되지 않은) 저장소 id — 목록에서 비활성 처리한다. */
+  /** 이 프로젝트에 이미 연결된 저장소는 최근 빌드 가져오기를 다시 실행할 수 있다. */
   connectedRepoIds: number[];
   onClose: () => void;
-  onConnected: (importedBuilds: number) => void;
+  onConnected: (importedBuilds: number, importError?: string, retry?: boolean) => void;
 }
 
 const STEPS = ["account", "repository", "settings"] as const;
@@ -70,6 +71,7 @@ function ConnectRepositoryModalContent({
   const [repository, setRepository] = useState<ConnectableRepository | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     if (installationId === null) return;
@@ -94,6 +96,21 @@ function ConnectRepositoryModalContent({
     } else {
       setError(result.error);
       setIsRedirecting(false);
+    }
+  }
+
+  async function retryImport(repoId: number) {
+    if (installationId === null || retrying) return;
+    setRetrying(true);
+    setError(null);
+    try {
+      const result = await retryRepositoryImport(projectId, installationId, repoId);
+      if (result.ok) onConnected(result.importedBuilds, undefined, true);
+      else setError(result.error);
+    } catch {
+      setError("최근 빌드를 가져오지 못했습니다. 다시 시도해주세요.");
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -210,15 +227,15 @@ function ConnectRepositoryModalContent({
                           <li key={repo.id}>
                             <button
                               type="button"
-                              disabled={isConnected}
-                              onClick={() => setRepository(repo)}
+                              disabled={retrying}
+                              onClick={() => isConnected ? void retryImport(repo.id) : setRepository(repo)}
                               className="flex w-full items-center justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
                                 {repo.isPrivate && <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
                                 <span className="truncate">{repo.fullName}</span>
                               </span>
-                              {isConnected && <span className="shrink-0 text-xs text-zinc-500">이미 연결됨</span>}
+                              {isConnected && <span className="shrink-0 text-xs text-zinc-400">최근 빌드 다시 가져오기</span>}
                             </button>
                           </li>
                         );
@@ -269,7 +286,7 @@ function RepositorySettingsForm({
   repository: ConnectableRepository;
   onBack: () => void;
   onError: (message: string | null) => void;
-  onConnected: (importedBuilds: number) => void;
+  onConnected: ConnectRepositoryModalProps["onConnected"];
 }) {
   const [workflows, setWorkflows] = useState<RepositoryWorkflow[] | null>(null);
   const [filters, setFilters] = useState<RepositoryFilterValues>({
@@ -315,7 +332,11 @@ function RepositorySettingsForm({
       branchFilter: filters.branch,
     });
     if (result.ok) {
-      onConnected(result.importedBuilds);
+      onConnected(result.importedBuilds, result.importError);
+      if (result.importError) {
+        onBack();
+        onError(`저장소를 연결했습니다. 최근 빌드 가져오기 실패: ${result.importError}`);
+      }
     } else {
       onError(result.error);
       setIsSubmitting(false);

@@ -30,8 +30,14 @@ async function fetchColumnById(
  */
 export async function enrichNotifications(supabase: Client, rows: NotificationRow[]): Promise<AppNotification[]> {
   if (rows.length === 0) return [];
-  const [usersById, taskTitles, bugTitles, channelNames, comments, messages, buildNames] = await Promise.all([
-    fetchUsersById(supabase, rows.map((row) => row.actor_id)),
+  const projects = new Map<string, NotificationRow[]>();
+  for (const row of rows) {
+    const project = projects.get(row.project_id);
+    if (project) project.push(row);
+    else projects.set(row.project_id, [row]);
+  }
+  const [usersByProject, taskTitles, bugTitles, channelNames, comments, messages, buildNames] = await Promise.all([
+    Promise.all(Array.from(projects, async ([id, project]) => [id, await fetchUsersById(supabase, id, project.map((row) => row.actor_id))] as const)),
     fetchColumnById(supabase, "tasks", "title", rows.map((row) => row.task_id)),
     fetchColumnById(supabase, "bugs", "title", rows.map((row) => row.bug_id)),
     fetchColumnById(supabase, "chat_channels", "name", rows.map((row) => row.channel_id)),
@@ -40,6 +46,8 @@ export async function enrichNotifications(supabase: Client, rows: NotificationRo
     fetchColumnById(supabase, "builds", "name", rows.map((row) => row.build_id)),
   ]);
 
+  const displayUsers = new Map(usersByProject);
+
   return rows.map((row) => {
     const content =
       (row.comment_id && comments.get(row.comment_id)) || (row.message_id && messages.get(row.message_id)) || null;
@@ -47,7 +55,7 @@ export async function enrichNotifications(supabase: Client, rows: NotificationRo
       id: row.id,
       kind: row.kind,
       projectId: row.project_id,
-      actorName: (row.actor_id && usersById.get(row.actor_id)?.name) || null,
+      actorName: (row.actor_id && displayUsers.get(row.project_id)?.get(row.actor_id)?.name) || null,
       taskId: row.task_id,
       taskTitle: (row.task_id && taskTitles.get(row.task_id)) || null,
       bugId: row.bug_id,

@@ -60,8 +60,8 @@ export async function findWorkDomainByLabel(
   return data ? mapWorkDomainRowToWorkDomain(data) : null;
 }
 
-export async function deleteWorkDomain(supabase: Client, domainId: string): Promise<void> {
-  const { error } = await supabase.from("work_domains").delete().eq("id", domainId);
+export async function deleteWorkDomain(supabase: Client, projectId: string, domainId: string): Promise<void> {
+  const { error } = await supabase.from("work_domains").delete().eq("project_id", projectId).eq("id", domainId).select("id").single();
   if (error) throw error;
 }
 
@@ -70,9 +70,10 @@ export async function deleteWorkDomain(supabase: Client, domainId: string): Prom
  * 없이 부분 컬럼만 보내면 충돌 시에도 제약 위반 여지가 있어(PostgREST가 INSERT ...
  * ON CONFLICT 문을 만드는 방식과 얽힘) 안전하게 행별 update를 병렬로 보낸다.
  */
-export async function reorderWorkDomains(supabase: Client, orderedIds: string[]): Promise<void> {
+export async function reorderWorkDomains(supabase: Client, projectId: string, orderedIds: string[]): Promise<void> {
   const results = await Promise.all(
-    orderedIds.map((id, index) => supabase.from("work_domains").update({ sort_order: index }).eq("id", id))
+    orderedIds.map((id, index) => supabase.from("work_domains").update({ sort_order: index })
+      .eq("project_id", projectId).eq("id", id).select("id").single())
   );
   const failed = results.find((result) => result.error);
   if (failed?.error) throw failed.error;

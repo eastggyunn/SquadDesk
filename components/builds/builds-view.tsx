@@ -219,10 +219,12 @@ export function BuildsView() {
         initialInstallationId={modalInstallationId}
         connectedRepoIds={activeRepositories.map((repo) => repo.repo_id)}
         onClose={() => setIsModalOpen(false)}
-        onConnected={(importedBuilds) => {
-          setIsModalOpen(false);
+        onConnected={(importedBuilds, importError, retry) => {
+          if (!importError) setIsModalOpen(false);
           setConnectedMessage(
-            importedBuilds > 0
+            importError ? "저장소를 연결했습니다. 최근 빌드 가져오기를 다시 시도할 수 있습니다."
+              : retry ? `최근 빌드 확인을 마쳤습니다. 새 빌드 ${importedBuilds}개를 가져왔습니다.`
+              : importedBuilds > 0
               ? `저장소를 연결했습니다. 최근 빌드 ${importedBuilds}개를 가져왔습니다.`
               : "저장소를 연결했습니다. 다음 빌드부터 자동으로 올라옵니다."
           );

@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Attachment, Bug, BugSeverity, BugStatus } from "@/lib/types";
-import type { BugRow, Database, UserRow } from "../schema";
+import type { BugRow, Database } from "../schema";
 import { mapBugRowToBug } from "../mappers";
-import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments } from "./attachments";
+import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
+
+import { fetchUsersById } from "./users";
 
 type Client = SupabaseClient<Database>;
 
@@ -14,24 +16,14 @@ type Client = SupabaseClient<Database>;
 export async function enrichBugs(supabase: Client, rows: BugRow[]): Promise<Bug[]> {
   if (rows.length === 0) return [];
 
-  const reporterIds = Array.from(
-    new Set(rows.map((row) => row.reporter_id).filter((id): id is string => Boolean(id)))
-  );
-
-  const [userRowsResult, attachmentsByBugId] = await Promise.all([
-    reporterIds.length > 0
-      ? supabase.from("users").select("*").in("id", reporterIds)
-      : Promise.resolve({ data: [] as UserRow[], error: null }),
+  const [usersById, attachmentsByBugId] = await Promise.all([
+    fetchUsersById(supabase, rows[0].project_id, rows.map((row) => row.reporter_id)),
     listAttachmentsForTargets(
       supabase,
       "bug",
       rows.map((row) => row.id)
     ),
   ]);
-  if (userRowsResult.error) throw userRowsResult.error;
-
-  const usersById = new Map<string, UserRow>();
-  for (const user of userRowsResult.data ?? []) usersById.set(user.id, user);
 
   return rows.map((row) =>
     mapBugRowToBug({
@@ -74,75 +66,58 @@ export interface BugWriteInput {
   attachments: Attachment[];
 }
 
-export async function createBug(
+export async function saveBug(
   supabase: Client,
-  projectId: string,
-  reporterId: string,
-  input: BugWriteInput,
-  pendingFiles: Map<string, File>
-): Promise<void> {
-  const { data, error } = await supabase
-    .from("bugs")
-    .insert({
-      project_id: projectId,
-      reporter_id: reporterId,
-      title: input.title,
-      severity: input.severity,
-      location: input.location,
-      status: input.status,
-      reproduction_steps: input.reproductionSteps || null,
-      console_log: input.consoleLog || null,
-      task_id: input.taskId || null,
-    })
-    .select("id")
-    .single();
-  if (error) throw error;
-
-  await syncAttachments(
-    supabase,
-    { projectId, targetType: "bug", targetId: data.id, uploadedBy: reporterId },
-    input.attachments,
-    pendingFiles
-  );
-}
-
-export async function updateBug(
-  supabase: Client,
-  bugId: string,
   projectId: string,
   currentUserId: string,
   input: BugWriteInput,
-  pendingFiles: Map<string, File>
+  pendingFiles: Map<string, File>,
+  saved: SavedAttachmentTarget
 ): Promise<void> {
-  const { error } = await supabase
-    .from("bugs")
-    .update({
-      title: input.title,
-      severity: input.severity,
-      location: input.location,
-      status: input.status,
-      reproduction_steps: input.reproductionSteps || null,
-      console_log: input.consoleLog || null,
-      task_id: input.taskId || null,
-    })
-    .eq("id", bugId);
-  if (error) throw error;
+  const fields = {
+    title: input.title,
+    severity: input.severity,
+    location: input.location,
+    status: input.status,
+    reproduction_steps: input.reproductionSteps || null,
+    console_log: input.consoleLog || null,
+    task_id: input.taskId || null,
+  };
+  const body = JSON.stringify(fields);
+  if (!saved.id) {
+    const { data, error } = await supabase.from("bugs")
+      .upsert({ ...fields, id: saved.createId ??= crypto.randomUUID(), project_id: projectId, reporter_id: currentUserId },
+        { onConflict: "id", ignoreDuplicates: true })
+      .select("id").maybeSingle();
+    if (error) throw error;
+    saved.id = data?.id ?? saved.createId;
+    if (data) saved.body = body;
+  }
+  if (saved.body !== body) {
+    const { error } = await supabase.from("bugs").update(fields)
+      .eq("project_id", projectId).eq("id", saved.id).select("id").single();
+    if (error) throw error;
+    saved.body = body;
+  }
 
   await syncAttachments(
     supabase,
-    { projectId, targetType: "bug", targetId: bugId, uploadedBy: currentUserId },
+    { projectId, targetType: "bug", targetId: saved.id, uploadedBy: currentUserId },
     input.attachments,
-    pendingFiles
+    pendingFiles,
+    saved.knownAttachments
   );
 }
 
-export async function deleteBug(supabase: Client, bugId: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "bug", bugId);
-  const { error } = await supabase.from("bugs").delete().eq("id", bugId);
+export async function deleteBug(supabase: Client, projectId: string, id: string): Promise<void> {
+  await deleteAttachmentsForTarget(supabase, "bug", id, projectId);
+  const { error } = await supabase.from("bugs").delete()
+    .eq("project_id", projectId).eq("id", id).select("id").single();
   if (error) throw error;
 }
 
-export async function setBugStatus(supabase: Client, bugId: string, status: BugStatus): Promise<void> {
-  const { error } = await supabase.from("bugs").update({ status }).eq("id", bugId);
+export async function setBugStatus(supabase: Client, projectId: string, id: string, status: BugStatus): Promise<void> {
+  const { error } = await supabase.from("bugs").update({ status })
+    .eq("project_id", projectId).eq("id", id).select("id").single();
   if (error) throw error;
 }
