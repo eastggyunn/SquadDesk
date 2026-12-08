@@ -3,21 +3,16 @@
 import Link from "next/link";
 import { AlertTriangle, MapPin } from "lucide-react";
 import type { Bug } from "@/lib/types";
-import { SeverityBadge, SEVERITY_ORDER } from "@/components/bugs/severity-badge";
+import { SeverityBadge } from "@/components/bugs/severity-badge";
 import { ErrorAlert } from "@/components/ui/error-alert";
-import { isOpenCriticalBug } from "@/lib/dashboard-metrics";
 
 interface CriticalBugsWidgetProps {
-  bugs: Bug[];
+  bugs: Pick<Bug, "id" | "title" | "severity" | "location">[];
   isLoading: boolean;
   error: string | null;
 }
 
-export function CriticalBugsWidget({ bugs, isLoading, error }: CriticalBugsWidgetProps) {
-  const criticalBugs = bugs
-    .filter(isOpenCriticalBug)
-    .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-
+export function CriticalBugsWidget({ bugs: criticalBugs, isLoading, error }: CriticalBugsWidgetProps) {
   return (
     <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 md:p-5">
       <div className="flex items-center justify-between">

@@ -8,6 +8,8 @@ import { deleteAttachmentsForTarget, listAttachmentsForTargets } from "./attachm
 import { fetchUsersById } from "./users";
 
 type Client = SupabaseClient<Database>;
+export type SavedChatMessage = ChatMessage & { createdAt: string };
+export const CHAT_PAGE_SIZE = 50;
 
 /** Postgres 유니크 제약 위반(23505) — 같은 프로젝트에 이름이 겹치는 활성 채널이 이미 있을 때. */
 const UNIQUE_VIOLATION_CODE = "23505";
@@ -89,7 +91,7 @@ export async function archiveChannel(supabase: Client, projectId: string, channe
  * attachments.ts가 작업/버그 첨부에도 쓰는 동일한 배치 조회 함수를 재사용한다.
  * 두 조회는 서로 무관하므로 병렬로 실행한다.
  */
-async function enrichMessages(supabase: Client, rows: ChatMessageRow[]): Promise<ChatMessage[]> {
+async function enrichMessages(supabase: Client, rows: ChatMessageRow[]): Promise<SavedChatMessage[]> {
   if (rows.length === 0) return [];
 
   const messageIds = rows.map((row) => row.id);
@@ -108,14 +110,33 @@ async function enrichMessages(supabase: Client, rows: ChatMessageRow[]): Promise
   );
 }
 
-export async function listMessages(supabase: Client, channelId: string): Promise<ChatMessage[]> {
-  const { data, error } = await supabase
+export async function listMessages(
+  supabase: Client,
+  channelId: string,
+  cursor?: { message: SavedChatMessage; direction: "older" | "newer" }
+): Promise<SavedChatMessage[]> {
+  const ascending = cursor?.direction === "newer";
+  let query = supabase
     .from("chat_messages")
     .select("*")
     .eq("channel_id", channelId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending })
+    .order("id", { ascending })
+    .limit(CHAT_PAGE_SIZE);
+  if (cursor) {
+    const { createdAt, id } = cursor.message;
+    const comparison = ascending ? "gt" : "lt";
+    query = query.or(`created_at.${comparison}.${createdAt},and(created_at.eq.${createdAt},id.${comparison}.${id})`);
+  }
+  const { data, error } = await query;
   if (error) throw error;
-  return enrichMessages(supabase, data ?? []);
+  return enrichMessages(supabase, ascending ? data : data.reverse());
+}
+
+export async function refreshMessages(supabase: Client, channelId: string, ids: string[]): Promise<SavedChatMessage[]> {
+  const { data, error } = await supabase.from("chat_messages").select("*").eq("channel_id", channelId).in("id", ids);
+  if (error) throw error;
+  return enrichMessages(supabase, data);
 }
 
 /**
@@ -125,13 +146,9 @@ export async function listMessages(supabase: Client, channelId: string): Promise
  * attachments 조회를 건너뛴다. 뒤이어 도착하는 첨부는 attachments 테이블의
  * 별도 realtime 구독(use-chat-attachment-uploads.ts)이 채운다.
  */
-export async function enrichMessageRow(supabase: Client, row: ChatMessageRow): Promise<ChatMessage> {
-  const usersById = await fetchUsersById(supabase, row.project_id, [row.sender_id]);
-  return mapChatMessageRowToChatMessage({
-    ...row,
-    sender: row.sender_id ? (usersById.get(row.sender_id) ?? null) : null,
-    attachments: [],
-  });
+export async function enrichMessageRow(supabase: Client, row: ChatMessageRow): Promise<SavedChatMessage> {
+  const [message] = await enrichMessages(supabase, [row]);
+  return message;
 }
 
 /**
@@ -147,7 +164,7 @@ export async function sendMessage(
   senderAssignee: Assignee,
   content: string,
   mentionedUserIds: string[] = []
-): Promise<ChatMessage> {
+): Promise<SavedChatMessage> {
   const { data, error } = await supabase
     .from("chat_messages")
     .insert({
@@ -167,6 +184,7 @@ export async function sendMessage(
     author: senderAssignee,
     content: data.content,
     timestamp: formatChatTimestamp(new Date(data.created_at)),
+    createdAt: data.created_at,
     senderId,
   };
 }

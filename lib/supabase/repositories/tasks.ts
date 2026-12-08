@@ -41,13 +41,21 @@ export async function enrichTasks(supabase: Client, rows: TaskRow[]): Promise<Ta
 }
 
 export async function listTasks(supabase: Client, projectId: string): Promise<Task[]> {
-  const { data, error } = await supabase
-    .from("tasks")
-    .select("*")
-    .eq("project_id", projectId)
-    .order("created_at", { ascending: true });
-  if (error) throw error;
-  return enrichTasks(supabase, data ?? []);
+  const pageSize = 100;
+  const pages: { row: TaskRow; item: Task }[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    let query = supabase.from("tasks").select("*").eq("project_id", projectId).order("id").limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    const items = await enrichTasks(supabase, data);
+    pages.push(...data.map((row, index) => ({ row, item: items[index] })));
+    if (data.length < pageSize) break;
+    afterId = data[data.length - 1].id;
+  }
+  return pages.sort(({ row: a }, { row: b }) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+    .map(({ item }) => item);
 }
 
 export interface TaskWriteInput {

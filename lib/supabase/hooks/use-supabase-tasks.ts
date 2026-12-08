@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Task, TaskStatus } from "@/lib/types";
 import type { AttachmentRow } from "@/lib/supabase/schema";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -40,6 +40,8 @@ const tasksCache = createProjectCache<Task[]>();
 
 export function useSupabaseTasks(projectId: string | null, reporterId: string | null): UseSupabaseTasksResult {
   const [tasks, setTasks] = useState<Task[]>(() => (projectId ? (tasksCache.get(projectId) ?? []) : []));
+  const currentTasks = useRef(tasks);
+  currentTasks.current = tasks;
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,14 +94,22 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     };
     const filter = `project_id=eq.${projectId}`;
 
-    // 같은 화면에서 이 훅을 여러 번 써도(예: 버그 화면의 작업 연결) 채널 이름이 겹치지 않게 한다.
+    const tasksRef = currentTasks;
     const realtimeChannel = supabase
       .channel(`tasks-${projectId}-${crypto.randomUUID()}`, { config: { private: true } })
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter }, scheduleRefetch)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter }, (payload) => {
+        if (payload.eventType !== "DELETE") scheduleRefetch();
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "tasks" }, (payload) => {
+        if (tasksRef.current.some((task) => task.id === payload.old.id)) scheduleRefetch();
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "attachments", filter }, (payload) => {
-        // attachments는 REPLICA IDENTITY FULL(00000000000019)이라 DELETE의 old에도 target_type이 있다.
-        const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as AttachmentRow;
+        if (payload.eventType === "DELETE") return;
+        const row = payload.new as AttachmentRow;
         if (row.target_type === "task") scheduleRefetch();
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "attachments" }, (payload) => {
+        if (tasksRef.current.some((task) => task.attachments?.some(({ id }) => id === payload.old.id))) scheduleRefetch();
       })
       .subscribe((status) => {
         if (status !== "SUBSCRIBED") return;

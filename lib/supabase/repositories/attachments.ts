@@ -388,19 +388,22 @@ export async function listAttachmentsForTargets(
   const map = new Map<string, AttachmentRow[]>();
   if (targetIds.length === 0) return map;
 
-  const { data, error } = await supabase
-    .from("attachments")
-    .select("*")
-    .eq("target_type", targetType)
-    .in("target_id", targetIds);
-  if (error) throw error;
-
-  for (const row of data ?? []) {
-    const list = map.get(row.target_id);
-    if (list) list.push(row);
-    else map.set(row.target_id, [row]);
+  const pageSize = 500;
+  let afterId: string | undefined;
+  for (;;) {
+    let query = supabase.from("attachments").select("*").eq("target_type", targetType)
+      .in("target_id", targetIds).order("id").limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const row of data) {
+      const list = map.get(row.target_id);
+      if (list) list.push(row);
+      else map.set(row.target_id, [row]);
+    }
+    if (data.length < pageSize) return map;
+    afterId = data[data.length - 1].id;
   }
-  return map;
 }
 
 /** 제한 시간이 있는 signed URL을 받아 실제 파일 다운로드를 시작한다. */

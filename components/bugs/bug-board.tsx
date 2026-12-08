@@ -9,7 +9,6 @@ import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useSupabaseBugs } from "@/lib/supabase/hooks/use-supabase-bugs";
-import { useSupabaseTasks } from "@/lib/supabase/hooks/use-supabase-tasks";
 import { useBugFormActions } from "@/lib/hooks/use-bug-form-actions";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
@@ -40,13 +39,7 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
   const mockSetBugStatus = useBugsStore((state) => state.setBugStatus);
 
   const supabaseBugs = useSupabaseBugs(activeProjectId, currentUser.id);
-  // 버그를 특정 작업에 연결하는 select용 — 같은 활성 프로젝트의 작업 목록만 필요하므로 조회 훅을 그대로 재사용한다.
-  const supabaseTasksForLink = useSupabaseTasks(activeProjectId, null);
-
   const bugs = supabaseMode ? supabaseBugs.bugs : mockBugs;
-  const taskOptions = supabaseMode
-    ? supabaseTasksForLink.tasks.map((task) => ({ id: task.id, title: task.title }))
-    : undefined;
 
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("ALL");
@@ -157,7 +150,6 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         bug={formState?.bug}
-        taskOptions={taskOptions}
         projectId={supabaseMode ? activeProjectId : undefined}
         onClose={() => setFormState(null)}
         onSubmit={handleFormSubmit}

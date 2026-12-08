@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -122,6 +123,14 @@ export function ChatRoom({
   const isPinnedRef = useRef(true);
   const hasMessages = messages.length > 0;
   const messageContentRef = useRef<HTMLDivElement>(null);
+  const olderAnchor = useRef<{ element: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (supabaseChat.isLoadingOlder || !olderAnchor.current) return;
+    const { element, top } = olderAnchor.current;
+    olderAnchor.current = null;
+    const list = messageListRef.current;
+    if (list?.contains(element)) list.scrollTop += element.getBoundingClientRect().top - top;
+  }, [supabaseChat.isLoadingOlder, messages]);
   useEffect(() => {
     const list = messageListRef.current;
     const content = messageContentRef.current;
@@ -321,6 +330,24 @@ export function ChatRoom({
           </div>
         ) : messages.length > 0 ? (
           <div ref={messageContentRef}>
+            {supabaseChat.hasOlder && (
+              <div className="mb-3 text-center">
+                <button
+                  type="button"
+                  className="rounded px-3 py-1 text-xs text-cyan-400 hover:bg-zinc-800 disabled:opacity-50"
+                  disabled={supabaseChat.isLoadingOlder}
+                  onClick={async () => {
+                    const firstRow = messageContentRef.current?.children[1];
+                    if (firstRow) olderAnchor.current = { element: firstRow, top: firstRow.getBoundingClientRect().top };
+                    isPinnedRef.current = false;
+                    const rows = await supabaseChat.loadOlder();
+                    for (const row of rows) initialIdsRef.current?.add(row.id);
+                  }}
+                >
+                  {supabaseChat.isLoadingOlder ? "불러오는 중…" : "이전 메시지 불러오기"}
+                </button>
+              </div>
+            )}
             {/* channelId 키: 채널을 바꿀 때 이전 채널 메시지들이 한꺼번에 exit하지 않고 통째로 교체된다. */}
             <AnimatePresence key={channelId} initial={false}>
               {messages.map((message, index) => {
@@ -336,9 +363,9 @@ export function ChatRoom({
                   (liveAttachments && liveAttachments.length > 0) || hasRemoved
                     ? {
                         ...message,
-                        attachments: [...(message.attachments ?? []), ...(liveAttachments ?? [])].filter(
-                          (attachment) => !uploads.removedAttachmentIds.has(attachment.id)
-                        ),
+                        attachments: [...new Map(
+                          [...(message.attachments ?? []), ...(liveAttachments ?? [])].map((attachment) => [attachment.id, attachment])
+                        ).values()].filter((attachment) => !uploads.removedAttachmentIds.has(attachment.id)),
                       }
                     : message;
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DocumentKind, DocumentTaskLink, ProjectDocument } from "@/lib/types";
+import type { DocumentKind, DocumentListItem, DocumentTaskLink, ProjectDocument } from "@/lib/types";
 import type { Database } from "../schema";
 import { mapDocumentRowToDocument } from "../mappers";
 
@@ -24,10 +24,26 @@ export class DocumentConflictError extends Error {
   }
 }
 
-export async function listDocuments(supabase: Client, projectId: string): Promise<ProjectDocument[]> {
-  const { data, error } = await supabase.from("documents").select("*").eq("project_id", projectId).order("title");
+export async function listDocuments(supabase: Client, projectId: string): Promise<DocumentListItem[]> {
+  const documents: DocumentListItem[] = [];
+  const pageSize = 200;
+  let afterId: string | undefined;
+  for (;;) {
+    let query = supabase.from("documents").select("id,parent_id,kind,title")
+      .eq("project_id", projectId).order("id").limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    documents.push(...data.map(({ id, parent_id, kind, title }) => ({ id, parentId: parent_id, kind, title })));
+    if (data.length < pageSize) return documents;
+    afterId = data[data.length - 1].id;
+  }
+}
+
+export async function getDocument(supabase: Client, projectId: string, documentId: string): Promise<ProjectDocument> {
+  const { data, error } = await supabase.from("documents").select("*").eq("project_id", projectId).eq("id", documentId).single();
   if (error) throw error;
-  return (data ?? []).map(mapDocumentRowToDocument);
+  return mapDocumentRowToDocument(data);
 }
 
 export async function createDocument(

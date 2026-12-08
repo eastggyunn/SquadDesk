@@ -14,6 +14,9 @@ import { CriticalBugsWidget } from "@/components/dashboard/critical-bugs-widget"
 import { RecentActivityWidget } from "@/components/dashboard/recent-activity-widget";
 import { SyncedAssetsWidget } from "@/components/dashboard/synced-assets-widget";
 import { LatestBuildsWidget } from "@/components/dashboard/latest-builds-widget";
+import { computeTaskCompletion, isMyOpenTask, isOpenCriticalBug } from "@/lib/dashboard-metrics";
+import { PRIORITY_ORDER } from "@/components/kanban/priority-badge";
+import { SEVERITY_ORDER } from "@/components/bugs/severity-badge";
 
 /** 활성 프로젝트가 있으면 프로젝트 이름을, 없으면(로컬 데모 등) 툴 이름을 제목으로 쓴다. */
 function DashboardTitle() {
@@ -23,12 +26,6 @@ function DashboardTitle() {
 }
 
 /**
- * 대시보드 본문. tasks/bugs/activity는 useDashboardData 한 번으로만 가져와
- * ProjectHealthWidget · MyTasksWidget · CriticalBugsWidget · RecentActivityWidget이
- * 나눠 쓴다 — 예전에는 위젯마다 각자 조회해 같은 작업/버그 목록을 최대 3번
- * 중복 요청했다. 칸반/버그 화면의 CRUD 훅(useSupabaseTasks/useSupabaseBugs)은
- * 건드리지 않는다 — 이 훅은 대시보드 전용 읽기 경로다.
- *
  * 활성 프로젝트가 없으면(Supabase 모드) AppLayout의 NoProjectBanner가 이미
  * 안내하므로, 여기서는 위젯을 아예 렌더링하지 않는다 — 위젯마다 같은
  * "소속된 프로젝트가 없습니다" 문구를 반복하지 않기 위해서다.
@@ -41,10 +38,18 @@ function DashboardBody() {
 
   const mockTasks = useTasksStore((state) => state.tasks);
   const mockBugs = useBugsStore((state) => state.bugs);
-  const dashboard = useDashboardData(activeProjectId);
+  const dashboard = useDashboardData(activeProjectId, currentUser.id);
 
-  const tasks = supabaseMode ? dashboard.tasks : mockTasks;
-  const bugs = supabaseMode ? dashboard.bugs : mockBugs;
+  const myMockTasks = mockTasks.filter((task) => isMyOpenTask(task, currentUser.assignee.name, currentUser.id))
+    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+  const criticalMockBugs = mockBugs.filter(isOpenCriticalBug).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  const tasks = supabaseMode ? dashboard.snapshot?.tasks ?? [] : myMockTasks.slice(0, 4);
+  const bugs = supabaseMode ? dashboard.snapshot?.bugs ?? [] : criticalMockBugs.slice(0, 8);
+  const metrics = supabaseMode ? dashboard.snapshot?.metrics : {
+    ...computeTaskCompletion(mockTasks),
+    myOpenTasks: myMockTasks.length,
+    openCriticalBugs: criticalMockBugs.length,
+  };
   const isLoading = supabaseMode && dashboard.isLoading;
   const dataError = supabaseMode ? dashboard.error : null;
 
@@ -53,10 +58,7 @@ function DashboardBody() {
   return (
     <>
       <ProjectHealthWidget
-        tasks={tasks}
-        bugs={bugs}
-        currentUserName={currentUser.assignee.name}
-        currentUserId={currentUser.id}
+        metrics={metrics}
         isLoading={isLoading}
         error={dataError}
       />
@@ -64,15 +66,13 @@ function DashboardBody() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <MyTasksWidget
           tasks={tasks}
-          currentUserName={currentUser.assignee.name}
-          currentUserId={currentUser.id}
           isLoading={isLoading}
           error={dataError}
         />
         <CriticalBugsWidget bugs={bugs} isLoading={isLoading} error={dataError} />
         <RecentActivityWidget
           supabaseMode={supabaseMode}
-          activity={dashboard.activity}
+          activity={dashboard.snapshot?.activity ?? []}
           isLoading={isLoading}
           error={dataError}
         />

@@ -35,13 +35,21 @@ export async function enrichBugs(supabase: Client, rows: BugRow[]): Promise<Bug[
 }
 
 export async function listBugs(supabase: Client, projectId: string): Promise<Bug[]> {
-  const { data, error } = await supabase
-    .from("bugs")
-    .select("*")
-    .eq("project_id", projectId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return enrichBugs(supabase, data ?? []);
+  const pageSize = 100;
+  const pages: { row: BugRow; item: Bug }[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    let query = supabase.from("bugs").select("*").eq("project_id", projectId).order("id").limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    const items = await enrichBugs(supabase, data);
+    pages.push(...data.map((row, index) => ({ row, item: items[index] })));
+    if (data.length < pageSize) break;
+    afterId = data[data.length - 1].id;
+  }
+  return pages.sort(({ row: a }, { row: b }) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+    .map(({ item }) => item);
 }
 
 /** 아직 처리되지 않은(Open / In Progress) 버그 수만 센다 — 행은 받아오지 않는다. */

@@ -69,15 +69,27 @@ export interface LinkableTask {
 }
 
 /** 연결 선택지용 작업(id·제목·상태) — 빌드 연결과 문서 연결이 같이 쓴다. */
-export async function listLinkableTasks(supabase: Client, projectId: string): Promise<LinkableTask[]> {
-  const { data, error } = await supabase
+export async function listLinkableTasks(
+  supabase: Client,
+  projectId: string,
+  search = "",
+  selectedId?: string
+): Promise<LinkableTask[]> {
+  let query = supabase
     .from("tasks")
     .select("id, title, status")
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
+    .order("id")
     .limit(300);
+  if (search) query = query.ilike("title", `%${search}%`);
+  const { data, error } = await query;
   if (error) throw error;
-  return data ?? [];
+  if (!selectedId || data.some(({ id }) => id === selectedId)) return data;
+  const selected = await supabase.from("tasks").select("id,title,status")
+    .eq("project_id", projectId).eq("id", selectedId).maybeSingle();
+  if (selected.error) throw selected.error;
+  return selected.data ? [selected.data, ...data] : data;
 }
 
 /** 칸반 스프린트 헤더의 "빌드 N개". */

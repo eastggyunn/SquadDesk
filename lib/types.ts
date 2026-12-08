@@ -64,6 +64,8 @@ export interface ProjectDocument {
   updatedAt: string;
 }
 
+export type DocumentListItem = Pick<ProjectDocument, "id" | "parentId" | "kind" | "title">;
+
 /** 문서 ↔ 작업 연결(00000000000035). */
 export interface DocumentTaskLink {
   documentId: string;

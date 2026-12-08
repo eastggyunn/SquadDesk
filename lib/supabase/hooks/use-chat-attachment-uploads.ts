@@ -63,6 +63,8 @@ export function useChatAttachmentUploads(
   const uploadFilesRef = useRef<Map<string, File>>(new Map());
   const messagesRef = useRef<ChatMessage[]>(messages);
   messagesRef.current = messages;
+  const liveAttachmentsRef = useRef(attachmentsByMessageId);
+  liveAttachmentsRef.current = attachmentsByMessageId;
 
   // 채널을 옮기면 이전 채널의 업로드 진행 상태/재시도 캐시를 비운다.
   useEffect(() => {
@@ -77,6 +79,22 @@ export function useChatAttachmentUploads(
   useEffect(() => {
     if (!channelId || !projectId) return;
     const supabase = getBrowserSupabaseClient();
+    let active = true;
+    let subscribed = false;
+
+    async function reconcileLiveAttachments() {
+      const messageIds = messagesRef.current.filter(({ id }) => liveAttachmentsRef.current.has(id)).map(({ id }) => id);
+      for (let start = 0; start < messageIds.length; start += 50) {
+        const ids = messageIds.slice(start, start + 50);
+        const before = ids.flatMap((id) => liveAttachmentsRef.current.get(id) ?? []);
+        const rows = await attachmentsRepo.listAttachmentsForTargets(supabase, "chat_message", ids);
+        if (!active) return;
+        const existingIds = new Set([...rows.values()].flat().map(({ id }) => id));
+        for (const { id } of before) {
+          if (!existingIds.has(id)) markAttachmentRemoved(id);
+        }
+      }
+    }
 
     const realtimeChannel = supabase
       .channel(`chat-attachments-${channelId}`, { config: { private: true } })
@@ -104,18 +122,22 @@ export function useChatAttachmentUploads(
       )
       .on(
         "postgres_changes",
-        // attachments는 REPLICA IDENTITY FULL이라(00000000000019) DELETE의 old
-        // 레코드에 project_id 등 전체 컬럼이 담겨 이 필터와 RLS 평가가 모두 된다.
-        { event: "DELETE", schema: "public", table: "attachments", filter: `project_id=eq.${projectId}` },
+        { event: "DELETE", schema: "public", table: "attachments" },
         (payload) => {
-          const row = payload.old as AttachmentRow;
-          if (row.target_type !== "chat_message") return;
-          markAttachmentRemoved(row.id);
+          const { id } = payload.old as Partial<AttachmentRow>;
+          if (id && (seenAttachmentIds.current.has(id) || messagesRef.current.some(
+            (message) => message.attachments?.some((attachment) => attachment.id === id)
+          ))) markAttachmentRemoved(id);
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        if (subscribed) void reconcileLiveAttachments().catch(console.error);
+        subscribed = true;
+      });
 
     return () => {
+      active = false;
       supabase.removeChannel(realtimeChannel);
     };
   }, [channelId, projectId]);

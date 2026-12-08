@@ -8,6 +8,7 @@ import { useAttachmentUploadState } from "@/lib/hooks/use-attachment-upload-stat
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
+import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
 
 export interface BugFormValues {
   title: string;
@@ -19,13 +20,8 @@ export interface BugFormValues {
   attachments: Attachment[];
   /** 아직 Storage에 올라가지 않은 로컬 파일(attachment id -> File). Supabase 모드에서만 채워진다. */
   pendingFiles: Map<string, File>;
-  /** 연결할 작업 id. taskOptions 모드(Supabase)에서만 폼에 노출된다. */
+  /** 연결할 작업 id. Supabase 모드에서만 폼에 노출된다. */
   taskId?: string;
-}
-
-export interface TaskOption {
-  id: string;
-  title: string;
 }
 
 const SEVERITIES: BugSeverity[] = ["Blocker", "High", "Medium", "Low"];
@@ -39,22 +35,23 @@ const LOCATION_SUGGESTIONS = ["로비", "인게임 맵", "인벤토리", "상점
 export interface BugFormProps {
   mode: "create" | "edit";
   bug?: Bug;
-  /** 주어지면(Supabase 모드) "연결 작업" select를 보여준다. */
-  taskOptions?: TaskOption[];
-  /** Supabase 모드의 활성 프로젝트 id. taskOptions가 주어졌는데 이 값이 없으면 첨부 업로드를 막고 안내한다. */
+  /** Supabase 모드의 활성 프로젝트 id. 로컬 데모에서는 undefined. */
   projectId?: string | null;
   onClose: () => void;
   onSubmit: (values: BugFormValues) => void | Promise<void>;
   onRequestDelete?: () => void;
 }
 
-export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
+export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
   const [severity, setSeverity] = useState<BugSeverity>(bug?.severity ?? "Medium");
   const [status, setStatus] = useState<BugStatus>(bug?.status ?? "Open");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const isSupabaseMode = Boolean(taskOptions);
+  const isSupabaseMode = projectId !== undefined;
+  const [taskSearch, setTaskSearch] = useState("");
+  const [selectedTask, setSelectedTask] = useState({ id: bug?.taskId ?? "", title: "연결된 작업" });
+  const taskOptions = useLinkableTasks(projectId ?? null, taskSearch.trim(), selectedTask.id || undefined);
   const {
     attachments,
     setAttachments,
@@ -86,7 +83,7 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
         consoleLog: String(formData.get("consoleLog") ?? ""),
         attachments,
         pendingFiles,
-        taskId: taskOptions ? String(formData.get("taskId") ?? "") || undefined : undefined,
+        taskId: selectedTask.id || undefined,
       });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "저장하지 못했습니다. 다시 시도해주세요.");
@@ -168,17 +165,31 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
           />
         </div>
 
-        {taskOptions && (
+        {isSupabaseMode && (
           <div>
             <label htmlFor="taskId" className="text-sm font-medium text-zinc-400">
               연결 작업 <span className="text-zinc-600">(선택)</span>
             </label>
+            <input
+              aria-label="연결할 작업 제목 검색"
+              placeholder="작업 제목으로 검색"
+              className={FIELD_CLASSNAME}
+              value={taskSearch}
+              maxLength={100}
+              onChange={(event) => setTaskSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+            />
             <Select
               id="taskId"
               name="taskId"
-              defaultValue={bug?.taskId ?? ""}
+              value={selectedTask.id}
+              onChange={(id) => setSelectedTask({ id, title: taskOptions.find((task) => task.id === id)?.title ?? "" })}
               options={[
                 { value: "", label: "연결 안 함" },
+                ...(selectedTask.id && !taskOptions.some(({ id }) => id === selectedTask.id)
+                  ? [{ value: selectedTask.id, label: selectedTask.title }] : []),
                 ...taskOptions.map((task) => ({ value: task.id, label: task.title })),
               ]}
               className={FIELD_CLASSNAME}

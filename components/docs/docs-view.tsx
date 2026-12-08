@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ProjectDocument } from "@/lib/types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -28,7 +29,7 @@ export function DocsView() {
   const { id: userId } = useCurrentUser();
   const { activeProject } = useActiveProject();
   const projectId = supabaseMode ? (activeProject?.id ?? null) : null;
-  const { documents, isLoading, error, addDocument, saveDocument, removeDocument } = useDocuments(projectId, userId);
+  const { documents, isLoading, error, loadDocument, addDocument, saveDocument, removeDocument } = useDocuments(projectId, userId);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -38,11 +39,28 @@ export function DocsView() {
   const [isCreating, setIsCreating] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [content, setContent] = useState<{ key: string; document?: ProjectDocument; error?: string }>();
 
   const tree = useMemo(() => buildDocumentTree(documents), [documents]);
-  // 고른 문서는 주소(?doc=)에 둔다 — 링크로 공유하고 뒤로 가기로 돌아올 수 있게. 없으면 트리의 첫 문서.
+  // 고른 문서는 주소(?doc=)에 둔다.
   const requestedId = searchParams.get("doc");
-  const selected = documents.find((doc) => doc.id === requestedId) ?? tree[0]?.document ?? null;
+  const selected = documents.find((doc) => doc.id === requestedId) ?? null;
+  const selectedId = selected?.id;
+  const contentKey = `${projectId ?? "demo"}:${selectedId ?? ""}:${retry}`;
+  const selectedContent = content?.key === contentKey ? content : undefined;
+  const currentDocument = selectedContent?.document;
+  useEffect(() => {
+    if (!selectedId) return;
+    const controller = new AbortController();
+    setContent(undefined);
+    loadDocument(selectedId, controller.signal).then((document) => {
+      if (!controller.signal.aborted) setContent({ key: contentKey, document });
+    }).catch(() => {
+      if (!controller.signal.aborted) setContent({ key: contentKey, error: "문서 본문을 불러오지 못했습니다." });
+    });
+    return () => controller.abort();
+  }, [selectedId, contentKey, loadDocument]);
   const pendingDelete = documents.find((doc) => doc.id === pendingDeleteId) ?? null;
   const draftKey = (id: string) => `${userId ?? "demo"}:${projectId ?? "demo"}:${id}`;
 
@@ -94,23 +112,30 @@ export function DocsView() {
     <div className="flex min-h-full flex-col gap-6">
       <ErrorAlert message={error} />
 
-      {selected ? (
+      {currentDocument ? (
         <div className="grid flex-1 gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
           <DocumentEditor
-            key={selected.id}
-            document={selected}
-            draftKey={draftKey(selected.id)}
-            onSave={(input, expectedUpdatedAt, force) => saveDocument(selected.id, input, expectedUpdatedAt, force)}
-            onRequestDelete={() => setPendingDeleteId(selected.id)}
-            startInEdit={selected.id === createdId}
+            key={currentDocument.id}
+            document={currentDocument}
+            draftKey={draftKey(currentDocument.id)}
+            onSave={(input, expectedUpdatedAt, force) => saveDocument(currentDocument.id, input, expectedUpdatedAt, force)}
+            onRequestDelete={() => setPendingDeleteId(currentDocument.id)}
+            startInEdit={currentDocument.id === createdId}
           />
-          <DocumentTasksSection documentId={selected.id} projectId={projectId} />
+          <DocumentTasksSection documentId={currentDocument.id} projectId={projectId} />
         </div>
       ) : (
         <>
           <PageHeader title={DOCS_TITLE} description={DOCS_DESCRIPTION} action={newDocumentButton} />
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-10 text-center text-sm text-zinc-500">
-            {isLoading ? "문서를 불러오는 중입니다..." : "아직 문서가 없습니다. 템플릿을 골라 첫 문서를 만들어 보세요."}
+            {selectedContent?.error ? (
+              <>
+                <ErrorAlert message={selectedContent.error} />
+                <button type="button" className="mt-3 text-cyan-400" onClick={() => setRetry((value) => value + 1)}>다시 시도</button>
+              </>
+            ) : isLoading || selected ? "문서를 불러오는 중입니다..." : documents.length > 0
+              ? "문서 목록에서 열 문서를 선택하세요."
+              : "아직 문서가 없습니다. 템플릿을 골라 첫 문서를 만들어 보세요."}
           </div>
         </>
       )}

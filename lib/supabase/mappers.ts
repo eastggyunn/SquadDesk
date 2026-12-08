@@ -1,6 +1,4 @@
 // Supabase Row(+조인 관계) -> 기존 화면이 쓰는 UI 타입(lib/types.ts) 변환.
-// Zustand 스토어는 아직 이 모듈을 사용하지 않는다 — 화면은 계속 목업/localStorage
-// 데이터로 동작하고, 이 파일은 다음 단계(실 CRUD 연결)를 위한 기반이다.
 
 import type { Assignee, Attachment, Bug, ChatMessage, ProjectDocument, Sprint, Task, TaskComment } from "@/lib/types";
 import type { ChatChannel } from "@/lib/store/chat-store";
@@ -12,9 +10,6 @@ import type { AssetCategoryRow, AttachmentRow, BugRow, ChatChannelRow, ChatMessa
 // Task.assignee / Bug.reporter / ChatMessage.author는 UI 타입 상 필수 필드이지만,
 // DB의 assignee_id/reporter_id/sender_id는 nullable(담당자 미배정, 탈퇴 사용자 등)이다.
 // 화면 동작을 그대로 유지하기 위해 mapper 레벨에서 표시용 fallback을 채운다.
-// 담당자 이름으로 "나"를 판별하는 화면(components/dashboard/my-tasks-widget.tsx)이
-// 있으므로, 실제 사용자와 절대 겹치지 않도록 이 fallback인지 isPlaceholderAssignee로
-// 판별할 수 있게 해둔다.
 const UNASSIGNED: Assignee = { name: "미배정", role: "Unassigned" };
 export const UNKNOWN_USER: Assignee = { name: "알 수 없음", role: "Unknown" };
 
@@ -26,10 +21,6 @@ export const UNKNOWN_USER: Assignee = { name: "알 수 없음", role: "Unknown" 
  */
 export function isProjectArchived(project: Pick<ProjectRow, "archived_at">): boolean {
   return Boolean(project.archived_at);
-}
-
-export function isPlaceholderAssignee(assignee: Assignee): boolean {
-  return assignee === UNASSIGNED || assignee === UNKNOWN_USER;
 }
 
 type DisplayUser = Pick<UserRow, "name" | "job_roles">;
@@ -101,12 +92,13 @@ export interface ChatMessageRowWithRelations extends ChatMessageRow {
   attachments: AttachmentRow[];
 }
 
-export function mapChatMessageRowToChatMessage(row: ChatMessageRowWithRelations): ChatMessage {
+export function mapChatMessageRowToChatMessage(row: ChatMessageRowWithRelations): ChatMessage & { createdAt: string } {
   return {
     id: row.id,
     author: mapUserRowToAssignee(row.sender, UNKNOWN_USER),
     content: row.content,
     timestamp: formatChatTimestamp(new Date(row.created_at)),
+    createdAt: row.created_at,
     attachments: mapAttachments(row.attachments),
     senderId: row.sender_id ?? undefined,
   };

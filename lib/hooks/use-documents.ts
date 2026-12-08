@@ -12,6 +12,12 @@ import { useTasksStore } from "@/lib/store/tasks-store";
 import { useSupabaseDocuments, type UseDocumentsResult } from "@/lib/supabase/hooks/use-supabase-documents";
 import { useDocumentsStore } from "@/lib/store/documents-store";
 
+async function loadMockDocument(documentId: string) {
+  const document = useDocumentsStore.getState().documents.find(({ id }) => id === documentId);
+  if (!document) throw new Error("문서가 삭제되었습니다.");
+  return document;
+}
+
 /** 화면이 모드(Supabase / 로컬 데모)를 신경 쓰지 않도록 같은 모양으로 감싼 문서 훅. */
 export function useDocuments(projectId: string | null, userId: string | null): UseDocumentsResult {
   const supabaseMode = isSupabaseConfigured();
@@ -24,6 +30,7 @@ export function useDocuments(projectId: string | null, userId: string | null): U
     documents: mock.documents,
     isLoading: false,
     error: null,
+    loadDocument: loadMockDocument,
     addDocument: async (input) => mock.addDocument(input),
     saveDocument: async (documentId, input) => {
       const document = mock.updateDocument(documentId, input);

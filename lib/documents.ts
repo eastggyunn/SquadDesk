@@ -1,4 +1,4 @@
-import type { DocumentKind, DocumentTaskLink, ProjectDocument } from "@/lib/types";
+import type { DocumentKind, DocumentListItem, DocumentTaskLink } from "@/lib/types";
 
 /** 문서 트리 최대 깊이 — DB 트리거 ensure_document_tree()(00000000000034)와 같은 값. */
 export const MAX_DOCUMENT_DEPTH = 3;
@@ -102,15 +102,15 @@ export const sameDocumentTaskLink = (a: DocumentTaskLink, b: DocumentTaskLink) =
   a.documentId === b.documentId && a.taskId === b.taskId;
 
 export interface DocumentTreeNode {
-  document: ProjectDocument;
+  document: DocumentListItem;
   depth: number;
   children: DocumentTreeNode[];
 }
 
 /** 평평한 목록을 제목순 트리로. 부모가 사라진(목록에 없는) 문서는 최상위에 둔다. */
-export function buildDocumentTree(documents: ProjectDocument[]): DocumentTreeNode[] {
+export function buildDocumentTree(documents: DocumentListItem[]): DocumentTreeNode[] {
   const ids = new Set(documents.map((doc) => doc.id));
-  const childrenOf = new Map<string | null, ProjectDocument[]>();
+  const childrenOf = new Map<string | null, DocumentListItem[]>();
   for (const doc of documents) {
     const key = doc.parentId && ids.has(doc.parentId) ? doc.parentId : null;
     const siblings = childrenOf.get(key);

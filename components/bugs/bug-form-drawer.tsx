@@ -2,7 +2,7 @@
 
 import type { Bug } from "@/lib/types";
 import { SlideOverPanel } from "@/components/ui/slide-over-panel";
-import { BugForm, type BugFormValues, type TaskOption } from "./bug-form";
+import { BugForm, type BugFormValues } from "./bug-form";
 
 export type { BugFormValues } from "./bug-form";
 
@@ -10,7 +10,6 @@ interface BugFormDrawerProps {
   open: boolean;
   mode: "create" | "edit";
   bug?: Bug;
-  taskOptions?: TaskOption[];
   projectId?: string | null;
   onClose: () => void;
   onSubmit: (values: BugFormValues) => void | Promise<void>;
@@ -21,7 +20,6 @@ export function BugFormDrawer({
   open,
   mode,
   bug,
-  taskOptions,
   projectId,
   onClose,
   onSubmit,
@@ -36,7 +34,6 @@ export function BugFormDrawer({
       <BugForm
         mode={mode}
         bug={bug}
-        taskOptions={taskOptions}
         projectId={projectId}
         onClose={onClose}
         onSubmit={onSubmit}

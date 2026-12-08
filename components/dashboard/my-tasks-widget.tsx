@@ -3,24 +3,16 @@
 import Link from "next/link";
 import { Calendar, ListChecks } from "lucide-react";
 import type { Task } from "@/lib/types";
-import { PriorityBadge, PRIORITY_ORDER } from "@/components/kanban/priority-badge";
+import { PriorityBadge } from "@/components/kanban/priority-badge";
 import { ErrorAlert } from "@/components/ui/error-alert";
-import { isMyOpenTask } from "@/lib/dashboard-metrics";
 
 interface MyTasksWidgetProps {
-  tasks: Task[];
-  currentUserName: string;
-  currentUserId: string | null;
+  tasks: Pick<Task, "id" | "title" | "priority" | "dueDate">[];
   isLoading: boolean;
   error: string | null;
 }
 
-export function MyTasksWidget({ tasks, currentUserName, currentUserId, isLoading, error }: MyTasksWidgetProps) {
-  const myTasks = tasks
-    .filter((task) => isMyOpenTask(task, currentUserName, currentUserId))
-    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
-    .slice(0, 4);
-
+export function MyTasksWidget({ tasks: myTasks, isLoading, error }: MyTasksWidgetProps) {
   return (
     <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 md:p-5">
       <div className="flex items-center justify-between">

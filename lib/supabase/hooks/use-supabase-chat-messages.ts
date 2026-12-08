@@ -6,9 +6,17 @@ import type { ChatMessageRow } from "@/lib/supabase/schema";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import * as chatRepo from "@/lib/supabase/repositories/chat";
+import type { SavedChatMessage } from "@/lib/supabase/repositories/chat";
 
 /** 메시지 목록 조회가 이 시간 안에 끝나지 않으면 끊고 「다시 시도」를 보여 준다 — 무한 로딩 대신. */
 const LOAD_TIMEOUT_MS = 12_000;
+
+function mergeMessages(current: SavedChatMessage[], incoming: SavedChatMessage[], deleted: Set<string>) {
+  const byId = new Map([...current, ...incoming].map((message) => [message.id, message]));
+  return [...byId.values()].filter((message) => !deleted.has(message.id)).sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
+  );
+}
 
 interface UseSupabaseChatMessagesResult {
   messages: ChatMessage[];
@@ -22,6 +30,9 @@ interface UseSupabaseChatMessagesResult {
   retryRealtime: () => void;
   /** 목록을 불러오지 못했을 때(시간 초과 포함) 다시 조회한다. */
   retryLoad: () => void;
+  hasOlder: boolean;
+  isLoadingOlder: boolean;
+  loadOlder: () => Promise<ChatMessage[]>;
   /** 본인 메시지와 그 첨부를 지운다. 실패하면 error에 한국어 사유를 남긴다. */
   deleteMessage: (messageId: string) => Promise<void>;
   /** 삭제 요청이 진행 중인 메시지 id — 호출부는 이 동안 해당 행을 흐리게 보여준다. */
@@ -36,8 +47,7 @@ interface UseSupabaseChatMessagesResult {
  *
  * channelId가 바뀌면 이전 구독을 정리하고 새로 구독한다. 내가 보낸 메시지는
  * 전송 응답을 받는 즉시 로컬에 반영하므로, 같은 id의 realtime 이벤트가
- * 되돌아와도 seenIds로 걸러 중복 표시를 막는다. 삭제는 DELETE 이벤트로 다른
- * 멤버 화면에서도 같은 id를 지운다(chat_messages replica identity full — 00…27).
+ * 되돌아와도 ID로 중복을 제거한다. 삭제 이벤트는 기본 키로 반영한다.
  */
 export function useSupabaseChatMessages(
   channelId: string | null,
@@ -45,7 +55,7 @@ export function useSupabaseChatMessages(
   currentUserId: string | null,
   currentUserAssignee: Assignee
 ): UseSupabaseChatMessagesResult {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<SavedChatMessage[]>([]);
   // 채널이 있으면 처음부터 "불러오는 중"으로 시작한다 — false로 시작하면 첫 화면이 잠깐 빈 채널로 보이고,
   // ChatRoom이 그 빈 목록을 "처음 불러온 기록"으로 잡아 이후 불러온 지난 메시지가 전부 새 메시지처럼 움직인다.
   const [isLoading, setIsLoading] = useState(Boolean(channelId));
@@ -55,7 +65,25 @@ export function useSupabaseChatMessages(
   const [loadToken, setLoadToken] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [deletingMessageIds, setDeletingMessageIds] = useState<ReadonlySet<string>>(() => new Set());
-  const seenIds = useRef<Set<string>>(new Set());
+  const deletedIds = useRef(new Set<string>());
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const [hasOlder, setHasOlder] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const olderRequest = useRef<AbortController | null>(null);
+  const oldestCursor = useRef<SavedChatMessage | undefined>(undefined);
+  const hasSubscribed = useRef(false);
+
+  useEffect(() => {
+    const deleted = deletedIds.current;
+    return () => {
+      olderRequest.current?.abort();
+      olderRequest.current = null;
+      deleted.clear();
+      oldestCursor.current = undefined;
+      hasSubscribed.current = false;
+    };
+  }, [channelId]);
   /** setIsSending과 별개로 동기적으로 읽어야 하는 in-flight 가드 — 같은 렌더 틱 안에서
    * 연타된 두 번째 호출도 state 업데이트 반영 전에 즉시 걸러내기 위함이다. */
   const isSendingRef = useRef(false);
@@ -66,7 +94,6 @@ export function useSupabaseChatMessages(
     if (!channelId) {
       setMessages([]);
       setIsLoading(false); // 조회 도중 채널이 사라져도 「불러오는 중」에 멈추지 않게.
-      seenIds.current = new Set();
       return;
     }
 
@@ -79,8 +106,9 @@ export function useSupabaseChatMessages(
       .listMessages(supabase, channelId)
       .then((rows) => {
         if (ignore) return;
-        seenIds.current = new Set(rows.map((message) => message.id));
-        setMessages(rows);
+        oldestCursor.current = rows[0];
+        setHasOlder(rows.length === chatRepo.CHAT_PAGE_SIZE);
+        setMessages((prev) => mergeMessages(rows, prev, deletedIds.current));
       })
       .catch((err) => {
         if (ignore) return;
@@ -104,11 +132,77 @@ export function useSupabaseChatMessages(
     };
   }, [channelId, loadToken]);
 
+  async function loadOlder() {
+    const cursor = oldestCursor.current;
+    if (!channelId || !cursor || !hasOlder || olderRequest.current) return [];
+    const controller = new AbortController();
+    olderRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+    setError(null);
+    setIsLoadingOlder(true);
+    try {
+      const supabase = withAbortSignal(getBrowserSupabaseClient(), controller.signal);
+      const rows = await chatRepo.listMessages(supabase, channelId, { message: cursor, direction: "older" });
+      if (controller.signal.aborted) return [];
+      oldestCursor.current = rows[0] ?? cursor;
+      setHasOlder(rows.length === chatRepo.CHAT_PAGE_SIZE);
+      setMessages((prev) => mergeMessages(rows, prev, deletedIds.current));
+      return rows;
+    } catch {
+      if (olderRequest.current === controller) setError("이전 메시지를 불러오지 못했습니다. 다시 시도해 주세요.");
+      return [];
+    } finally {
+      clearTimeout(timeout);
+      if (olderRequest.current === controller) {
+        olderRequest.current = null;
+        setIsLoadingOlder(false);
+      }
+    }
+  }
+
   useEffect(() => {
     if (!channelId) return;
+    const activeChannelId = channelId;
     setRealtimeError(null);
     const supabase = getBrowserSupabaseClient();
     let ignore = false;
+    let reconnect: AbortController | undefined;
+
+    async function catchUp() {
+      reconnect?.abort();
+      const controller = new AbortController();
+      reconnect = controller;
+      const timeout = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+      const client = withAbortSignal(supabase, controller.signal);
+      const displayed = messagesRef.current;
+      try {
+        const refreshed: SavedChatMessage[] = [];
+        for (let start = 0; start < displayed.length; start += chatRepo.CHAT_PAGE_SIZE) {
+          const ids = displayed.slice(start, start + chatRepo.CHAT_PAGE_SIZE).map(({ id }) => id);
+          refreshed.push(...await chatRepo.refreshMessages(client, activeChannelId, ids));
+        }
+        let cursor = displayed.at(-1);
+        let page: SavedChatMessage[];
+        do {
+          page = await chatRepo.listMessages(client, activeChannelId, cursor && { message: cursor, direction: "newer" });
+          if (ignore || controller.signal.aborted) return;
+          refreshed.push(...page);
+          if (!cursor) {
+            oldestCursor.current = page[0];
+            setHasOlder(page.length === chatRepo.CHAT_PAGE_SIZE);
+            break;
+          }
+          cursor = page.at(-1);
+        } while (page.length === chatRepo.CHAT_PAGE_SIZE);
+        if (ignore || controller.signal.aborted) return;
+        const checkedIds = new Set(displayed.map(({ id }) => id));
+        setMessages((prev) => mergeMessages(prev.filter(({ id }) => !checkedIds.has(id)), refreshed, deletedIds.current));
+      } catch {
+        if (!ignore && reconnect === controller) setRealtimeError("채팅 기록을 동기화하지 못했습니다.");
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
 
     const realtimeChannel = supabase
       .channel(`chat-messages-${channelId}`, { config: { private: true } })
@@ -117,30 +211,38 @@ export function useSupabaseChatMessages(
         { event: "INSERT", schema: "public", table: "chat_messages", filter: `channel_id=eq.${channelId}` },
         (payload) => {
           const row = payload.new as ChatMessageRow;
-          if (seenIds.current.has(row.id)) return;
-          seenIds.current.add(row.id);
           chatRepo.enrichMessageRow(supabase, row).then((message) => {
             if (ignore) return;
-            setMessages((prev) => [...prev, message]);
+            setMessages((prev) => mergeMessages(prev, [message], deletedIds.current));
+          }).catch(() => {
+            if (!ignore) setRealtimeError("새 메시지를 불러오지 못했습니다.");
           });
         }
       )
       .on(
         "postgres_changes",
-        { event: "DELETE", schema: "public", table: "chat_messages", filter: `channel_id=eq.${channelId}` },
+        { event: "DELETE", schema: "public", table: "chat_messages" },
         (payload) => {
           const deletedId = (payload.old as Partial<ChatMessageRow>).id;
-          if (deletedId) setMessages((prev) => prev.filter((message) => message.id !== deletedId));
+          if (!deletedId) return;
+          deletedIds.current.add(deletedId);
+          setMessages((prev) => prev.filter((message) => message.id !== deletedId));
         }
       )
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           setRealtimeError("실시간 연결에 문제가 발생했습니다.");
         }
+        if (status === "SUBSCRIBED") {
+          setRealtimeError(null);
+          if (hasSubscribed.current || retryToken > 0) void catchUp();
+          hasSubscribed.current = true;
+        }
       });
 
     return () => {
       ignore = true;
+      reconnect?.abort();
       supabase.removeChannel(realtimeChannel);
     };
   }, [channelId, retryToken]);
@@ -163,9 +265,7 @@ export function useSupabaseChatMessages(
         content,
         mentionedUserIds
       );
-      // realtime INSERT 이벤트가 되돌아오기 전에 seenIds에 먼저 등록해 중복 표시를 막는다.
-      seenIds.current.add(message.id);
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => mergeMessages([message], prev, deletedIds.current));
       return message;
     } catch (err) {
       setError(err instanceof Error ? err.message : "메시지를 보내지 못했습니다.");
@@ -182,6 +282,7 @@ export function useSupabaseChatMessages(
     setError(null);
     try {
       await chatRepo.deleteMessage(getBrowserSupabaseClient(), projectId, channelId, messageId);
+      deletedIds.current.add(messageId);
       setMessages((prev) => prev.filter((message) => message.id !== messageId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "메시지를 삭제하지 못했습니다.");
@@ -210,6 +311,9 @@ export function useSupabaseChatMessages(
     isSending,
     retryRealtime,
     retryLoad,
+    hasOlder,
+    isLoadingOlder,
+    loadOlder,
     deleteMessage,
     deletingMessageIds,
   };
