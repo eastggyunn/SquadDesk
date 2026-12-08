@@ -1,5 +1,6 @@
 "use client";
 
+import { LayoutGroup } from "framer-motion";
 import { ListFilter } from "lucide-react";
 import type { Bug, BugSeverity, BugStatus } from "@/lib/types";
 import { ContextPanel, PanelDivider, PanelItem, PanelSection } from "@/components/layout/context-panel";
@@ -36,46 +37,50 @@ export function BugFilterPanel({
 
   return (
     <ContextPanel>
-      <PanelSection title="상태">
-        <PanelItem
-          active={statusFilter === "ALL"}
-          onClick={() => onStatusFilterChange("ALL")}
-          count={bugs.length}
-          icon={<ListFilter className="h-4 w-4 shrink-0 text-zinc-500" />}
-        >
-          전체
-        </PanelItem>
-        {STATUSES.map((status) => (
+      <LayoutGroup id="bug-status-filter">
+        <PanelSection title="상태">
           <PanelItem
-            key={status}
-            active={statusFilter === status}
-            onClick={() => onStatusFilterChange(status)}
-            count={countBy("status", status)}
-            icon={<BugStatusIcon status={status} />}
+            active={statusFilter === "ALL"}
+            onClick={() => onStatusFilterChange("ALL")}
+            count={bugs.length}
+            icon={<ListFilter className="h-4 w-4 shrink-0 text-zinc-500" />}
           >
-            {status}
+            전체
           </PanelItem>
-        ))}
-      </PanelSection>
+          {STATUSES.map((status) => (
+            <PanelItem
+              key={status}
+              active={statusFilter === status}
+              onClick={() => onStatusFilterChange(status)}
+              count={countBy("status", status)}
+              icon={<BugStatusIcon status={status} />}
+            >
+              {status}
+            </PanelItem>
+          ))}
+        </PanelSection>
+      </LayoutGroup>
 
       <PanelDivider />
 
-      <PanelSection title="치명도">
-        <PanelItem active={severityFilter === "ALL"} onClick={() => onSeverityFilterChange("ALL")} count={bugs.length}>
-          전체 치명도
-        </PanelItem>
-        {SEVERITIES.map((severity) => (
-          <PanelItem
-            key={severity}
-            active={severityFilter === severity}
-            onClick={() => onSeverityFilterChange(severity)}
-            count={countBy("severity", severity)}
-            icon={<span className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOTS[severity]}`} />}
-          >
-            {severity}
+      <LayoutGroup id="bug-severity-filter">
+        <PanelSection title="치명도">
+          <PanelItem active={severityFilter === "ALL"} onClick={() => onSeverityFilterChange("ALL")} count={bugs.length}>
+            전체 치명도
           </PanelItem>
-        ))}
-      </PanelSection>
+          {SEVERITIES.map((severity) => (
+            <PanelItem
+              key={severity}
+              active={severityFilter === severity}
+              onClick={() => onSeverityFilterChange(severity)}
+              count={countBy("severity", severity)}
+              icon={<span className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOTS[severity]}`} />}
+            >
+              {severity}
+            </PanelItem>
+          ))}
+        </PanelSection>
+      </LayoutGroup>
     </ContextPanel>
   );
 }
