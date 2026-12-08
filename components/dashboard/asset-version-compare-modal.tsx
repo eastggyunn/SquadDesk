@@ -47,7 +47,7 @@ function AssetVersionCompareModalContent({
     <>
       <motion.div
         key="asset-compare-backdrop"
-        className="fixed inset-0 z-[70] bg-black/80"
+        className="fixed inset-0 z-[70] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

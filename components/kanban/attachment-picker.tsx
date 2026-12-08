@@ -194,7 +194,7 @@ export function AttachmentPicker({
           type="button"
           onClick={handleAddLink}
           disabled={disabled}
-          className="rounded-md border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+          className="rounded-md border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 motion-control-press disabled:cursor-not-allowed disabled:opacity-50"
         >
           추가
         </button>
@@ -223,7 +223,7 @@ export function AttachmentPicker({
                           title="다시 올리기"
                           aria-label={`${attachment.name} 다시 올리기`}
                           onClick={() => onRetryUpload(attachment.id)}
-                          className="rounded-full p-0.5 transition-transform duration-150 hover:text-red-300 active:scale-90"
+                          className="rounded-full p-0.5 transition-transform duration-150 hover:text-red-300 motion-icon-press"
                         >
                           <RotateCw className="h-3 w-3" />
                         </button>

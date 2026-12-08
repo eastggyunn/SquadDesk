@@ -13,12 +13,7 @@ import type { AppNotification } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { formatRelativeTime } from "@/lib/format";
 import { describeNotification } from "@/lib/notifications";
-
-/*
- * 알림 카드 더미 — Kokonut UI "Notification stack"(MIT)을 우리 알림·색·글꼴로 옮겼다.
- * 접혀 있으면 맨 앞 카드 아래로 두 장이 살짝 비치고, 마우스를 올리거나 포커스하거나 앞 카드를 누르면
- * 목록으로 펼쳐진다. 카드를 옆으로 밀어 던지면(또는 X·Delete) 알림이 지워진다. 수치는 원본 그대로다.
- */
+import { motionActive } from "@/lib/motion";
 
 /** 접혔을 때 뒤 카드가 비치는 높이와 장수, 펼쳤을 때 카드 사이 간격(px). */
 const PEEK = 10;
@@ -28,20 +23,21 @@ const GAP = 8;
 const FALLBACK_HEIGHT = 72;
 /** 이만큼 밀거나(px) 이보다 빠르게 튕기면(px/ms) 지운다. */
 const DISMISS_DISTANCE = 100;
-const DISMISS_VELOCITY = 0.11;
+const DISMISS_VELOCITY = 0.45;
 /** 가로 밀기인지 세로 스크롤인지 정하기 전까지 기다리는 움직임(px). */
 const AXIS_LOCK = 6;
 /** 놓았을 때 제자리로 돌아오는 스프링 — 임계 감쇠라 넘치지 않고, 놓은 속도만큼 조금 더 갔다 돌아온다. */
 const SPRING_STIFFNESS = 520;
-const SPRING_DAMPING = 2 * Math.sqrt(SPRING_STIFFNESS);
+const SPRING_DAMPING = 34;
+const SPRING_MASS = 0.6;
 /** 던져진 카드는 놓은 속도(최소 1400px/s)로 날아가며 점점 빨라진다. */
 const FLIGHT_MIN_SPEED = 1400;
 const FLIGHT_ACCEL = 4200;
 /** 놓는 속도는 마지막 80ms 움직임으로 잰다. */
 const VELOCITY_WINDOW_MS = 80;
 /** 카드 배치(펼침·접힘·빈자리 메우기) 전환. */
-const LAYOUT_TRANSITION = "transform 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1)";
-const HEIGHT_TRANSITION = "height 300ms cubic-bezier(0.23, 1, 0.32, 1)";
+const LAYOUT_TRANSITION = "transform calc(240ms * var(--motion)) var(--ease-float), opacity calc(240ms * var(--motion)) var(--ease-float)";
+const HEIGHT_TRANSITION = "height calc(240ms * var(--motion)) var(--ease-float)";
 
 interface Drag {
   pointerId: number;
@@ -170,7 +166,7 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
     let last = performance.now();
     const tick = (now: number) => {
       // 프레임이 밀리거나 탭이 뒤로 가도 카드가 튀지 않게 한 걸음을 제한한다.
-      const dt = Math.min((now - last) / 1000, 1 / 30);
+      const dt = Math.min((now - last) / 1000, 0.028);
       last = now;
       if (step(dt)) {
         frames.current.delete(id);
@@ -183,10 +179,15 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
   }
 
   function snapBack(id: string, velocity: number) {
+    if (!motionActive()) {
+      paint(id, 0);
+      return;
+    }
     let x = swipeX.current.get(id) ?? 0;
     let v = velocity * 1000;
     run(id, (dt) => {
-      v += (-SPRING_STIFFNESS * x - SPRING_DAMPING * v) * dt;
+      if (!motionActive()) { paint(id, 0); return true; }
+      v += ((-SPRING_STIFFNESS * x - SPRING_DAMPING * v) / SPRING_MASS) * dt;
       x += v * dt;
       if (Math.abs(x) < 0.5 && Math.abs(v) < 10) {
         paint(id, 0);
@@ -224,25 +225,21 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
       target?.focus();
     }
 
-    if (!node) {
+    if (!node || !motionActive()) {
       finishDismiss(id);
       return;
     }
-    const distance = node.offsetWidth * 1.1;
-    let x = swipeX.current.get(id) ?? 0;
-    let speed = Math.max(Math.abs(velocity) * 1000, FLIGHT_MIN_SPEED);
-    run(
-      id,
-      (dt) => {
-        speed += FLIGHT_ACCEL * dt;
-        x += direction * speed * dt;
-        const isDone = Math.abs(x) >= distance;
-        paint(id, isDone ? direction * distance : x);
-        node.style.opacity = `${Math.max(1 - Math.abs(x) / distance, 0)}`;
-        return isDone;
-      },
-      () => finishDismiss(id)
-    );
+    const end = direction * node.offsetWidth * 1.1;
+    const distance = swipeX.current.get(id) ?? 0;
+    const speed = Math.max(Math.abs(velocity) * 1000, FLIGHT_MIN_SPEED);
+    const duration = distance
+      ? ((Math.sqrt(speed ** 2 + 2 * FLIGHT_ACCEL * Math.abs(end - distance)) - speed) / FLIGHT_ACCEL) * 1000
+      : 200;
+    const flight = node.animate([
+      { transform: `translateX(${distance}px)`, opacity: opacityFor(distance) },
+      { transform: `translateX(${end}px)`, opacity: 0 },
+    ], { duration, easing: distance ? "ease-in" : "cubic-bezier(.23, 1, .32, 1)", fill: "forwards" });
+    void flight.finished.then(() => finishDismiss(id), () => finishDismiss(id));
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>, depth: number, id: string) {
@@ -295,7 +292,7 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
     current.dx = current.originX + dx;
     current.samples.push({ t: event.timeStamp, x: event.clientX });
     if (current.samples.length > 20) current.samples.shift();
-    paint(id, current.dx);
+    if (motionActive()) paint(id, current.dx);
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>, id: string) {
@@ -349,9 +346,9 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
           const isLeaving = index === -1;
           const depth = Math.max(index, 0);
           const isHiddenBehind = !(isExpanded || depth <= VISIBLE_BEHIND);
-          const scale = isExpanded || isLeaving ? 1 : 1 - depth * 0.05;
+          const scale = isExpanded || isLeaving ? 1 : 1 - Math.min(depth, VISIBLE_BEHIND) * 0.05;
           // 뒤 카드는 아래쪽을 맞춰, 높이가 달라도 맨 앞 카드 밑으로 한 줄씩 비치게 한다.
-          const restingY = isExpanded ? offsets[depth] : frontHeight + depth * PEEK - heightOf(notification.id) * scale;
+          const restingY = isExpanded ? offsets[depth] : frontHeight + Math.min(depth, VISIBLE_BEHIND) * PEEK - heightOf(notification.id) * scale;
           const y = isLeaving ? (lastY.current.get(notification.id) ?? 0) : restingY;
           if (!isLeaving) lastY.current.set(notification.id, restingY);
           const isMuted = !isExpanded && depth > 0;

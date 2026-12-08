@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { POPOVER_MOTION } from "@/lib/motion";
+import { POPOVER_MOTION, SETTINGS_MOTION } from "@/lib/motion";
 
 interface Coords {
   left?: number;
@@ -23,6 +23,7 @@ interface AnchoredPopoverProps {
   widthClassName?: string;
   /** false면 안쪽 여백 없이 — 안에 StackPanel처럼 자기 머리말·여백을 가진 패널을 넣을 때. */
   padded?: boolean;
+  settings?: boolean;
   children: ReactNode;
 }
 
@@ -38,6 +39,7 @@ export function AnchoredPopover({
   align = "start",
   widthClassName = "w-64",
   padded = true,
+  settings = false,
   children,
 }: AnchoredPopoverProps) {
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -114,19 +116,14 @@ export function AnchoredPopover({
 
   if (typeof document === "undefined") return null;
 
-  // 모든 팝업은 Stack panel과 같은 모양·움직임 — 불투명한 둥근 패널이 누른 버튼 쪽에서 살짝(97%→100%) 커지며
-  // 나타나고, 닫힐 땐 그 자리에서 짧게 사라진다. 흐림(backdrop-filter)은 쓰지 않아 열고 닫을 때 가볍다.
-  const transformOrigin =
-    placement === "right"
-      ? `0% ${align === "end" ? "100%" : "0%"}`
-      : `${align === "end" ? "100%" : "50%"} ${placement === "top" ? "100%" : "0%"}`;
+  const transformOrigin = settings ? "bottom left" : "85% 0";
 
   return createPortal(
     <AnimatePresence>
       {open && coords && (
         <motion.div
           ref={popoverRef}
-          {...POPOVER_MOTION}
+          {...(settings ? SETTINGS_MOTION : POPOVER_MOTION)}
           style={{
             position: "fixed",
             left: coords.left,

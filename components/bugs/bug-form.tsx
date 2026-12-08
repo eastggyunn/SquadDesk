@@ -104,7 +104,7 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
           type="button"
           onClick={onClose}
           disabled={isSubmitting}
-          className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-icon-press disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="h-5 w-5" />
         </button>
@@ -252,7 +252,7 @@ export function BugForm({ mode, bug, taskOptions, projectId, onClose, onSubmit, 
               type="button"
               onClick={onRequestDelete}
               disabled={isSubmitting}
-              className="flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3.5 py-2.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3.5 py-2.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 motion-control-press disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
               삭제

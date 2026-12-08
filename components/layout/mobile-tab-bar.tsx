@@ -15,7 +15,7 @@ const TABS = NAV_ITEMS.filter((item) => item.href in TAB_LABELS).map((item) => (
 }));
 
 const tabClass = (isActive: boolean) =>
-  `flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium transition-[color,transform] duration-150 active:scale-95 ${
+  `flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium transition-[color,transform] duration-150 motion-control-press ${
     isActive ? "text-zinc-50" : "text-zinc-500"
   }`;
 
@@ -38,11 +38,6 @@ function TabContent({ isActive, icon: Icon, hasBadge = false, label }: {
   );
 }
 
-/**
- * 휴대폰 하단 탭 바 — 화면 아래에 붙어 있고(홈 표시줄만큼 띄운다), 본문과 같은 불투명 바탕이다. 떠 있는 유리 바는
- * 스크롤하는 내용 위에서 흐림을 매 프레임 다시 계산해 휴대폰을 무겁게 했다. DepthContainer 바깥에 둔다
- * (transform이 걸린 조상 안의 fixed는 그 조상 기준이 된다). md 이상에서는 그리지 않는다.
- */
 export function MobileTabBar() {
   const pathname = usePathname();
   const openDrawer = useMobileNavStore((state) => state.setDrawerOpen);

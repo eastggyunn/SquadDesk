@@ -104,7 +104,7 @@ export function ChannelInfoPanel({ channelName, members, onlineIds, messages, on
           type="button"
           onClick={onClose}
           title="채널 정보 닫기"
-          className="rounded-full p-1.5 text-zinc-500 transition-[transform,background-color,color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-95"
+          className="rounded-full p-1.5 text-zinc-500 transition-[transform,background-color,color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
         >
           <X className="h-4 w-4" />
         </button>

@@ -45,7 +45,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
           ref={anchorRef}
           type="button"
           onClick={() => setIsPickerOpen((open) => !open)}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 transition-[transform,color,background-color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-95"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 transition-[transform,color,background-color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
         >
           <Link2 className="h-3.5 w-3.5" />
           빌드 연결
@@ -87,7 +87,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
                       href={buildDownloadHref(build.id)}
                       aria-label={`${build.version_label} 다운로드`}
                       title="다운로드"
-                      className="rounded-md p-1.5 text-zinc-400 transition-[transform,color] duration-150 hover:text-cyan-400 active:scale-90"
+                      className="rounded-md p-1.5 text-zinc-400 transition-[transform,color] duration-150 hover:text-cyan-400 motion-icon-press"
                     >
                       <Download className="h-4 w-4" />
                     </a>
@@ -97,7 +97,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
                     onClick={() => void unlink(row.id)}
                     aria-label={`${build.version_label} 연결 해제`}
                     title="연결 해제"
-                    className="rounded-md p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 active:scale-90"
+                    className="rounded-md p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 motion-icon-press"
                   >
                     <X className="h-4 w-4" />
                   </button>

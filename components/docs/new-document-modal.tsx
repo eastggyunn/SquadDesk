@@ -43,7 +43,7 @@ function NewDocumentModalContent({ parentTitle, isCreating, onPick, onClose }: O
     <>
       <motion.div
         key="new-document-backdrop"
-        className="fixed inset-0 z-[70] bg-black/70"
+        className="fixed inset-0 z-[70] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -79,7 +79,7 @@ function NewDocumentModalContent({ parentTitle, isCreating, onPick, onClose }: O
                   type="button"
                   disabled={isCreating}
                   onClick={() => onPick(template)}
-                  className="flex items-center gap-3 rounded-lg border border-zinc-800 px-3 py-2.5 text-left transition-[transform,background-color,border-color] duration-150 hover:border-zinc-700 hover:bg-zinc-800/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex items-center gap-3 rounded-lg border border-zinc-800 px-3 py-2.5 text-left transition-[transform,background-color,border-color] duration-150 hover:border-zinc-700 hover:bg-zinc-800/60 motion-control-press disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400">
                     <Icon className="h-4 w-4" />

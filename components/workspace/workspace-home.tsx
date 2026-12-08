@@ -65,7 +65,7 @@ function ProjectCard({ id, name, meta, isActive, archived, actions = [], onOpen,
         <button
           type="button"
           onClick={onOpen}
-          className={`group flex w-full items-center gap-3 rounded-2xl border bg-zinc-950/40 p-4 pr-12 text-left transition-[transform,border-color,background-color] duration-150 hover:border-zinc-600 hover:bg-zinc-900/60 active:scale-[0.98] ${
+          className={`group flex w-full items-center gap-3 rounded-2xl border bg-zinc-950/40 p-4 pr-12 text-left transition-[transform,border-color,background-color] duration-150 hover:border-zinc-600 hover:bg-zinc-900/60 motion-control-press ${
             isActive ? "border-zinc-600" : "border-zinc-800"
           }`}
         >
@@ -86,7 +86,7 @@ function ProjectCard({ id, name, meta, isActive, archived, actions = [], onOpen,
             onClick={() => setIsMenuOpen((open) => !open)}
             aria-label={`${name} 관리`}
             aria-expanded={isMenuOpen}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 transition-[background-color,color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-95"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 transition-[background-color,color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
@@ -109,7 +109,7 @@ function ProjectCard({ id, name, meta, isActive, archived, actions = [], onOpen,
                         setIsMenuOpen(false);
                         onAction(action);
                       }}
-                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-[background-color,color,transform] duration-150 hover:bg-surface-hover active:scale-[0.98] ${
+                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-[background-color,color,transform] duration-150 hover:bg-surface-hover motion-control-press ${
                         danger ? "text-zinc-300 hover:text-red-400" : "text-zinc-300 hover:text-zinc-100"
                       }`}
                     >

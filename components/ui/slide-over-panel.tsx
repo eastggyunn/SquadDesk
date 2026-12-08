@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { FADE, OVERLAY_EXIT, SPRING } from "@/lib/motion";
+import { useRef, type ReactNode } from "react";
+import { animate, AnimatePresence, motion, useMotionValue } from "framer-motion";
+import { DRAWER_EXIT, FADE, motionActive, SPRING } from "@/lib/motion";
 import { useOverlayDepth } from "@/lib/store/overlay-store";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
+import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { ModalPortal } from "./modal-portal";
 
 
@@ -25,7 +26,6 @@ export function SlideOverPanel({
 }: SlideOverPanelProps) {
   useOverlayDepth(open);
 
-  // body로 포털한다 — 뒤 화면(DepthContainer)이 물러날 때 서랍까지 같이 작아지지 않게.
   return (
     <ModalPortal>
       <AnimatePresence>
@@ -50,12 +50,26 @@ function SlideOverPanelContent({
   ariaLabel,
 }: Omit<SlideOverPanelProps, "open">) {
   useEscapeKey(onClose);
+  const isMobile = useIsMobile();
+  const canSwipe = useRef(false);
+  const y = useMotionValue(0);
+  const opacity = useMotionValue(1);
+
+  function resetSwipe() {
+    if (motionActive()) {
+      animate(y, 0, SPRING.sheet);
+      animate(opacity, 1, SPRING.sheet);
+    } else {
+      y.jump(0);
+      opacity.jump(1);
+    }
+  }
 
   return (
     <>
       <motion.div
         key="slide-over-backdrop"
-        className="fixed inset-0 z-50 bg-black/50"
+        className="fixed inset-0 z-50 motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -63,18 +77,35 @@ function SlideOverPanelContent({
         onClick={onClose}
       />
 
-      {/* 협업툴답게 차분하게: 오른쪽에서 24px만 들어오며 나타나고, 닫을 때는 그 자리에서 빠르게 사라진다. */}
       <motion.div
         key="slide-over-panel"
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         // 휴대폰은 화면 전체를 덮는다 — 둥근 떠 있는 판의 여백은 좁은 화면에서 입력칸만 좁힌다. 노치·홈 표시줄만큼 안쪽을 띄운다.
-        className={`fixed inset-0 z-50 flex w-full flex-col bg-zinc-900 md:inset-auto md:bottom-3 md:right-3 md:top-3 md:w-[calc(100%-1.5rem)] ${widthClassName} md:rounded-3xl md:border md:border-zinc-800 md:shadow-2xl`}
-        initial={{ opacity: 0, x: 24 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, transition: OVERLAY_EXIT }}
+        className={`motion-drawer fixed inset-0 z-50 flex w-full flex-col bg-zinc-900 md:inset-auto md:bottom-3 md:right-3 md:top-3 md:w-[calc(100%-1.5rem)] ${widthClassName} md:rounded-3xl md:border md:border-zinc-800 md:shadow-2xl`}
+        initial={{ opacity: 0, x: 18 }}
+        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+        exit={{ opacity: 0, x: isMobile ? 0 : 34, y: isMobile ? 34 : 0, scale: isMobile ? 0.985 : 0.98, transition: DRAWER_EXIT }}
         transition={SPRING.sheet}
+        style={{ y, opacity }}
+        onPointerDownCapture={(event) => {
+          const target = event.target as Element;
+          canSwipe.current = isMobile && event.pointerType !== "mouse" &&
+            !target.closest("button, a, input, textarea, select") && !!target.closest("header, h1, h2");
+        }}
+        onPan={(_, info) => {
+          if (!canSwipe.current || !motionActive() || Math.abs(info.offset.x) > info.offset.y) return;
+          y.set(info.offset.y);
+          opacity.set(Math.max(0.35, 1 - info.offset.y / 240));
+        }}
+        onPanEnd={(event, info) => {
+          if (!canSwipe.current) return;
+          canSwipe.current = false;
+          if (event.type !== "pointercancel" && info.offset.y > Math.abs(info.offset.x) &&
+            (info.offset.y > 80 || info.velocity.y > 450)) onClose();
+          else resetSwipe();
+        }}
       >
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:rounded-3xl md:p-6">
           {children}

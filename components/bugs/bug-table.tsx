@@ -66,7 +66,7 @@ export function BugTable({ bugs, onSelectBug, onToggleStatus }: BugTableProps) {
                     onToggleStatus(bug);
                   }}
                   title="Open ↔ Resolved 전환"
-                  className="rounded p-0.5 transition-transform active:scale-90"
+                  className="rounded p-0.5 transition-transform motion-icon-press"
                 >
                   <BugStatusIcon status={bug.status} />
                 </button>

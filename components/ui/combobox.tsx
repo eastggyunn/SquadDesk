@@ -9,7 +9,7 @@ import {
   useFloatingList,
   useScrollActiveIntoView,
 } from "./floating-list";
-import { ITEM_FADE } from "@/lib/motion";
+import { dropdownRow } from "@/lib/motion";
 import { HoverHighlight } from "./hover-highlight";
 
 interface ComboboxProps {
@@ -143,7 +143,7 @@ export function Combobox({
                 {visible.map((item, index) => (
                   <motion.li
                     key={item}
-                    {...ITEM_FADE}
+                    {...dropdownRow(index)}
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === activeIndex}
@@ -153,7 +153,7 @@ export function Combobox({
                     onClick={() => choose(item)}
                     className={floatingOptionClassName(index === activeIndex, false, true)}
                   >
-                    {index === activeIndex && <HoverHighlight />}
+                    {index === activeIndex && <HoverHighlight layoutId={listId} dropdown />}
                     <span className="relative">{item}</span>
                   </motion.li>
                 ))}

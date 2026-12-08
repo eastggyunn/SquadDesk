@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { FADE, OVERLAY_EXIT, revealFrom } from "@/lib/motion";
+import { MONTH_MOTION, OVERLAY_EXIT, revealFrom } from "@/lib/motion";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const POPOVER_WIDTH = 340;
@@ -79,6 +79,7 @@ function getCalendarCells(year: number, month: number) {
 export function DatePicker({ value, onChange, placeholder = "날짜 선택", defaultMonth }: DatePickerProps) {
   const selectedDate = parseDateString(value);
   const [isOpen, setIsOpen] = useState(false);
+  const [direction, setDirection] = useState(1);
   const [viewDate, setViewDate] = useState(() => selectedDate ?? new Date());
   /** "days" = 날짜 달력, "months" = 연·월 고르기(먼 날짜로 바로 건너뛸 때). */
   const [view, setView] = useState<"days" | "months">("days");
@@ -253,8 +254,8 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                   <button
                     type="button"
                     aria-label={view === "days" ? "이전 달" : "이전 해"}
-                    onClick={() => setViewDate(new Date(year, month - monthStep, 1))}
-                    className="rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+                    onClick={() => { setDirection(-1); setViewDate(new Date(year, month - monthStep, 1)); }}
+                    className="rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -269,8 +270,8 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                   <button
                     type="button"
                     aria-label={view === "days" ? "다음 달" : "다음 해"}
-                    onClick={() => setViewDate(new Date(year, month + monthStep, 1))}
-                    className="rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+                    onClick={() => { setDirection(1); setViewDate(new Date(year, month + monthStep, 1)); }}
+                    className="rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -280,11 +281,11 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                 <AnimatePresence mode="popLayout" initial={false}>
                 {view === "months" ? (
                   <motion.div
-                    key="months"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
+                    key={`months-${year}`}
+                    initial={{ opacity: 0.2, x: direction * 10 }}
+                    animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, transition: OVERLAY_EXIT }}
-                    transition={FADE}
+                    transition={MONTH_MOTION}
                     className="mt-3 grid grid-cols-3 gap-1.5"
                   >
                     {Array.from({ length: 12 }, (_, index) => (
@@ -295,7 +296,7 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                           setViewDate(new Date(year, index, 1));
                           setView("days");
                         }}
-                        className={`rounded-md py-2.5 text-sm font-medium transition-colors active:scale-95 ${
+                        className={`rounded-md py-2.5 text-sm font-medium transition-colors motion-control-press ${
                           index === month ? "bg-cyan-500/15 text-cyan-300" : "text-zinc-200 hover:bg-zinc-800"
                         }`}
                       >
@@ -305,11 +306,11 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                   </motion.div>
                 ) : (
                 <motion.div
-                  key="days"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
+                  key={`days-${year}-${month}`}
+                  initial={{ opacity: 0.2, x: direction * 10 }}
+                  animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, transition: OVERLAY_EXIT }}
-                  transition={FADE}
+                  transition={MONTH_MOTION}
                 >
                 <div className="mt-3 grid grid-cols-7 gap-1 text-center text-xs font-medium text-zinc-500">
                   {WEEKDAYS.map((weekday) => (
@@ -329,7 +330,7 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                         key={date.toISOString()}
                         type="button"
                         onClick={() => handleSelectDay(date)}
-                        className={`flex aspect-square w-full items-center justify-center rounded-full text-base font-medium transition-colors active:scale-90 ${
+                        className={`flex aspect-square w-full items-center justify-center rounded-full text-base font-medium transition-colors motion-icon-press ${
                           isSelected
                             ? "bg-cyan-500 text-zinc-950"
                             : inCurrentMonth
@@ -349,7 +350,7 @@ export function DatePicker({ value, onChange, placeholder = "날짜 선택", def
                 <button
                   type="button"
                   onClick={() => handleSelectDay(today)}
-                  className="mt-3 w-full rounded-md border border-zinc-700 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 active:scale-[0.97]"
+                  className="mt-3 w-full rounded-md border border-zinc-700 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 motion-control-press"
                 >
                   오늘
                 </button>

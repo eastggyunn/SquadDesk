@@ -104,7 +104,7 @@ function RepositorySettingsContent({
     <>
       <motion.div
         key="repository-settings-backdrop"
-        className="fixed inset-0 z-[70] bg-black/70"
+        className="fixed inset-0 z-[70] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -144,7 +144,7 @@ function RepositorySettingsContent({
               <button
                 type="button"
                 onClick={() => setIsConfirmingDisconnect(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-red-400 transition-[transform,background-color] duration-150 hover:bg-red-500/10 active:scale-[0.97]"
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-red-400 transition-[transform,background-color] duration-150 hover:bg-red-500/10 motion-control-press"
               >
                 <Unplug className="h-4 w-4" />
                 연결 해제

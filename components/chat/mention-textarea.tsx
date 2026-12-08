@@ -16,7 +16,7 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { getAvatarColor } from "@/lib/avatar-color";
-import { revealFrom, ITEM_FADE } from "@/lib/motion";
+import { revealFrom, dropdownRow } from "@/lib/motion";
 import { HoverHighlight } from "@/components/ui/hover-highlight";
 import { FLOATING_LIST_CLASSNAME, floatingOptionClassName } from "@/components/ui/floating-list";
 import { buildMentionPattern, type MentionMember } from "./mention-popover";
@@ -208,7 +208,7 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
         <span
           key={`chip-${start}`}
           className={`inline-block rounded-[4px] bg-cyan-500/15 text-cyan-300 shadow-[0_0_0_2px_rgb(var(--accent-500)/0.15)] ${
-            start === popAt ? "mention-chip-pop" : ""
+            start === popAt ? "motion-favorite-pop" : ""
           }`}
           onAnimationEnd={() => setPopAt(null)}
         >
@@ -290,7 +290,7 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
                         id={`${listId}-${index}`}
                         role="option"
                         aria-selected={index === activeIndex}
-                        {...ITEM_FADE}
+                        {...dropdownRow(index)}
                         onPointerEnter={() => setActiveIndex(index)}
                         onClick={() => choose(member)}
                         className={`${floatingOptionClassName(index === activeIndex, false, true)} !justify-start`}

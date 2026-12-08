@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { ChevronsLeft, LogOut, UserRound } from "lucide-react";
-import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, PANEL_ROW_MS, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
+import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, PANEL_ROW_MS, motionActive, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
 import { useFullMotion } from "@/lib/hooks/use-glass";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 import type { CurrentUser } from "@/lib/supabase/current-user";
@@ -119,7 +119,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     // 조각은 -x만큼 되돌리고 (w - x)/w배로 늘린다 — 둘 다 같은 진행률에 비례해 한 쌍의 키프레임으로 맞아떨어진다.
     const shellFrom = mainFrom < 0 ? `translateX(${-mainFrom}px) scaleX(${1 - mainFrom / main.offsetWidth})` : null;
     const panelFrom = { transform: `translateX(${-mainFrom}px)`, opacity: isPanelOpen ? "0" : "1" };
-    const rowFrom = { opacity: "0", transform: "translateX(-10px)" };
+    const rowFrom = { opacity: "0", transform: "translateY(-4px)" };
 
     // 접기 버튼으로 펼칠 때만 패널 줄들이 위에서부터 차례로 10px 미끄러지며 나타난다(화면 이동 때는 새 화면 페이드인과
     // 겹치지 않게 뺀다). 「애니메이션 줄이기」를 켜면 건너뛴다.
@@ -147,6 +147,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
 
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
+        if (!motionActive()) { releaseHold.current(); return; }
         const timing = { duration: PANEL_MS, easing: PANEL_CSS_EASE };
         const slide = [{ transform: slideFrom }, { transform: "translateX(0px)" }];
         const mainSlide = main.animate(slide, timing);
@@ -173,7 +174,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         const rowSlides = rows.map((row, index) =>
           row.animate([rowFrom, { opacity: 1, transform: "none" }], {
             duration: PANEL_ROW_MS,
-            easing: PANEL_CSS_EASE,
+            easing: "cubic-bezier(.2, .72, .25, 1)",
             delay: (SIDEBAR_ROW_STAGGER.start + index * SIDEBAR_ROW_STAGGER.step) * 1000,
             fill: "backwards",
           })
@@ -267,7 +268,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
                 }}
                 aria-label={isCollapsed ? "패널 펼치기" : "패널 접기"}
                 aria-expanded={!isCollapsed}
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg active:scale-95"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg motion-control-press"
               >
                 {/* 화살표 하나가 접힘·펼침에 따라 뒤집힌다(← 접기, → 펼치기). */}
                 <motion.span
@@ -339,7 +340,7 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
               {...railHover.itemProps(href)}
               aria-label={fullLabel}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-[color,transform] duration-150 active:scale-95 max-md:h-16 max-md:w-full max-md:flex-col max-md:gap-1 ${
+              className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-[color,transform] duration-150 motion-control-press max-md:h-16 max-md:w-full max-md:flex-col max-md:gap-1 ${
                 isActive ? "text-rail-fg" : "text-rail-icon hover:text-rail-fg"
               }`}
             >
@@ -394,7 +395,7 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
           onClick={() => setIsOpen((value) => !value)}
           aria-label={`내 프로필 (${displayName})`}
           aria-expanded={isOpen}
-          className="relative rounded-full ring-2 ring-rail-active transition-transform duration-150 active:scale-95"
+          className="relative rounded-full ring-2 ring-rail-active transition-transform duration-150 motion-control-press"
         >
           <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} className="h-10 w-10 text-sm" />
           {/* 지금 앱을 쓰고 있다는 표시 — 채팅 채널 정보의 접속 점과 같은 색. */}
@@ -423,7 +424,7 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
             <Link
               href="/profile"
               onClick={() => setIsOpen(false)}
-              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-95"
+              className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press"
             >
               <UserRound className="h-3.5 w-3.5" />
               프로필 편집

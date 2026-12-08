@@ -137,7 +137,7 @@ export function ProjectSettingsView() {
               <li key={href}>
                 <Link
                   href={href}
-                  className="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition-[background-color,transform] duration-150 hover:bg-zinc-800/60 active:scale-[0.98]"
+                  className="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition-[background-color,transform] duration-150 hover:bg-zinc-800/60 motion-control-press"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-800">
                     <Icon className="h-4 w-4 text-zinc-300" />

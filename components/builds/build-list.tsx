@@ -9,7 +9,7 @@ import { buildDownloadHref, buildTitle, type BuildLinkTarget } from "@/lib/supab
 import { formatFileSize, formatRelativeTime } from "@/lib/format";
 import { primaryButtonSm } from "@/components/ui/button-styles";
 import { AnimatedNumber } from "@/components/ui/animated-number";
-import { SPRING } from "@/lib/motion";
+import { motionActive, SPRING } from "@/lib/motion";
 import { BuildLinkControls, type LinkableTask } from "./build-link-controls";
 
 interface BuildListProps {
@@ -75,7 +75,7 @@ export function BuildList({
   }, [highlightBuildId]);
 
   useEffect(() => {
-    highlightRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    highlightRef.current?.scrollIntoView({ block: "center", behavior: motionActive() ? "smooth" : "instant" });
   }, [activeHighlightId, builds.length]);
 
   if (builds.length === 0) {
@@ -166,7 +166,7 @@ export function BuildList({
                       rel="noreferrer"
                       title="GitHub에서 보기"
                       aria-label="GitHub에서 보기"
-                      className="rounded-lg p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 active:scale-90"
+                      className="rounded-lg p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 motion-icon-press"
                     >
                       <ExternalLink className="h-4 w-4" />
                     </a>

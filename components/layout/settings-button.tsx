@@ -9,6 +9,7 @@ import { useFullMotion, useGlass, useLiveBackdropSetting } from "@/lib/hooks/use
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { StackPanel, type StackPage } from "@/components/ui/stack-panel";
 import { Tooltip } from "@/components/ui/tooltip";
+import { motionActive } from "@/lib/motion";
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "시스템 설정 따르기", icon: Monitor },
@@ -23,6 +24,8 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }
 export function SettingsButton({ isSignedIn }: { isSignedIn: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const gear = useRef<HTMLSpanElement>(null);
+  const gearAnimation = useRef<Animation | undefined>(undefined);
   const router = useRouter();
   const { preference, changeTheme } = useTheme();
   const glass = useGlass();
@@ -56,8 +59,8 @@ export function SettingsButton({ isSignedIn }: { isSignedIn: boolean }) {
               id: "motion",
               label: "애니메이션 줄이기",
               icon: <Gauge className="h-4 w-4" />,
-              checked: !fullMotion.isEnabled,
-              onSelect: () => fullMotion.change(!fullMotion.isEnabled),
+              checked: !fullMotion.userEnabled,
+              onSelect: () => fullMotion.change(!fullMotion.userEnabled),
             },
           ],
           footer: "글래스 효과·시간대 배경을 끄거나 애니메이션을 줄이면 화면이 더 가벼워져요.",
@@ -105,14 +108,24 @@ export function SettingsButton({ isSignedIn }: { isSignedIn: boolean }) {
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setIsOpen((value) => !value)}
+          onClick={() => {
+            gearAnimation.current?.cancel();
+            if (motionActive()) {
+              gearAnimation.current = gear.current?.animate([
+                { transform: "rotate(0deg)" },
+                { transform: isOpen ? "rotate(-65deg)" : "rotate(65deg)", offset: 0.55 },
+                { transform: "rotate(0deg)" },
+              ], { duration: 360, easing: "cubic-bezier(.22, .7, .3, 1)" });
+            }
+            setIsOpen(!isOpen);
+          }}
           aria-label="설정"
           aria-expanded={isOpen}
-          className={`flex h-11 w-11 items-center justify-center rounded-xl transition-[color,background-color,transform] duration-150 active:scale-95 ${
+          className={`motion-icon-button flex h-11 w-11 items-center justify-center rounded-xl transition-[color,background-color,transform] ${
             isOpen ? "bg-rail-active text-rail-fg" : "text-rail-icon hover:text-rail-fg"
           }`}
         >
-          <Settings className="h-5 w-5" />
+          <span ref={gear} className="flex"><Settings className="h-5 w-5" /></span>
         </button>
       </Tooltip>
 
@@ -124,6 +137,7 @@ export function SettingsButton({ isSignedIn }: { isSignedIn: boolean }) {
         align="end"
         widthClassName="w-80"
         padded={false}
+        settings
       >
         <StackPanel pages={pages} root="settings" />
       </AnchoredPopover>

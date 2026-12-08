@@ -4,6 +4,7 @@ import { forwardRef, useState, type DragEvent, type PointerEvent } from "react";
 import { motion } from "framer-motion";
 import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide-react";
 import type { Task } from "@/lib/types";
+import { LIST_MOTION } from "@/lib/motion";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { todayString } from "@/lib/sprint-utils";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
@@ -11,10 +12,10 @@ import { PriorityBadge } from "./priority-badge";
 
 /** 카드 가장자리에 걸친 이전·다음 단계 이동 버튼 — 마우스로 카드에 올렸을 때만. 터치 기기는 카드 아래 이동 줄을 쓴다. */
 const MOVE_BUTTON =
-  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 active:scale-90 touch:hidden";
+  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 motion-icon-press touch:hidden";
 /** 터치 기기의 카드 아래 이동 버튼 — 가장자리 화살표는 손가락으로 누르기 작고, 어디로 가는지도 보이지 않았다. */
 const TOUCH_MOVE_BUTTON =
-  "flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-400 transition-[color,background-color,transform] duration-150 active:scale-95 active:bg-zinc-800";
+  "flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-400 transition-[color,background-color,transform] duration-150 motion-control-press active:bg-zinc-800";
 
 // Keeps a press on an inner button from also triggering the card's whileTap. Must run in
 // the capture phase: React's bubble handlers fire only after framer's native card listener.
@@ -66,10 +67,10 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       ref={ref}
       layout
       layoutId={task.id}
-      initial={{ opacity: 0, scale: 0.95, y: 8 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ type: "spring", duration: 0.4, bounce: 0 }}
+      initial={{ opacity: 0.25, y: 9 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={LIST_MOTION}
       whileTap={{ scale: 0.98 }}
       // whileTap auto-adds tabIndex=0; keep cards out of the tab order as before.
       tabIndex={-1}
@@ -169,7 +170,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
                   }
                 }}
                 title={figmaAttachment.url ? `Figma 시안 열기: ${figmaAttachment.name}` : "Figma 시안 연동"}
-                className="rounded-md bg-zinc-800/80 p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-purple-500/20 hover:text-purple-400 active:scale-90"
+                className="rounded-md bg-zinc-800/80 p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-purple-500/20 hover:text-purple-400 motion-icon-press"
               >
                 <Figma className="h-3.5 w-3.5" />
               </button>
@@ -191,7 +192,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
                   }
                 }}
                 title={spineAttachment.url ? `Spine 2D 에셋 열기: ${spineAttachment.name}` : "Spine 2D 에셋 연동"}
-                className="rounded-md bg-zinc-800/80 p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-emerald-500/20 hover:text-emerald-400 active:scale-90"
+                className="rounded-md bg-zinc-800/80 p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-emerald-500/20 hover:text-emerald-400 motion-icon-press"
               >
                 <Bone className="h-3.5 w-3.5" />
               </button>

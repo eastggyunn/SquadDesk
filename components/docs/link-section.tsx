@@ -70,7 +70,7 @@ export function LinkSection({
           ref={anchorRef}
           type="button"
           onClick={() => (isPickerOpen ? closePicker() : setIsPickerOpen(true))}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 transition-[transform,color,background-color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-95"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 transition-[transform,color,background-color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
         >
           <Link2 className="h-3.5 w-3.5" />
           {linkLabel}
@@ -106,7 +106,7 @@ export function LinkSection({
                   onClick={() => onUnlink(item.id)}
                   aria-label={`${item.title} 연결 해제`}
                   title="연결 해제"
-                  className="rounded-md p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 active:scale-90"
+                  className="rounded-md p-1.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 motion-icon-press"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

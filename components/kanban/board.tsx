@@ -237,7 +237,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setMobileStatus(status)}
-                  className={`relative flex min-h-10 flex-col items-center justify-center rounded-lg text-xs font-medium transition-[color,transform] duration-150 active:scale-95 ${
+                  className={`relative flex min-h-10 flex-col items-center justify-center motion-segment rounded-lg text-xs font-medium transition-[color,transform] ${
                     isSelected ? "text-zinc-100" : "text-zinc-500"
                   }`}
                 >
@@ -278,7 +278,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                   if (taskId) handleDrop(status, taskId);
                 }}
                 // 휴대폰은 탭을 바꾸면 칸이 새로 그려진다 — 목록이 뚝 바뀌지 않게 화면 전환과 같은 짧은 페이드로 나타난다.
-                className={`flex min-w-0 flex-col gap-2 rounded-2xl transition-colors duration-150 md:max-h-[calc(100vh-240px)] ${isMobile ? "animate-content-in" : ""} ${
+                className={`flex min-w-0 flex-col gap-2 rounded-2xl transition-colors duration-150 md:max-h-[calc(100vh-240px)] ${isMobile ? "motion-tab-panel" : ""} ${
                   isDropTarget ? "bg-cyan-500/[0.06] ring-1 ring-inset ring-cyan-500/30" : ""
                 }`}
               >

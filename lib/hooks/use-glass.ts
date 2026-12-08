@@ -3,10 +3,25 @@
 import { useSyncExternalStore } from "react";
 import { GLASS_STORAGE_KEY, LIVE_BACKDROP_STORAGE_KEY, MOTION_STORAGE_KEY } from "@/lib/theme";
 
-type FlagName = "glass" | "live" | "motion";
+type FlagName = "glass" | "live";
 
 // 같은 설정을 여러 컴포넌트가 읽는다(설정 팝업·레일·패널 등) — 바꾸면 모두 같은 렌더에서 따라오게 구독을 둔다.
 const listeners = new Set<() => void>();
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+
+function updateMotion() {
+  const root = document.documentElement;
+  const userEnabled = root.dataset.motionPreference !== "off";
+  root.dataset.motion = userEnabled && !window.matchMedia(reducedMotion).matches ? "on" : "off";
+  listeners.forEach((listener) => listener());
+}
+
+export function observeSystemMotion() {
+  const query = window.matchMedia(reducedMotion);
+  updateMotion();
+  query.addEventListener("change", updateMotion);
+  return () => query.removeEventListener("change", updateMotion);
+}
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => void listeners.delete(listener);
@@ -51,5 +66,19 @@ export function useLiveBackdropSetting() {
 
 /** 장식용 움직임 켬/끔 — 끄면(=애니메이션 줄이기) 메뉴 배경 미끄러짐·아이콘 기울기·패널 줄 시차·화면 등장이 빠진다. */
 export function useFullMotion() {
-  return useHtmlFlag("motion", MOTION_STORAGE_KEY);
+  const isEnabled = useSyncExternalStore(subscribe, () => document.documentElement.dataset.motion !== "off", () => true);
+  const userEnabled = useSyncExternalStore(subscribe, () => document.documentElement.dataset.motionPreference !== "off", () => true);
+
+  function change(next: boolean) {
+    document.documentElement.dataset.motionPreference = next ? "on" : "off";
+    try {
+      if (next) localStorage.removeItem(MOTION_STORAGE_KEY);
+      else localStorage.setItem(MOTION_STORAGE_KEY, "off");
+    } catch {
+      // The preference still applies to this page.
+    }
+    updateMotion();
+  }
+
+  return { isEnabled, userEnabled, change };
 }

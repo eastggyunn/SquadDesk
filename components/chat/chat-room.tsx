@@ -262,7 +262,7 @@ export function ChatRoom({
           type="button"
           onClick={() => openMobileNav(true)}
           aria-label={`#${channelName} · 다른 채널 보기`}
-          className="-ml-2 flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 transition-[transform,background-color] duration-150 active:scale-[0.98] active:bg-zinc-800 md:hidden"
+          className="-ml-2 flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 transition-[transform,background-color] duration-150 motion-control-press active:bg-zinc-800 md:hidden"
         >
           <Hash className="h-4 w-4 shrink-0 text-zinc-500" />
           <span className="truncate text-[15px] font-medium text-zinc-50">{channelName}</span>
@@ -275,7 +275,7 @@ export function ChatRoom({
           onClick={() => setIsInfoOpen((open) => !open)}
           aria-pressed={isInfoOpen}
           title={isInfoOpen ? "채널 정보 닫기" : "채널 정보 열기"}
-          className={`hidden rounded-full p-1.5 transition-[transform,background-color,color] duration-150 active:scale-95 xl:inline-flex ${
+          className={`hidden rounded-full p-1.5 transition-[transform,background-color,color] duration-150 motion-control-press xl:inline-flex ${
             isInfoOpen ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
           }`}
         >
@@ -381,16 +381,7 @@ export function ChatRoom({
               transition={FADE}
               className="flex items-center gap-1.5 text-[11px] text-zinc-500"
             >
-              <span className="flex gap-0.5">
-                {[0, 1, 2].map((dot) => (
-                  <motion.span
-                    key={dot}
-                    className="h-1 w-1 rounded-full bg-zinc-500"
-                    animate={{ opacity: [0.3, 1, 0.3] }}
-                    transition={{ duration: 1.2, repeat: Infinity, delay: dot * 0.15 }}
-                  />
-                ))}
-              </span>
+              <span aria-hidden="true" className="animate-spin h-3 w-3 rounded-full border border-zinc-700 border-t-zinc-400" />
               {typingNames.length === 1 ? `${typingNames[0]} 님이 입력 중` : `${typingNames.length}명이 입력 중`}
             </motion.p>
           )}
@@ -473,7 +464,7 @@ export function ChatRoom({
               type="submit"
               disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting}
               aria-busy={isSubmitting}
-              className="flex items-center justify-center rounded-full bg-zinc-100 p-2 text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 disabled:active:scale-100"
+              className="flex items-center justify-center rounded-full bg-zinc-100 p-2 text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 motion-control-press disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Send className="h-4 w-4" />
             </button>

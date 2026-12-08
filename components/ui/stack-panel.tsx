@@ -19,7 +19,7 @@ import {
 } from "framer-motion";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { EASE_OUT, STACK_PARALLAX, STACK_SPRING } from "@/lib/motion";
+import { EASE_OUT, motionActive, STACK_PARALLAX, STACK_SPRING } from "@/lib/motion";
 
 export interface StackRow {
   id: string;
@@ -59,8 +59,8 @@ interface StackPanelProps {
 }
 
 // 손을 놓았을 때 너비의 이만큼 넘게 밀었거나 이보다 빨리 튕기면 뒤로 간다.
-const POP_DISTANCE = 0.35;
-const POP_VELOCITY = 500;
+const POP_DISTANCE = 80;
+const POP_VELOCITY = 450;
 
 interface Origin {
   /** 누른 줄 글자의 위치(패널 기준). */
@@ -86,7 +86,7 @@ function Title({
 
   useLayoutEffect(() => {
     const el = scope.current;
-    if (!(el && panel)) return;
+    if (!(el && panel) || !motionActive()) return;
     if (!origin) {
       run(el, { opacity: [0, 1], x: [direction * 24, 0] }, { duration: 0.28, ease: EASE_OUT });
       return;
@@ -247,7 +247,8 @@ export function StackPanel({ pages, root, className = "" }: StackPanelProps) {
     const to = row.to;
     openers.current.push(row.id);
     flushSync(() => setStack((s) => [...s, to]));
-    animate(x, 0, STACK_SPRING.push).then(() => setBusy(false));
+    if (motionActive()) animate(x, 0, STACK_SPRING.push).then(() => setBusy(false));
+    else { x.set(0); setBusy(false); }
     backRef.current?.focus({ preventScroll: true });
   };
 
@@ -258,7 +259,7 @@ export function StackPanel({ pages, root, className = "" }: StackPanelProps) {
     setBusy(true);
     const opener = openers.current.pop();
     const hadFocus = panelRef.current?.contains(document.activeElement);
-    animate(x, width, STACK_SPRING.pop).then(() => {
+    const finishPop = () => {
       // 한 프레임 안에서 둘 다 — 옛 위 화면이 빠지면서 위치가 원래대로 돌아온다.
       flushSync(() => setStack((s) => s.slice(0, -1)));
       x.set(0);
@@ -267,12 +268,15 @@ export function StackPanel({ pages, root, className = "" }: StackPanelProps) {
         const rows = bodyRef.current?.querySelectorAll<HTMLElement>(`[data-row="${CSS.escape(opener)}"]`);
         [...(rows ?? [])].find((el) => !el.closest("[aria-hidden='true']"))?.focus({ preventScroll: true });
       }
-    });
+    };
+    if (motionActive()) animate(x, width, STACK_SPRING.pop).then(finishPop);
+    else finishPop();
   };
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
-    if (x.get() > width * POP_DISTANCE || info.velocity.x > POP_VELOCITY) pop();
-    else animate(x, 0, STACK_SPRING.push);
+    if (x.get() > POP_DISTANCE || info.velocity.x > POP_VELOCITY) pop();
+    else if (motionActive()) animate(x, 0, STACK_SPRING.push);
+    else x.set(0);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

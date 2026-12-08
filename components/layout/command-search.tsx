@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useMotionValue, useSpring } from "framer-motion";
 import { Bug as BugIcon, Hash, Search, SquareCheckBig, User } from "lucide-react";
-import { COMMAND_SPRING } from "@/lib/motion";
+import { COMMAND_SPRING, motionActive } from "@/lib/motion";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -21,22 +21,16 @@ import { useChatStore } from "@/lib/store/chat-store";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { NAV_ITEMS } from "./nav-items";
 
-/*
- * 상단 바 검색 — DesignBookmark "Command button"(MIT)을 우리 색·글꼴로 옮겼다.
- * 버튼을 누르거나 어디서든 ⌘K(윈도우는 Ctrl+K)를 누르면 알약이 늘어나 검색창이 되고, 누르는 키에 불이 들어온다.
- * 아래에 화면·작업·버그·채널·멤버 결과가 뜨고 ↑↓·Enter로 고른다. Esc·바깥 클릭·빈 채로 벗어나면 다시 접힌다.
- */
-
 const OPEN_WIDTH = 360;
 
 const MAX_PER_GROUP = 5;
 const SHORTCUT_KEY = "k";
 
-/** 버튼 글자 ↔ 입력창이 흐려지며 바뀌는 전환(원본의 SWAP). 들어오는 쪽은 0.06초 늦게 시작한다. */
 const SWAP_PROPS = {
-  initial: { opacity: 0, filter: "blur(4px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { ...COMMAND_SPRING.swap, delay: 0.06 } },
-  exit: { opacity: 0, filter: "blur(4px)", transition: COMMAND_SPRING.swap },
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+  transition: COMMAND_SPRING.swap,
 };
 
 const noSubscribe = () => () => {};
@@ -72,7 +66,10 @@ export function CommandSearch() {
   // 눌림은 React 상태가 아니라 모션 값이 맡는다 — 누를 때마다 다시 그리지 않고 스프링만 따라간다.
   const pressTarget = useMotionValue(1);
   const scale = useSpring(pressTarget, COMMAND_SPRING.press);
-  const press = (isDown: boolean) => pressTarget.set(isDown ? 0.97 : 1);
+  const press = (isDown: boolean) => pressTarget.set(isDown && motionActive() ? 0.965 : 1);
+  useLayoutEffect(() => {
+    if (isOpen) inputRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   function close() {
     setIsOpen(false);
@@ -136,6 +133,7 @@ export function CommandSearch() {
         onPointerDown={() => !isOpen && press(true)}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}
+        onPointerCancel={() => press(false)}
         // 휴대폰에서는 상단 바에 남은 만큼만 펼친다(화면 이름 일부·알림 버튼 자리 140px를 비켜 둔다).
         className={`relative flex h-9 max-w-[calc(100vw-140px)] items-center overflow-hidden bg-surface-hover text-sm text-zinc-400 transition-colors duration-150 ${
           isOpen ? "" : "hover:bg-surface-hairline"
@@ -147,7 +145,6 @@ export function CommandSearch() {
               key="field"
               className="flex w-full items-center gap-2.5 pl-3 pr-2"
               {...SWAP_PROPS}
-              onAnimationStart={() => inputRef.current?.focus({ preventScroll: true })}
             >
               <Search className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
               <input
@@ -194,7 +191,6 @@ export function CommandSearch() {
         </AnimatePresence>
       </motion.div>
 
-      {/* 결과는 매일 여러 번 키보드로 쓰는 목록이라 움직임 없이 바로 뜬다. 데이터도 열렸을 때만 불러온다. */}
       {isOpen && <SearchResults query={query} onClose={close} />}
     </div>
   );
@@ -281,6 +277,7 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
   const { tasks, bugs, channels, members } = useSearchSources();
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const positions = useRef(new Map<string, number>());
 
   // 쌓인 창 순서를 따른다 — 서랍 위에서 열었으면 검색만 닫힌다.
   useEscapeKey(onClose);
@@ -309,6 +306,30 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
       ...pages,
     ];
   }, [query, tasks, bugs, channels, members]);
+
+  useLayoutEffect(() => {
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-result-key]") ?? []);
+    const next = new Map<string, number>();
+    const animations: Animation[] = [];
+    rows.forEach((row, index) => {
+      const key = row.dataset.resultKey!;
+      const to = row.offsetTop;
+      const from = positions.current.get(key);
+      next.set(key, to);
+      if (!motionActive() || from === to) return;
+      animations.push(row.animate([
+        { transform: `translateY(${from === undefined ? 9 : from - to}px)`, opacity: from === undefined ? 0.25 : 1 },
+        { transform: "none", opacity: 1 },
+      ], {
+        duration: 215,
+        delay: from === undefined ? Math.min(index, 5) * 19 : 0,
+        easing: "cubic-bezier(.22, .77, .26, 1)",
+        fill: "backwards",
+      }));
+    });
+    positions.current = next;
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [results]);
 
   // 검색어가 바뀌면 첫 결과를 고른다.
   useEffect(() => setActiveIndex(0), [query]);
@@ -347,9 +368,9 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
       {results.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-zinc-500">&lsquo;{query.trim()}&rsquo;에 맞는 결과가 없습니다.</p>
       ) : (
-        <ul ref={listRef} id="command-search-results" role="listbox" aria-label="검색 결과" className="max-h-[60vh] overflow-y-auto">
+        <ul ref={listRef} id="command-search-results" role="listbox" aria-label="검색 결과" className="relative max-h-[60vh] overflow-y-auto">
           {results.map((result, index) => (
-            <li key={result.id} role="presentation">
+            <li key={result.id} data-result-key={result.id} role="presentation">
               {(index === 0 || results[index - 1].group !== result.group) && (
                 <p className="px-3 pb-1 pt-2 text-xs text-zinc-500 first:pt-1">{result.group}</p>
               )}

@@ -50,7 +50,7 @@ export function DocsPanel({ tree, selectedId, onSelect, onCreate }: DocsPanelPro
             type="button"
             onClick={() => onCreate(null)}
             aria-label="새 문서"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 transition-[color,transform] duration-150 hover:text-zinc-100 active:scale-90"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 transition-[color,transform] duration-150 hover:text-zinc-100 motion-icon-press"
           >
             <Plus className="h-4 w-4" />
           </button>

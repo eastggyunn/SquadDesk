@@ -146,7 +146,7 @@ export function PanelItem({
         // 패널 안 다른 항목으로 옮겨 가는 포커스는 그쪽 onFocus가 받는다(배경이 깜빡이지 않게).
         if (!event.relatedTarget?.closest("button[aria-pressed]")) setHovered(null);
       }}
-      className={`relative flex w-full flex-col gap-1.5 rounded-xl px-3 py-2 text-left text-sm transition-[color,transform] duration-150 active:scale-[0.98] ${
+      className={`relative flex w-full flex-col gap-1.5 rounded-xl px-3 py-2 text-left text-sm transition-[color,transform] duration-150 motion-control-press ${
         active ? "font-medium text-zinc-50" : isHovered ? "text-zinc-100" : "text-zinc-300"
       }`}
     >

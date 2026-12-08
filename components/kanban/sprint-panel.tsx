@@ -75,7 +75,7 @@ export function SprintPanel({
             onClick={onManageSprints}
             title="스프린트 관리"
             aria-label="스프린트 관리"
-            className="rounded-md p-1.5 text-zinc-500 transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-zinc-200 active:scale-[0.97]"
+            className="rounded-md p-1.5 text-zinc-500 transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-zinc-200 motion-control-press"
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>

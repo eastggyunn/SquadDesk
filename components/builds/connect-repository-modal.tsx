@@ -112,7 +112,7 @@ function ConnectRepositoryModalContent({
     <>
       <motion.div
         key="connect-repository-backdrop"
-        className="fixed inset-0 z-[70] bg-black/70"
+        className="fixed inset-0 z-[70] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -170,7 +170,7 @@ function ConnectRepositoryModalContent({
                       type="button"
                       onClick={() => authorizeAccount(item.installation_id)}
                       disabled={isRedirecting}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-[0.99]"
+                      className="flex items-center justify-between rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press"
                     >
                       <span className="truncate">{item.account_login}</span>
                       <span className="text-xs text-zinc-500">
@@ -212,7 +212,7 @@ function ConnectRepositoryModalContent({
                               type="button"
                               disabled={isConnected}
                               onClick={() => setRepository(repo)}
-                              className="flex w-full items-center justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100"
+                              className="flex w-full items-center justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2.5 text-left text-sm text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
                                 {repo.isPrivate && <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}

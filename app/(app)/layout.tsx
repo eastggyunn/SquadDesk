@@ -3,7 +3,6 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { NoProjectBanner } from "@/components/layout/no-project-banner";
 import { TopBar } from "@/components/layout/top-bar";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
-import { DepthContainer } from "@/components/layout/depth-container";
 import { ContextPanelProvider } from "@/components/layout/context-panel";
 import { UploadLeaveGuard } from "@/components/layout/upload-leave-guard";
 import { LiveBackdrop } from "@/components/layout/live-backdrop";
@@ -21,7 +20,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Suspense>
         <ProjectFromUrl />
       </Suspense>
-      <DepthContainer>
       {/* 화면이 <ContextPanel>로 채우는 레일 옆 글래스 패널 — 사이드바와 본문이 함께 쓴다. */}
       <ContextPanelProvider>
       {/* overflow-x-clip: 패널을 접을 때 본문이 잠깐 오른쪽으로 밀려 있어도 가로 스크롤이 생기지 않게(sticky는 그대로 둔다). */}
@@ -44,8 +42,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       </ContextPanelProvider>
-      </DepthContainer>
-      {/* 모달이 열려 뒤 화면이 물러날 때도 화면 아래에 붙어 있도록 DepthContainer 바깥에 둔다. */}
       <MobileTabBar />
     </CurrentUserProvider>
   );

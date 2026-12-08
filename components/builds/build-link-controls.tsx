@@ -55,7 +55,7 @@ export function BuildLinkControls({ links, tasks, sprints, onLink, onUnlink }: B
                 type="button"
                 onClick={() => onUnlink(link.id)}
                 aria-label={`${label ?? ""} 연결 해제`}
-                className="rounded-full p-0.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 active:scale-90"
+                className="rounded-full p-0.5 text-zinc-500 transition-[transform,color] duration-150 hover:text-zinc-200 motion-icon-press"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -67,7 +67,7 @@ export function BuildLinkControls({ links, tasks, sprints, onLink, onUnlink }: B
         ref={anchorRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        className="inline-flex items-center gap-1 rounded-full border border-dashed border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-500 transition-[transform,color,border-color] duration-150 hover:border-zinc-500 hover:text-zinc-300 active:scale-95"
+        className="inline-flex items-center gap-1 rounded-full border border-dashed border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-500 transition-[transform,color,border-color] duration-150 hover:border-zinc-500 hover:text-zinc-300 motion-control-press"
       >
         <Link2 className="h-3 w-3" />
         연결

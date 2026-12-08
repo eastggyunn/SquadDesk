@@ -144,7 +144,7 @@ function SprintManagerContent({
     <>
       <motion.div
         key="sprint-backdrop"
-        className="fixed inset-0 z-[60] bg-black/60"
+        className="fixed inset-0 z-[60] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

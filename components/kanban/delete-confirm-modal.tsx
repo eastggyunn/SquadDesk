@@ -99,7 +99,7 @@ function DeleteConfirmModalContent({
     <>
       <motion.div
         key="delete-confirm-backdrop"
-        className="fixed inset-0 z-[70] bg-black/70"
+        className="fixed inset-0 z-[70] motion-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -139,7 +139,7 @@ function DeleteConfirmModalContent({
               type="button"
               onClick={onConfirm}
               disabled={isConfirming}
-              className={`flex-1 rounded-md py-2 text-sm font-medium transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${styles.confirmButton}`}
+              className={`flex-1 rounded-md py-2 text-sm font-medium transition-[transform,opacity] duration-150 motion-control-press disabled:cursor-not-allowed disabled:opacity-60 ${styles.confirmButton}`}
             >
               {isConfirming ? "삭제 중..." : confirmLabel}
             </button>

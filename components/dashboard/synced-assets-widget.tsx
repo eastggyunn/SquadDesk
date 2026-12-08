@@ -150,7 +150,7 @@ export function SyncedAssetsWidget() {
             type="button"
             onClick={() => setIsAdding((prev) => !prev)}
             aria-expanded={isAdding}
-            className="flex items-center gap-1 text-xs font-medium text-cyan-400 transition-[color,transform] duration-150 hover:text-cyan-300 active:scale-[0.97]"
+            className="flex items-center gap-1 text-xs font-medium text-cyan-400 transition-[color,transform] duration-150 hover:text-cyan-300 motion-control-press"
           >
             <Plus className="h-3.5 w-3.5" />
             카테고리 추가
@@ -386,7 +386,7 @@ function SyncedAssetCard({
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={commitRename}
                           title="이름 저장"
-                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-cyan-400 motion-icon-press"
                         >
                           <Check className="h-3.5 w-3.5" />
                         </button>
@@ -395,7 +395,7 @@ function SyncedAssetCard({
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => setIsRenaming(false)}
                           title="취소"
-                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-red-400 active:scale-90"
+                          className="shrink-0 rounded p-1 text-zinc-500 transition-transform duration-150 hover:text-red-400 motion-icon-press"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -419,7 +419,7 @@ function SyncedAssetCard({
                           type="button"
                           onClick={startRename}
                           title="이름 수정"
-                          className="shrink-0 rounded p-0.5 text-zinc-600 transition-transform duration-150 hover:text-cyan-400 active:scale-90"
+                          className="shrink-0 rounded p-0.5 text-zinc-600 transition-transform duration-150 hover:text-cyan-400 motion-icon-press"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -437,7 +437,7 @@ function SyncedAssetCard({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="파일 교체 업로드"
-                  className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
+                  className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 motion-icon-press"
                 >
                   <UploadCloud className="h-4 w-4" />
                 </button>
@@ -446,7 +446,7 @@ function SyncedAssetCard({
                     type="button"
                     onClick={() => setIsPreviewingCurrent(true)}
                     title="미리보기"
-                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 motion-icon-press"
                   >
                     <Eye className="h-4 w-4" />
                   </button>
@@ -456,7 +456,7 @@ function SyncedAssetCard({
                     type="button"
                     onClick={handleDownload}
                     title="다운로드"
-                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 motion-icon-press"
                   >
                     <Download className="h-4 w-4" />
                   </button>
@@ -466,7 +466,7 @@ function SyncedAssetCard({
                     type="button"
                     onClick={() => setDialog({ type: "history" })}
                     title="버전 이력"
-                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 active:scale-90"
+                    className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-cyan-400 motion-icon-press"
                   >
                     <History className="h-4 w-4" />
                   </button>
@@ -481,7 +481,7 @@ function SyncedAssetCard({
         type="button"
         onClick={onRemoveCategory}
         title="카테고리 삭제"
-        className="absolute right-2 top-2 rounded p-1 text-zinc-600 transition-transform duration-150 hover:text-red-400 active:scale-90"
+        className="absolute right-2 top-2 rounded p-1 text-zinc-600 transition-transform duration-150 hover:text-red-400 motion-icon-press"
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>

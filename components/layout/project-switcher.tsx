@@ -11,7 +11,7 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ProjectFormModal } from "./project-form-modal";
-import { DROPDOWN_SPRING, SPRING, ITEM_FADE } from "@/lib/motion";
+import { DROPDOWN_SPRING, SPRING, dropdownRow } from "@/lib/motion";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 
 
@@ -57,7 +57,7 @@ export function ProjectSwitcher() {
           onClick={() => setIsOpen((value) => !value)}
           aria-label={activeProject ? `프로젝트 전환 (현재 ${activeProject.name})` : "프로젝트 전환"}
           aria-expanded={isOpen}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-zinc-950 transition-transform duration-150 active:scale-95 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-zinc-950 transition-transform duration-150 motion-control-press ${
             activeProject ? getProjectColor(activeProject.id) : "bg-rail-active text-rail-fg"
           }`}
         >
@@ -95,7 +95,7 @@ export function ProjectSwitcher() {
             {projects.map((project, index) => {
               const isActive = project.id === activeProject?.id;
               return (
-                <motion.li key={project.id} {...ITEM_FADE} className="relative" {...projectHover.itemProps(project.id)}>
+                <motion.li key={project.id} {...dropdownRow(index)} className="relative" {...projectHover.itemProps(project.id)}>
                   {projectHover.hovered === project.id && !isActive && (
                     <HoverHighlight className="rounded-xl bg-surface-hover" />
                   )}
@@ -106,7 +106,7 @@ export function ProjectSwitcher() {
                       setIsOpen(false);
                     }}
                     aria-current={isActive ? "true" : undefined}
-                    className={`relative flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.98] ${
+                    className={`relative flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-[background-color,color,box-shadow,transform] duration-150 motion-control-press ${
                       isActive
                         ? "bg-surface-raised font-medium text-zinc-50 shadow-raised"
                         : "text-zinc-300 hover:text-zinc-100"
@@ -205,7 +205,7 @@ function ShortcutLink({
     <Link
       href={href}
       onClick={onNavigate}
-      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-zinc-100 active:scale-[0.98]"
+      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-zinc-100 motion-control-press"
     >
       <span className="text-zinc-500">{icon}</span>
       {children}
@@ -228,7 +228,7 @@ function IconButton({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="rounded-md p-1.5 text-zinc-500 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-200 active:scale-[0.97]"
+      className="rounded-md p-1.5 text-zinc-500 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
     >
       {children}
     </button>

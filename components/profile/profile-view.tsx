@@ -114,7 +114,7 @@ export function ProfileView() {
                   type="button"
                   disabled={!canEdit || isUploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Camera className="h-3.5 w-3.5" />
                   {isUploading ? "올리는 중..." : "사진 바꾸기"}
@@ -125,7 +125,7 @@ export function ProfileView() {
                     disabled={!canEdit}
                     onClick={() => setAvatarUrl(null)}
                     title="사진 지우기"
-                    className="rounded-lg border border-zinc-800 px-2 text-zinc-500 transition-[transform,color] duration-150 hover:text-red-400 active:scale-95"
+                    className="rounded-lg border border-zinc-800 px-2 text-zinc-500 transition-[transform,color] duration-150 hover:text-red-400 motion-control-press"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { motionActive } from "@/lib/motion";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import type { Task } from "@/lib/types";
@@ -199,7 +201,7 @@ export function ScheduleView() {
         <ViewModeControls
           viewMode={viewMode}
           onChangeViewMode={setViewMode}
-          onToday={() => scrollToToday("smooth")}
+          onToday={() => scrollToToday(motionActive() ? "smooth" : "instant")}
         />
       </div>
 

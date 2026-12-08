@@ -1,19 +1,60 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { SPRING } from "@/lib/motion";
+import { useLayoutEffect, useRef } from "react";
+import { animateFrames, spring, tween } from "@/lib/motion";
 
-/**
- * 토글 묶음에서 선택된 칸 뒤에 깔리는 배경. 같은 묶음 안에서는 layoutId가 같아서
- * 선택을 바꾸면 배경이 새 칸으로 미끄러져 간다. 선택된 버튼 안에서만 렌더링한다.
- */
+const edgesByGroup = new WeakMap<HTMLElement, { left: number; right: number }>();
+
 export function SegmentedIndicator({ layoutId }: { layoutId: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const indicator = ref.current!;
+    const button = indicator.parentElement!;
+    const group = button.parentElement!;
+    const measure = () => {
+      const left = button.getBoundingClientRect().left - group.getBoundingClientRect().left + group.scrollLeft;
+      return { left, right: left + button.offsetWidth };
+    };
+    let target = measure();
+
+    const paint = (left: number, right: number) => {
+      indicator.style.transform = `translateX(${left - target.left}px)`;
+      indicator.style.width = `${Math.max(0, right - left)}px`;
+      edgesByGroup.set(group, { left, right });
+    };
+
+    const from = edgesByGroup.get(group);
+    const rightward = target.left >= (from?.left ?? target.left);
+    if (from) paint(from.left, from.right);
+    const stop = animateFrames(from ? 390 : 0, (time) => {
+      const fast = spring(time, 8, 14);
+      const slow = spring(time, 6, 8);
+      paint(
+        tween(from?.left ?? target.left, target.left, rightward ? slow : fast),
+        tween(from?.right ?? target.right, target.right, rightward ? fast : slow)
+      );
+    });
+    const observer = new ResizeObserver(() => {
+      const next = measure();
+      if (next.left === target.left && next.right === target.right) return;
+      stop();
+      target = next;
+      paint(target.left, target.right);
+    });
+    observer.observe(group);
+    observer.observe(button);
+    return () => {
+      stop();
+      observer.disconnect();
+    };
+  }, [layoutId]);
+
   return (
-    <motion.span
-      layoutId={layoutId}
-      transition={SPRING.popover}
-      style={{ borderRadius: 8 }}
-      className="absolute inset-0 border border-zinc-700 bg-zinc-800"
+    <span
+      ref={ref}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 left-0 w-full rounded-lg border border-zinc-700 bg-zinc-800"
     />
   );
 }

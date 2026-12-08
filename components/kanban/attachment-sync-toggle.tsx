@@ -89,7 +89,7 @@ export function AttachmentSyncToggle({ pending, onChange, categories: categories
                   type="button"
                   onClick={() => setIsAddingCategory((prev) => !prev)}
                   title="새 카테고리 추가"
-                  className="shrink-0 rounded-md border border-zinc-700 p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+                  className="shrink-0 rounded-md border border-zinc-700 p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>

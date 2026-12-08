@@ -10,11 +10,11 @@ import { useFullMotion } from "@/lib/hooks/use-glass";
  * layoutId를 주면(레일·사이드 패널) 같은 layoutId끼리 줄 사이를 미끄러져 옮겨 간다 — 설정의 「애니메이션 줄이기」를
  * 켜면 미끄러지지 않고 제자리에 바로 나타난다. 드롭다운 목록은 layoutId 없이 늘 제자리에 둔다.
  */
-export function HoverHighlight({ layoutId, className = "rounded-lg bg-zinc-800" }: { layoutId?: string; className?: string }) {
+export function HoverHighlight({ layoutId, dropdown = false, className = "rounded-lg bg-zinc-800" }: { layoutId?: string; dropdown?: boolean; className?: string }) {
   const { isEnabled: fullMotion } = useFullMotion();
   const spanClassName = `pointer-events-none absolute inset-0 ${className}`;
   if (!layoutId || !fullMotion) return <span aria-hidden="true" className={spanClassName} />;
-  return <motion.span layoutId={layoutId} transition={SIDEBAR_SPRING.highlight} aria-hidden="true" className={spanClassName} />;
+  return <motion.span layoutId={layoutId} transition={dropdown ? { duration: 0.26, ease: [0.2, 0.9, 0.22, 1.12] } : SIDEBAR_SPRING.highlight} aria-hidden="true" className={spanClassName} />;
 }
 
 /**

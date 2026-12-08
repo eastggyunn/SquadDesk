@@ -8,7 +8,7 @@ import type { AppNotification } from "@/lib/types";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { segmentedGroup, segmentedItem } from "@/components/ui/button-styles";
-import { BELL_SWING, SPRING } from "@/lib/motion";
+import { ITEM_FADE, SPRING } from "@/lib/motion";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { describeNotification, notificationHref } from "@/lib/notifications";
 import { isBrowserNotificationOn } from "@/lib/hooks/use-browser-notifications";
@@ -78,17 +78,11 @@ export function NotificationBell({ userId }: { userId: string }) {
         onClick={toggleOpen}
         aria-label={unreadCount > 0 ? `알림 ${unreadCount}개 안 읽음` : "알림"}
         aria-expanded={isOpen}
-        className="relative rounded-lg p-1.5 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+        className="relative rounded-lg p-1.5 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
       >
-        <motion.span
-          key={ringCount}
-          className="flex origin-top"
-          initial={ringCount === 0 ? false : { rotate: 0 }}
-          animate={{ rotate: BELL_SWING.rotate }}
-          transition={BELL_SWING.transition}
-        >
+        <span key={ringCount} className={ringCount ? "motion-favorite-pop flex" : "flex"}>
           <Bell className="h-[18px] w-[18px]" />
-        </motion.span>
+        </span>
         <AnimatePresence>
           {unreadCount > 0 && (
             <motion.span
@@ -120,7 +114,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                 type="button"
                 onClick={() => setView("list")}
                 aria-label="알림 목록으로"
-                className="rounded p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+                className="rounded p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -132,7 +126,7 @@ export function NotificationBell({ userId }: { userId: string }) {
               type="button"
               onClick={() => setView("settings")}
               aria-label="알림 설정"
-              className="rounded p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 active:scale-90"
+              className="rounded p-1 text-zinc-400 transition-[color,background-color,transform] duration-150 hover:bg-zinc-800 hover:text-zinc-100 motion-icon-press"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -144,20 +138,16 @@ export function NotificationBell({ userId }: { userId: string }) {
         {view === "settings" ? (
           <motion.div
             key="settings"
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 12, transition: SPRING.exit }}
-            transition={SPRING.popover}
+            {...ITEM_FADE}
+            exit={{ opacity: 0, transition: SPRING.exit }}
           >
             <NotificationSettings userId={userId} />
           </motion.div>
         ) : (
           <motion.div
             key="list"
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12, transition: SPRING.exit }}
-            transition={SPRING.popover}
+            {...ITEM_FADE}
+            exit={{ opacity: 0, transition: SPRING.exit }}
           >
             <div className="flex items-center justify-between gap-2 px-1 pb-2">
               <div role="radiogroup" aria-label="알림 필터" className={segmentedGroup}>
