@@ -1,3 +1,4 @@
+import { matchesSavedFields } from "./save-retry";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { compareIsoTimestamps } from "@/lib/format";
@@ -60,6 +61,7 @@ export async function listTasks(supabase: Client, projectId: string): Promise<Ta
 }
 
 export interface TaskWriteInput {
+  qaChecks?: Task["qaChecks"];
   title: string;
   description?: string;
   status: TaskStatus;
@@ -86,21 +88,31 @@ export async function saveTask(
     status: input.status,
     assignee_id: input.assigneeId || null,
     priority: input.priority,
+    qa_checks: input.qaChecks ?? [],
     start_date: input.startDate || null,
     due_date: input.dueDate || null,
     domain_id: input.domainId || null,
     sprint_id: input.sprintId || null,
   };
   const body = JSON.stringify(fields);
+  async function confirmSave(id: string, creating: boolean) {
+    const { data, error } = await supabase.from("tasks").select("*")
+      .eq("project_id", projectId).eq("id", id).maybeSingle();
+    if (error) throw new Error("저장 결과를 확인할 수 없습니다. 다시 시도해주세요.");
+    if (!data || (creating && data.reporter_id !== currentUserId) || !matchesSavedFields(data, fields)) {
+      throw new Error("다른 사용자가 변경했거나 삭제했습니다. 입력 내용을 복사한 후 새로고침해주세요.");
+    }
+    return data;
+  }
   if (!saved.id) {
     const { data, error } = await supabase.from("tasks")
       .upsert({ ...fields, id: saved.createId ??= crypto.randomUUID(), project_id: projectId, reporter_id: currentUserId },
         { onConflict: "id", ignoreDuplicates: true })
       .select("id, updated_at").maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error("이미 생성된 항목입니다. 목록을 새로고침해 확인해주세요.");
-    saved.id = data.id;
-    saved.updatedAt = data.updated_at;
+    const created = data ?? await confirmSave(saved.createId!, true);
+    saved.id = created.id;
+    saved.updatedAt = created.updated_at;
     saved.body = body;
   }
   if (saved.body !== body) {
@@ -109,8 +121,7 @@ export async function saveTask(
       .eq("project_id", projectId).eq("id", saved.id)
       .eq("updated_at", saved.updatedAt).select("updated_at").maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error("다른 사용자가 변경했거나 삭제했습니다. 입력 내용을 복사한 후 새로고침해주세요.");
-    saved.updatedAt = data.updated_at;
+    saved.updatedAt = (data ?? await confirmSave(saved.id, false)).updated_at;
     saved.body = body;
   }
 

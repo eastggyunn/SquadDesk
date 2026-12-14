@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { PersonalWork } from "@/components/dashboard/personal-work";
+
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
@@ -30,7 +33,7 @@ function DashboardTitle() {
  * 안내하므로, 여기서는 위젯을 아예 렌더링하지 않는다 — 위젯마다 같은
  * "소속된 프로젝트가 없습니다" 문구를 반복하지 않기 위해서다.
  */
-function DashboardBody() {
+function DashboardBody({ personal }: { personal: boolean }) {
   const supabaseMode = isSupabaseConfigured();
   const currentUser = useCurrentUser();
   const { activeProject } = useActiveProject();
@@ -38,7 +41,7 @@ function DashboardBody() {
 
   const mockTasks = useTasksStore((state) => state.tasks);
   const mockBugs = useBugsStore((state) => state.bugs);
-  const dashboard = useDashboardData(activeProjectId, currentUser.id);
+  const dashboard = useDashboardData(personal ? null : activeProjectId, currentUser.id);
 
   const myMockTasks = mockTasks.filter((task) => isMyOpenTask(task, currentUser.assignee.name, currentUser.id))
     .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
@@ -54,6 +57,11 @@ function DashboardBody() {
   const dataError = supabaseMode ? dashboard.error : null;
 
   if (supabaseMode && !activeProjectId) return null;
+  if (personal) return <PersonalWork key={activeProjectId + ":" + currentUser.id} project={activeProjectId}
+    user={currentUser.id} demo={supabaseMode ? undefined : {
+      tasks: myMockTasks,
+      bugs: mockBugs.filter(bug => bug.reporter.name === currentUser.assignee.name && !["Resolved", "Closed"].includes(bug.status)),
+    }} />;
 
   return (
     <>
@@ -87,6 +95,7 @@ function DashboardBody() {
 }
 
 export default function HomePage() {
+  const [personal, setPersonal] = useState(false);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -95,11 +104,17 @@ export default function HomePage() {
             <DashboardTitle />
           </HydrationGate>
         }
-        description="팀 프로젝트 현황을 한눈에 확인하세요"
+        description={personal ? "마감일별 작업과 미해결 버그" : "팀 프로젝트 현황을 한눈에 확인하세요"}
+        action={<div className="flex gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+          {["팀 현황", "내 업무"].map((label, i) => (
+            <button key={label} type="button" aria-pressed={personal === Boolean(i)} onClick={() => setPersonal(Boolean(i))}
+              className="rounded-lg px-3 py-2 text-sm text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-white">{label}</button>
+          ))}
+        </div>}
       />
 
       <HydrationGate>
-        <DashboardBody />
+        <DashboardBody personal={personal} />
       </HydrationGate>
     </div>
   );

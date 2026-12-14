@@ -4,7 +4,7 @@ import type { ChatChannel } from "@/lib/store/chat-store";
 import { formatChatTimestamp } from "@/lib/format";
 import type { ChatMessageRow, Database } from "../schema";
 import { mapChatChannelRowToChatChannel, mapChatMessageRowToChatMessage } from "../mappers";
-import { deleteAttachmentsForTarget, listAttachmentsForTargets } from "./attachments";
+import { listAttachmentsForTargets } from "./attachments";
 import { fetchUsersById } from "./users";
 
 type Client = SupabaseClient<Database>;
@@ -133,6 +133,30 @@ export async function listMessages(
   return enrichMessages(supabase, ascending ? data : data.reverse());
 }
 
+export async function findMessages(db: Client, channel: string, text: string, thread: string | null, limit: number) {
+  const rows: ChatMessageRow[] = [];
+  while (rows.length <= limit) {
+    const size = Math.min(200, limit + 1 - rows.length);
+    let query = db.from("chat_messages").select("*").eq("channel_id", channel)
+      .order("created_at", { ascending: !thread }).order("id", { ascending: !thread })
+      .range(rows.length, rows.length + size - 1);
+    if (thread) query = query.or(`id.eq.${thread},thread_id.eq.${thread}`);
+    else query = query.ilike("content", "%" + text.replace(/[\\%_]/g, char => "\\" + char) + "%");
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < size) break;
+  }
+  const more = rows.length > limit;
+  if (more) rows.pop();
+  rows.reverse();
+  const messages: SavedChatMessage[] = [];
+  for (let i = 0; i < rows.length; i += CHAT_PAGE_SIZE) {
+    messages.push(...await enrichMessages(db, rows.slice(i, i + CHAT_PAGE_SIZE)));
+  }
+  return { messages, more };
+}
+
 export async function refreshMessages(supabase: Client, channelId: string, ids: string[]): Promise<SavedChatMessage[]> {
   const { data, error } = await supabase.from("chat_messages").select("*").eq("channel_id", channelId).in("id", ids);
   if (error) throw error;
@@ -157,7 +181,8 @@ export async function sendMessage(
   senderId: string,
   senderAssignee: Assignee,
   content: string,
-  mentionedUserIds: string[] = []
+  mentionedUserIds: string[] = [],
+  threadId?: string
 ): Promise<SavedChatMessage> {
   const { data, error } = await supabase
     .from("chat_messages")
@@ -168,6 +193,7 @@ export async function sendMessage(
       content,
       // 00000000000028 트리거가 이 id들 중 프로젝트 멤버에게만 chat_mention 알림을 만든다.
       mentioned_user_ids: mentionedUserIds,
+      thread_id: threadId ?? null,
     })
     .select("*")
     .single();
@@ -176,6 +202,7 @@ export async function sendMessage(
   return {
     id: data.id,
     author: senderAssignee,
+    threadId: data.thread_id ?? undefined,
     content: data.content,
     timestamp: formatChatTimestamp(new Date(data.created_at)),
     createdAt: data.created_at,
@@ -183,15 +210,8 @@ export async function sendMessage(
   };
 }
 
-/**
- * 메시지와 그 첨부를 함께 지운다. 첨부를 먼저 정리한다 — 첨부 삭제 RLS
- * (is_chat_attachment_deletable)가 "이 메시지의 발신자인가"를 메시지 행으로
- * 판정하므로, 메시지를 먼저 지우면 첨부를 지울 권한 판정 근거가 사라진다.
- * 권한 경계는 chat_messages_delete_self RLS(활성 프로젝트의 본인 메시지만)이고,
- * RLS는 거부 대신 0행을 조용히 거르므로 삭제된 행이 없으면 오류로 바꾼다.
- */
+/** 메시지 삭제가 커밋되면 첨부 정리 큐도 함께 확정된다(47번 마이그레이션). */
 export async function deleteMessage(supabase: Client, projectId: string, channelId: string, messageId: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "chat_message", messageId, projectId);
   const { data, error } = await supabase.from("chat_messages").delete().eq("project_id", projectId).eq("channel_id", channelId).eq("id", messageId).select("id");
   if (error) throw error;
   if (!data || data.length === 0) {

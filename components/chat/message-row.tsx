@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Eye, Loader2, Bug, ListPlus, RefreshCw, Trash2 } from "lucide-react";
+import { Eye, Loader2, Bug, MessageSquare, ListPlus, RefreshCw, Trash2 } from "lucide-react";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { getAvatarColor } from "@/lib/avatar-color";
 import { AttachmentIcon, isImageAttachment } from "@/components/kanban/attachment-icon";
@@ -18,6 +18,7 @@ import type {
 
 interface MessageRowProps {
   message: ChatMessage;
+  onThread: (id: string) => void;
   onConvert: (message: ChatMessage, target: "kanban" | "bugs") => void;
   /** 바로 앞 메시지가 같은 사람이면 이름·아바타를 생략하고 말풍선을 붙인다. */
   isGrouped: boolean;
@@ -58,6 +59,7 @@ function AttachmentChip({ tone = "default", children }: { tone?: ChipTone; child
 
 function MessageRowComponent({
   message,
+  onThread,
   onConvert,
   isGrouped,
   joinsNext,
@@ -245,6 +247,9 @@ function MessageRowComponent({
             <span className="text-[11px] text-zinc-500">{message.author.role}</span>
           </div>
         )}
+        {message.threadId && <button type="button" className="mb-1 px-1 text-xs text-cyan-400" onClick={() => onThread(message.threadId!)}>
+          ↳ 스레드 보기
+        </button>}
         <div className="group relative max-w-full">
           <ChatBubble
             text={message.content}
@@ -263,6 +268,11 @@ function MessageRowComponent({
             }`}
           >
             <div className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 shadow-md">
+              <button type="button" title="스레드 답글" aria-label="스레드 답글"
+                onClick={() => onThread(message.threadId ?? message.id)}
+                className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-cyan-400">
+                <MessageSquare className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 title="작업으로 만들기" aria-label="작업으로 만들기" onClick={() => onConvert(message, "kanban")}

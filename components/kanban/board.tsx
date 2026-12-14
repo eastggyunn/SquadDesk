@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { Plus } from "lucide-react";
 import type { Sprint, Task, TaskPriority, TaskStatus } from "@/lib/types";
+import { dueGroup } from "@/lib/work-dates";
+import { todayString } from "@/lib/sprint-utils";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { useTasksStore } from "@/lib/store/tasks-store";
 import { useWorkDomainsStore } from "@/lib/store/work-domains-store";
@@ -32,6 +34,7 @@ import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { describeSprintPhase, findCurrentSprint, formatSprintRange, getSprintPhase } from "@/lib/sprint-utils";
 import { SprintManagerModal } from "./sprint-manager-modal";
+import { SprintReport } from "./sprint-report";
 import { SprintPanel } from "./sprint-panel";
 import { PageHeader } from "@/components/layout/page-header";
 
@@ -105,6 +108,8 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   }, [tasks, selection, knownSprintIds]);
   const doneCount = sprintTasks.filter((task) => task.status === "Done").length;
 
+  const [owner, setOwner] = useState("");
+  const [deadline, setDeadline] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
   const [formState, setFormState] = useState<FormState | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
@@ -138,8 +143,14 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     router.replace("/kanban", { scroll: false });
   }, [deepLinkTaskId, tasks, router]);
 
-  const visibleTasks =
-    priorityFilter === "ALL" ? sprintTasks : sprintTasks.filter((task) => task.priority === priorityFilter);
+  const today = todayString();
+  const ownerKey = (task: Task) => supabaseMode ? task.assigneeId ?? "none" : task.assignee.name;
+  const owners = new Map(tasks.map(task => [ownerKey(task), task.assignee.name]));
+  const visibleTasks = sprintTasks.filter(task =>
+    (priorityFilter === "ALL" || task.priority === priorityFilter) &&
+    (!owner || ownerKey(task) === owner) &&
+    (!deadline || (dueGroup(task.dueDate, today) === deadline && (deadline !== "late" || task.status !== "Done")))
+  );
 
   const tasksByStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>();
@@ -241,7 +252,24 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
           {sprints.map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
         </select>
       )}
-      <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
+      <div className="flex flex-wrap items-center gap-2">
+        <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
+        <select aria-label="담당자 필터" className="max-w-40 rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm" value={owner} onChange={e => setOwner(e.target.value)}>
+          <option value="">모든 담당자</option>
+          {[...owners].map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <select aria-label="마감일 필터" className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm" value={deadline} onChange={e => setDeadline(e.target.value)}>
+          <option value="">모든 마감일</option><option value="late">기한 지남</option><option value="today">오늘 마감</option>
+          <option value="upcoming">예정</option><option value="none">마감일 미정</option>
+        </select>
+        {(owner || deadline || priorityFilter !== "ALL") && (
+          <button type="button" className="text-xs text-cyan-400" onClick={() => { setOwner(""); setDeadline(""); setPriorityFilter("ALL"); }}>
+            {visibleTasks.length}건 · 필터 초기화
+          </button>
+        )}
+      </div>
+
+      {selectedSprint && <SprintReport key={selectedSprint.id} sprint={selectedSprint} tasks={sprintTasks} today={today} />}
 
       {/* 휴대폰 상태 탭 — 칸 네 개를 옆으로 넘기면 칸마다 잘려 보이고 이동 화살표가 이웃 칸과 겹쳤다.
           한 칸을 화면 폭 그대로 보여 주고, 칸마다 개수를 탭에 단다. 탭 줄은 상단 바 아래에 붙어 있다. */}

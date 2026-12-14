@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, ExternalLink, GitBranch, Package } from "lucide-react";
+import Link from "next/link";
+import { bugHref } from "@/lib/notifications";
+import type { BuildBug } from "@/lib/supabase/hooks/use-build-bugs";
 import type { Sprint } from "@/lib/types";
 import type { BuildLinkRow, BuildRow, ProjectRepositoryRow } from "@/lib/supabase/schema";
 import { buildDownloadHref, buildTitle, type BuildLinkTarget } from "@/lib/supabase/repositories/builds";
@@ -13,6 +16,7 @@ import { motionActive, SPRING } from "@/lib/motion";
 import { BuildLinkControls, type LinkableTask } from "./build-link-controls";
 
 interface BuildListProps {
+  byBuild: Map<string, BuildBug[]>;
   builds: BuildRow[];
   repositories: ProjectRepositoryRow[];
   isLoading: boolean;
@@ -42,6 +46,7 @@ export function repoShortName(repository: ProjectRepositoryRow): string {
 
 /** 빌드 목록: 버전·커밋·브랜치·크기·시각 + 다운로드/GitHub 링크. 거르기는 글래스 패널(BuildsPanel)이 맡는다. */
 export function BuildList({
+  byBuild,
   builds,
   repositories,
   isLoading,
@@ -104,6 +109,7 @@ export function BuildList({
               : repository?.disconnected_at
                 ? "저장소 연결이 해제되었습니다"
                 : null;
+            const bugs = byBuild.get(build.id) ?? [];
             const isHighlighted = build.id === activeHighlightId;
             return (
               <motion.li
@@ -141,6 +147,16 @@ export function BuildList({
                         · {formatRelativeTime(build.created_at)}
                       </span>
                     </p>
+                    {bugs.length > 0 && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer text-cyan-400">버그 {bugs.length}건 · 발견 {bugs.filter(b => b.found_build_id === build.id).length} · 수정 {bugs.filter(b => b.fixed_build_id === build.id).length}</summary>
+                        {bugs.map(bug => (
+                          <Link key={bug.id} href={bugHref(bug.id)} className="mt-2 block break-words hover:underline">
+                            {bug.found_build_id === build.id && "발견 "}{bug.fixed_build_id === build.id && "수정 "}· {bug.status} · {bug.title}
+                          </Link>
+                        ))}
+                      </details>
+                    )}
                     <div className="mt-2">
                       <BuildLinkControls
                         links={linksByBuild.get(build.id) ?? []}

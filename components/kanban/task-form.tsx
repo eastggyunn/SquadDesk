@@ -22,6 +22,7 @@ import { formatSprintRange } from "@/lib/sprint-utils";
 import { Select } from "@/components/ui/select";
 
 export interface TaskFormValues {
+  qaChecks: NonNullable<Task["qaChecks"]>;
   title: string;
   description: string;
   status: TaskStatus;
@@ -82,6 +83,7 @@ export function TaskForm({
   onSubmit,
   onRequestDelete,
 }: TaskFormProps) {
+  const [checks, setChecks] = useState(task?.qaChecks ?? []);
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "Medium");
   const [startDate, setStartDate] = useState(task?.startDate ?? "");
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
@@ -163,6 +165,7 @@ export function TaskForm({
     }
 
     const values: TaskFormValues = {
+      qaChecks: checks.map(item => ({ ...item, label: item.label.trim() })),
       title,
       description,
       status,
@@ -354,6 +357,23 @@ export function TaskForm({
           />
         </div>
         </div>
+
+        <fieldset disabled={isSubmitting} className="space-y-2 rounded-xl border border-zinc-800 px-3 pb-3">
+          <legend className="px-1 text-sm text-zinc-300">QA 체크리스트 · {checks.filter(item => item.done).length}/{checks.length}</legend>
+          {checks.map((item, i) => (
+            <div className="flex items-center gap-2" key={i}>
+              <input type="checkbox" aria-label={item.label + " 통과"} checked={item.done} className="h-4 w-4 accent-cyan-500"
+                onChange={() => setChecks(checks.map((v, j) => i === j ? { ...v, done: !v.done } : v))} />
+              <input aria-label={`QA 항목 ${i+1}`} value={item.label} placeholder="확인할 동작" maxLength={200} required pattern=".*\S.*"
+                className="min-w-0 flex-1 rounded-lg bg-zinc-950/60 px-2 py-2 text-sm"
+                onChange={e => setChecks(checks.map((v,j) => i === j ? { label: e.target.value, done: false } : v))} />
+              <button type="button" className="p-2 text-xs text-zinc-400" aria-label={`QA 항목 ${i+1} 삭제`}
+                onClick={() => setChecks(checks.filter((_, j) => j !== i))}>삭제</button>
+            </div>
+          ))}
+          <button type="button" disabled={checks.length >= 100} className="py-1 text-sm text-cyan-400"
+            onClick={() => setChecks([...checks, { label: "", done: false }])}>+ QA 항목 추가</button>
+        </fieldset>
 
         <div>
           <span className="text-sm font-medium text-zinc-400">첨부파일</span>

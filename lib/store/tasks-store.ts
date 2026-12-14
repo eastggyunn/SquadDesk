@@ -7,6 +7,7 @@ import { MOCK_TASKS } from "@/lib/mock-tasks";
 import { addDays } from "@/lib/sprint-utils";
 
 export interface TaskDraft {
+  qaChecks?: Task["qaChecks"];
   title: string;
   description?: string;
   status: TaskStatus;

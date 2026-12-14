@@ -279,55 +279,26 @@ export interface SavedAttachmentTarget {
  * assert_can_delete_chat_attachment RPC를 먼저 호출해, RLS가 조용히 0행을
  * 거르는 대신 구체적인 한국어 사유(작성자 아님/보관됨 등)를 먼저 받는다.
  *
- * storage_path는 브라우저 state가 아니라 이 RPC가 DB에서 막 조회해 돌려준
- * 값만 쓴다(00000000000020_attachment_integrity_hardening.sql) — 호출부가
- * 임의의(혹은 오래된) 경로를 넘겨 다른 파일을 지우는 일이 없도록, id와 경로를
- * 항상 같은 조회로 짝짓는다. 통과하면 deleteAttachmentRow를 그대로 재사용해
- * Storage 우선 삭제 → 메타데이터 삭제 순서를 작업/버그 첨부 삭제와 동일하게
- * 유지한다.
- *
+ * 첨부 행만 삭제하고 실제 파일은 DB 트리거가 예약한 뒤 Cron이 삭제한다.
  * 이미 지워진 첨부(예: 다른 탭에서 먼저 삭제됨)에 대한 재시도는 RPC가
  * "찾을 수 없습니다" 오류를 던지는데, 목표 상태(첨부가 없음)는 이미
  * 달성됐으므로 이 경우엔 성공으로 취급한다.
  */
 export async function deleteChatAttachment(supabase: Client, attachment: { id: string }): Promise<void> {
-  const { data: storagePath, error: assertError } = await supabase.rpc("assert_can_delete_chat_attachment", {
+  const { error: assertError } = await supabase.rpc("assert_can_delete_chat_attachment", {
     p_attachment_id: attachment.id,
   });
   if (assertError) {
     if (assertError.message.includes("찾을 수 없습니다")) return;
     throw new Error(assertError.message);
   }
-  await deleteAttachmentRow(supabase, { id: attachment.id, storage_path: storagePath ?? null });
-}
-
-/** 작업/버그 삭제 시 함께 정리한다 — 연결된 모든 첨부의 Storage 객체와 메타데이터 행을 지운다. */
-export async function deleteAttachmentsForTarget(
-  supabase: Client,
-  targetType: AttachmentTargetType,
-  targetId: string,
-  projectId?: string
-): Promise<void> {
-  const query = supabase
-    .from("attachments")
-    .select("id, storage_path")
-    .eq("target_type", targetType)
-    .eq("target_id", targetId);
-  const { data, error } = await (projectId ? query.eq("project_id", projectId) : query);
+  const { data, error } = await supabase.from("attachments").delete()
+    .eq("target_type", "chat_message").eq("id", attachment.id).select("id").maybeSingle();
   if (error) throw error;
-  if (!data || data.length === 0) return;
-
-  const storagePaths = data.map((row) => row.storage_path).filter((path): path is string => Boolean(path));
-  if (storagePaths.length > 0) {
-    const { error: removeError } = await supabase.storage.from(ATTACHMENTS_BUCKET).remove(storagePaths);
-    if (removeError) throw removeError;
+  if (!data) {
+    const check = await supabase.from("attachments").select("id").eq("id", attachment.id).maybeSingle();
+    if (check.error || check.data) throw new Error("첨부 삭제를 확인하지 못했습니다. 다시 시도해주세요.");
   }
-
-  const { error: deleteError } = await supabase
-    .from("attachments")
-    .delete()
-    .in("id", data.map((row) => row.id));
-  if (deleteError) throw deleteError;
 }
 
 /**

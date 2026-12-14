@@ -20,7 +20,10 @@ export interface Attachment {
   storagePath?: string;
 }
 
+export type QaCheck = { label: string; done: boolean };
+
 export interface Task {
+  qaChecks?: QaCheck[];
   updatedAt?: string;
   id: string;
   title: string;
@@ -94,6 +97,7 @@ export interface Bug {
 }
 
 export interface ChatMessage {
+  threadId?: string;
   id: string;
   author: Assignee;
   content: string;

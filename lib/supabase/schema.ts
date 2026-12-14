@@ -126,6 +126,7 @@ export type WorkDomainRow = {
 };
 
 export type TaskRow = {
+  qa_checks: import("@/lib/types").QaCheck[];
   id: string;
   project_id: string;
   domain_id: string | null;
@@ -171,6 +172,7 @@ export type ChatChannelRow = {
 };
 
 export type ChatMessageRow = {
+  thread_id: string | null;
   id: string;
   project_id: string;
   channel_id: string;

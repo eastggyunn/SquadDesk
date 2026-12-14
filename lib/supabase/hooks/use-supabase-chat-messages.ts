@@ -12,6 +12,10 @@ import { compareIsoTimestamps } from "@/lib/format";
 /** 메시지 목록 조회가 이 시간 안에 끝나지 않으면 끊고 「다시 시도」를 보여 준다 — 무한 로딩 대신. */
 const LOAD_TIMEOUT_MS = 12_000;
 
+function withoutMessage(rows: SavedChatMessage[], id: string) {
+  return rows.filter(row => row.id !== id).map(row => row.threadId === id ? { ...row, threadId: undefined } : row);
+}
+
 function mergeMessages(current: SavedChatMessage[], incoming: SavedChatMessage[], deleted: Set<string>) {
   const byId = new Map([...current, ...incoming].map((message) => [message.id, message]));
   return [...byId.values()].filter((message) => !deleted.has(message.id)).sort((a, b) =>
@@ -25,7 +29,7 @@ interface UseSupabaseChatMessagesResult {
   error: string | null;
   realtimeError: string | null;
   /** 채널/프로젝트/로그인 사용자 중 하나라도 없으면 아무 것도 하지 않고 null을 반환한다. */
-  sendMessage: (content: string, mentionedUserIds?: string[]) => Promise<ChatMessage | null>;
+  sendMessage: (content: string, mentionedUserIds?: string[], threadId?: string) => Promise<ChatMessage | null>;
   /** 이전 전송이 아직 서버 응답을 기다리는 중이면 true — 호출부는 이 동안 새 전송을 막아야 한다. */
   isSending: boolean;
   retryRealtime: () => void;
@@ -227,7 +231,7 @@ export function useSupabaseChatMessages(
           const deletedId = (payload.old as Partial<ChatMessageRow>).id;
           if (!deletedId) return;
           deletedIds.current.add(deletedId);
-          setMessages((prev) => prev.filter((message) => message.id !== deletedId));
+          setMessages((prev) => withoutMessage(prev, deletedId));
         }
       )
       .subscribe((status) => {
@@ -248,7 +252,7 @@ export function useSupabaseChatMessages(
     };
   }, [channelId, retryToken]);
 
-  async function sendMessage(content: string, mentionedUserIds: string[] = []): Promise<ChatMessage | null> {
+  async function sendMessage(content: string, mentionedUserIds: string[] = [], threadId?: string): Promise<ChatMessage | null> {
     if (!channelId || !projectId || !currentUserId) return null;
     if (isSendingRef.current) return null;
 
@@ -264,7 +268,8 @@ export function useSupabaseChatMessages(
         currentUserId,
         currentUserAssignee,
         content,
-        mentionedUserIds
+        mentionedUserIds,
+        threadId
       );
       setMessages((prev) => mergeMessages([message], prev, deletedIds.current));
       return message;
@@ -284,7 +289,7 @@ export function useSupabaseChatMessages(
     try {
       await chatRepo.deleteMessage(getBrowserSupabaseClient(), projectId, channelId, messageId);
       deletedIds.current.add(messageId);
-      setMessages((prev) => prev.filter((message) => message.id !== messageId));
+      setMessages((prev) => withoutMessage(prev, messageId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "메시지를 삭제하지 못했습니다.");
     } finally {

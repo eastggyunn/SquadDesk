@@ -210,6 +210,7 @@ export function SyncedAssetsWidget() {
                 isSupabaseMode={supabaseMode}
                 upload={uploads[category.id]}
                 onUpload={handleUpload}
+                onRestored={supabaseAssets.refetchAssetFor}
                 onRename={handleRename}
                 onRemoveCategory={() => setPendingDeleteCategoryId(category.id)}
               />
@@ -250,6 +251,7 @@ interface SyncedAssetCardProps {
   isSupabaseMode: boolean;
   /** 이 카드의 마지막 업로드(없으면 undefined). */
   upload: CardUpload | undefined;
+  onRestored: (categoryId: string) => Promise<void>;
   onUpload: (categoryId: string, file: File) => void;
   onRename: (categoryId: string, name: string) => void;
   onRemoveCategory: () => void;
@@ -261,6 +263,7 @@ function SyncedAssetCard({
   isSupabaseMode,
   upload,
   onUpload,
+  onRestored,
   onRename,
   onRemoveCategory,
 }: SyncedAssetCardProps) {
@@ -503,6 +506,7 @@ function SyncedAssetCard({
     {isSupabaseMode && (
       <>
         <AssetVersionHistoryModal
+          onRestored={onRestored}
           open={dialog.type === "history"}
           categoryId={category.id}
           categoryLabel={category.label}

@@ -8,6 +8,7 @@ import { useLatestRequest } from "@/lib/supabase/hooks/use-latest-request";
 import * as syncedAssetsRepo from "@/lib/supabase/repositories/synced-assets";
 
 interface UseSupabaseSyncedAssetsResult {
+  refetchAssetFor: (categoryId: string) => Promise<void>;
   categories: SyncedAssetCategory[];
   /** 카테고리 id -> 최신 동기화 파일. Zustand 목업 store와 같은 모양이라 위젯이 그대로 재사용한다. */
   assets: Record<string, SyncedAsset>;
@@ -185,5 +186,5 @@ export function useSupabaseSyncedAssets(
     }
   }
 
-  return { categories, assets, isLoading, isAddingCategory, error, addCategory, removeCategory, uploadAsset, renameAsset };
+  return { refetchAssetFor, categories, assets, isLoading, isAddingCategory, error, addCategory, removeCategory, uploadAsset, renameAsset };
 }

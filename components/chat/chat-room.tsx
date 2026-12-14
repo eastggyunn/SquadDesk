@@ -1,6 +1,7 @@
 "use client";
 
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
+import { findMessages } from "@/lib/supabase/repositories/chat";
 import { useRouter } from "next/navigation";
 import { chatWorkDrafts } from "@/lib/chat-work-draft";
 import {
@@ -90,6 +91,34 @@ export function ChatRoom({
   const [mockMessages, setMockMessages] = useState<ChatMessage[]>(initialMessages);
   const messages = supabaseMode ? supabaseChat.messages : mockMessages;
 
+  const [search, setSearch] = useState("");
+  const [thread, setThread] = useState<string | null>(null);
+  const [limit, setLimit] = useState(50);
+  const [result, setResult] = useState<{ messages: ChatMessage[]; more: boolean }>();
+  const [searchError, setSearchError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const query = search.trim();
+  const filtering = Boolean(query || thread);
+  const openThread = useCallback((id: string) => {
+    if (id === thread) return;
+    setSearch("");
+    setLimit(50);
+    setResult(undefined);
+    setThread(id);
+  }, [thread]);
+  useEffect(() => {
+    setSearchError(false);
+    if (!channelId || !filtering) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      findMessages(getBrowserSupabaseClient(), channelId, query, thread, limit)
+        .then(rows => { if (active) setResult(rows); })
+        .catch(() => { if (active) setSearchError(true); });
+    }, thread ? 0 : 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [channelId, filtering, query, thread, messages, limit, retry]);
+  const shown = !filtering ? messages : supabaseMode ? result?.messages ?? [] :
+    messages.filter(m => thread ? m.id === thread || m.threadId === thread : m.content.toLowerCase().includes(query.toLowerCase()));
   const [original, setOriginal] = useState<string | null>(null);
   useEffect(() => {
     setOriginal(null);
@@ -198,8 +227,10 @@ export function ChatRoom({
 
   async function sendMessage() {
     const content = draft.trim();
+    if (thread && (searchError || !shown.length)) return;
     if (!content && composerAttachments.length === 0) return;
     if (sendGuardRef.current) return;
+    if (query) setSearch("");
 
     const draftSnapshot = draft;
     const attachmentsSnapshot = composerAttachments;
@@ -215,7 +246,7 @@ export function ChatRoom({
           if (file) filesToSend.push({ attachment, file });
         }
 
-        const message = await supabaseChat.sendMessage(content, extractMentionedIds(content, mentionMembers));
+        const message = await supabaseChat.sendMessage(content, extractMentionedIds(content, mentionMembers), thread ?? undefined);
         // 전송 실패 — 오류는 훅이 이미 세팅했다. draft/첨부를 지우지 않아 재시도할 수 있게 한다.
         if (!message) return;
 
@@ -229,6 +260,7 @@ export function ChatRoom({
         {
           id: crypto.randomUUID(),
           author: currentUser.assignee,
+          threadId: thread ?? undefined,
           content,
           timestamp: formatChatTimestamp(new Date()),
           attachments: pendingAttachments.length > 0 ? pendingAttachments : undefined,
@@ -321,6 +353,9 @@ export function ChatRoom({
         </button>
         <Hash className="h-4 w-4 text-zinc-500 max-md:hidden" />
         <h1 className="flex-1 text-sm font-medium text-zinc-50 max-md:hidden">{channelName}</h1>
+        {!thread && <input type="search" aria-label="채널 메시지 검색" placeholder="채널 메시지 검색"
+          className="w-40 rounded-lg border border-zinc-700 bg-zinc-950/50 px-3 py-2 text-sm md:w-52"
+          value={search} maxLength={120} onChange={event => { setSearch(event.target.value); setResult(undefined); setLimit(50); }} />}
         <button
           type="button"
           onClick={() => setIsInfoOpen((open) => !open)}
@@ -365,6 +400,11 @@ export function ChatRoom({
         </div>
       )}
 
+      {filtering && <div className="flex items-center justify-between gap-2 bg-zinc-800/60 px-4 py-2 text-xs">
+        <span>{thread ? "스레드 · 이 대화에 답글 작성" : "검색 결과"} · {shown.length}건</span>
+        {result?.more && <button className="text-cyan-400" onClick={() => setLimit(v => v + 50)}>더 보기</button>}
+        <button className="text-zinc-300" onClick={() => { setSearch(""); setThread(null); setResult(undefined); }}>채널로 돌아가기</button>
+      </div>}
       {original && (
         <aside className="mx-4 mt-2 flex gap-2 rounded-lg bg-zinc-800 p-3 text-sm">
           <div className="max-h-28 flex-1 overflow-auto whitespace-pre-wrap break-words">원본 메시지 · {original}</div>
@@ -376,9 +416,13 @@ export function ChatRoom({
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">
             메시지를 불러오는 중입니다...
           </div>
-        ) : messages.length > 0 ? (
+        ) : filtering && searchError ? (
+          <button className="w-full p-4 text-sm" onClick={() => setRetry(v => v + 1)}>조회 실패 · 다시 시도</button>
+        ) : filtering && supabaseMode && !result ? (
+          <p className="p-4 text-center text-sm">메시지를 불러오는 중입니다…</p>
+        ) : shown.length > 0 ? (
           <div ref={messageContentRef}>
-            {supabaseChat.hasOlder && (
+            {!filtering && supabaseChat.hasOlder && (
               <div className="mb-3 text-center">
                 <button
                   type="button"
@@ -398,11 +442,11 @@ export function ChatRoom({
             )}
             {/* channelId 키: 채널을 바꿀 때 이전 채널 메시지들이 한꺼번에 exit하지 않고 통째로 교체된다. */}
             <AnimatePresence key={channelId} initial={false}>
-              {messages.map((message, index) => {
+              {shown.map((message, index) => {
                 const isGrouped =
-                  index > 0 && messages[index - 1].author.name === message.author.name;
+                  index > 0 && shown[index - 1].author.name === message.author.name;
                 const joinsNext =
-                  index < messages.length - 1 && messages[index + 1].author.name === message.author.name;
+                  index < shown.length - 1 && shown[index + 1].author.name === message.author.name;
                 const liveAttachments = supabaseMode ? uploads.attachmentsByMessageId.get(message.id) : undefined;
                 const hasRemoved = message.attachments?.some((a) => uploads.removedAttachmentIds.has(a.id));
                 // liveAttachments도 삭제된 것도 없으면 message를 그대로 재사용한다 — 매 렌더마다
@@ -419,6 +463,7 @@ export function ChatRoom({
 
                 return (
                   <MessageRow
+                    onThread={openThread}
                     onConvert={convert}
                     key={message.id}
                     message={rowMessage}
@@ -437,6 +482,8 @@ export function ChatRoom({
               })}
             </AnimatePresence>
           </div>
+        ) : filtering ? (
+          <p className="p-4 text-center text-sm">{thread ? "원본 메시지가 삭제되었습니다." : "일치하는 메시지가 없습니다."}</p>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <Hash className="h-8 w-8 text-zinc-700" />
@@ -500,7 +547,7 @@ export function ChatRoom({
             onKeyDown={handleKeyDown}
             members={mentionMembers}
             isLoading={projectMembersLoading}
-            placeholder={`#${channelName}에 메시지 보내기`}
+            placeholder={thread ? "스레드에 답글 작성" : `#${channelName}에 메시지 보내기`}
             aria-label="메시지 입력"
           />
 
@@ -538,7 +585,7 @@ export function ChatRoom({
 
             <button
               type="submit"
-              disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting}
+              disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting || Boolean(thread && (searchError || !shown.length))}
               aria-busy={isSubmitting}
               className="flex items-center justify-center rounded-full bg-zinc-100 p-2 text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 motion-control-press disabled:cursor-not-allowed disabled:opacity-30"
             >

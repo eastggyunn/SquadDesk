@@ -6,6 +6,7 @@ import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide
 import type { Task } from "@/lib/types";
 import { LIST_MOTION } from "@/lib/motion";
 import { getAvatarColor } from "@/lib/avatar-color";
+import { daysLate } from "@/lib/work-dates";
 import { todayString } from "@/lib/sprint-utils";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { PriorityBadge } from "./priority-badge";
@@ -26,9 +27,10 @@ const stopButtonPress = (event: PointerEvent) => {
 /** "2026-10-11" → "10/11". 오늘이면 "오늘", 완료 전인데 지났으면 빨갛게 표시한다. */
 function describeDue(dueDate: string, isDone: boolean) {
   const today = todayString();
+  if (!isDone && dueDate < today) return { label: daysLate(dueDate, today) + "일 지연", isLate: true };
   if (dueDate === today) return { label: "오늘", isLate: !isDone };
   const [, month, day] = dueDate.split("-");
-  return { label: `${Number(month)}/${Number(day)}`, isLate: !isDone && dueDate < today };
+  return { label: `${Number(month)}/${Number(day)}`, isLate: false };
 }
 
 interface TaskCardProps {
@@ -128,6 +130,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       <div className="relative">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium leading-snug text-zinc-100">{task.title}</p>
+        {!!task.qaChecks?.length && <span className="shrink-0 text-[11px] text-cyan-400">QA {task.qaChecks.filter(item => item.done).length}/{task.qaChecks.length}</span>}
         <PriorityBadge priority={task.priority} showLabel={false} />
       </div>
 

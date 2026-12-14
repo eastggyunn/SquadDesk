@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Columns2, Download, Eye, History, Loader2, X } from "lucide-react";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { createAttachmentPreviewUrl, downloadAttachment } from "@/lib/supabase/repositories/attachments";
-import type { AssetSyncHistoryEntry } from "@/lib/supabase/repositories/synced-assets";
+import { syncExistingAttachment, type AssetSyncHistoryEntry } from "@/lib/supabase/repositories/synced-assets";
 import { useAssetVersionHistory } from "@/lib/supabase/hooks/use-asset-version-history";
 import { AttachmentIcon, isImageAttachment } from "@/components/kanban/attachment-icon";
 import { AttachmentPreviewModal } from "@/components/ui/attachment-preview-modal";
@@ -22,6 +22,7 @@ interface AssetVersionHistoryModalProps {
   categoryId: string;
   categoryLabel: string;
   onClose: () => void;
+  onRestored: (categoryId: string) => Promise<void>;
   onCompare: (entries: [AssetSyncHistoryEntry, AssetSyncHistoryEntry]) => void;
 }
 
@@ -40,6 +41,7 @@ export function AssetVersionHistoryModal({
   categoryId,
   categoryLabel,
   onClose,
+  onRestored,
   onCompare,
 }: AssetVersionHistoryModalProps) {
   useOverlayDepth(open);
@@ -51,6 +53,7 @@ export function AssetVersionHistoryModal({
             categoryId={categoryId}
             categoryLabel={categoryLabel}
             onClose={onClose}
+            onRestored={onRestored}
             onCompare={onCompare}
           />
         )}
@@ -63,11 +66,34 @@ function AssetVersionHistoryModalContent({
   categoryId,
   categoryLabel,
   onClose,
+  onRestored,
   onCompare,
 }: Omit<AssetVersionHistoryModalProps, "open">) {
   const { entries, isLoading, error, load } = useAssetVersionHistory(categoryId);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewingEntry, setPreviewingEntry] = useState<AssetSyncHistoryEntry | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState("");
+  async function restore(entry: AssetSyncHistoryEntry) {
+    const file = entry.attachment;
+    if (!file || restoring || !window.confirm(file.name + " 버전을 최신으로 복원할까요? 기존 이력은 유지됩니다.")) return;
+    setRestoring(true);
+    setDownloadError(null);
+    setRestored("");
+    try {
+      const db = getBrowserSupabaseClient();
+      if (file.storagePath) {
+        const { error } = await db.storage.from("attachments").createSignedUrl(file.storagePath, 60);
+        if (error) throw error;
+      }
+      await syncExistingAttachment(db, categoryId, file.id, "버전 복원 · " + new Date(entry.createdAt).toLocaleString("ko-KR"));
+      setSelectedIds([]);
+      await Promise.all([load(), onRestored(categoryId)]);
+      setRestored(file.name + " 버전을 최신으로 복원했습니다.");
+    } catch {
+      setDownloadError("복원 결과를 확인하지 못했습니다. 이력을 다시 열어 확인해주세요.");
+    } finally { setRestoring(false); }
+  }
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -149,6 +175,7 @@ function AssetVersionHistoryModalContent({
 
           <div className="flex-1 overflow-y-auto px-4 py-3">
             <p className="mb-3 text-xs text-zinc-500">원본 첨부를 삭제하면 해당 버전도 이력에서 제거됩니다.</p>
+            {restored && <p role="status" className="mb-2 text-sm text-cyan-400">{restored}</p>}
             {error ? (
               <ErrorAlert message={error} />
             ) : isLoading ? (
@@ -217,6 +244,10 @@ function AssetVersionHistoryModalContent({
                           >
                             <Eye className="h-4 w-4" />
                           </button>
+                        )}
+                        {index > 0 && entry.attachment && entries[0].attachment?.id !== entry.attachment.id && (
+                          <button type="button" disabled={restoring} className="rounded p-1.5 text-xs text-cyan-400 disabled:opacity-50"
+                            onClick={() => void restore(entry)}>복원</button>
                         )}
                         {entry.attachment?.storagePath && (
                           <button

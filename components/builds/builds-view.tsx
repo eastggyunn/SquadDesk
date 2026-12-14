@@ -9,6 +9,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useProjectRepositories } from "@/lib/supabase/hooks/use-project-repositories";
 import { useProjectMembers } from "@/lib/supabase/hooks/use-project-members";
+import { useBuildBugs } from "@/lib/supabase/hooks/use-build-bugs";
 import { useProjectBuilds } from "@/lib/supabase/hooks/use-project-builds";
 import { useBuildLinks } from "@/lib/supabase/hooks/use-build-links";
 import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
@@ -49,7 +50,8 @@ export function BuildsView() {
   const { repositories, installations, isLoading, error, reload } = useProjectRepositories(projectId);
   const members = useProjectMembers(projectId);
   const { links, error: linksError, link, unlink } = useBuildLinks(projectId);
-  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, links.map(row => row.build_id));
+  const { byBuild, error: bugError } = useBuildBugs(projectId);
+  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, [...byBuild.keys(), ...links.map(row => row.build_id)]);
   const tasks = useLinkableTasks(projectId);
   const { sprints } = useSprints(projectId);
 
@@ -132,7 +134,7 @@ export function BuildsView() {
       />
 
       {isGuest && <Notice>게스트 모드에서는 GitHub을 연결할 수 없습니다. 가입 후 이용해주세요.</Notice>}
-      <ErrorAlert message={callbackError ?? error ?? buildsError ?? linksError} />
+      <ErrorAlert message={callbackError ?? error ?? buildsError ?? linksError ?? bugError} />
       <AnimatePresence initial={false}>
         {connectedMessage && (
           <motion.div
@@ -168,6 +170,7 @@ export function BuildsView() {
 
       {repositories.length > 0 && (
         <BuildList
+          byBuild={byBuild}
           builds={builds}
           repositories={repositories}
           isLoading={isLoadingBuilds}
