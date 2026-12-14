@@ -23,3 +23,31 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+
+  guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start disposable Supabase
+        run: |
+          sed -i 's/^enable_anonymous_sign_ins = false/enable_anonymous_sign_ins = true/' supabase/config.toml
+          npx --yes supabase@3.5.0 start -x studio,imgproxy,logflare,vector,edge-runtime
+          npx --yes supabase@3.5.0 status -o env > "$RUNNER_TEMP/local.env"
+          source "$RUNNER_TEMP/local.env"
+          test "$API_URL" = "http://127.0.0.1:54321"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000" >> "$GITHUB_ENV"
+      - run: npm run build
+      - name: Verify guest workflows on desktop and mobile
+        run: |
+          npm run start -- --hostname 127.0.0.1 &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/login > /dev/null
+          node scripts/verify-guest.mjs

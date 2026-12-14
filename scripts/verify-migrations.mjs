@@ -22,6 +22,11 @@ async function snapshot(db) {
 const db = new PGlite({ extensions: { pgcrypto } });
 let backup;
 let before;
+const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+const member = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+let project;
+let path;
+const started = Date.now();
 try {
   // Only the Supabase schema needed by the migrations. No external services or live data.
   await db.exec(`
@@ -57,15 +62,53 @@ try {
       $$ select current_setting('realtime.topic', true) $$;
   `);
 
+  let previous;
   for (const file of files) {
     console.log("Applying", file);
     await db.exec(readFileSync(new URL(file, directory), "utf8"));
+    if (file.startsWith("00000000000046_")) {
+      await db.exec(`
+        set request.jwt.claim.sub = '${owner}';
+        insert into auth.users (id, is_anonymous) values (auth.uid(), true);
+        select public.seed_guest_workspace();
+      `);
+      previous = await snapshot(db);
+    }
   }
+  const upgraded = await snapshot(db);
+  assert.equal(upgraded.tasks, previous.tasks);
+  assert.equal(upgraded.messages, previous.messages);
+  assert.equal((await db.query("select count(*)::int n from tasks where qa_checks = '[]'")).rows[0].n, previous.tasks);
+  // Simulate confirmed users and Supabase-managed schemas only inside this in-memory DB.
   await db.exec(`
-    set request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
-    insert into auth.users (id, is_anonymous) values (auth.uid(), true);
-    select public.seed_guest_workspace();
+    update auth.users set email='owner@example.invalid', email_confirmed_at=now(), is_anonymous=false where id=auth.uid();
+    insert into auth.users(id,email) values ('${member}','member@example.invalid');
+    create or replace function auth.jwt() returns jsonb language sql stable as $$ select '{"is_anonymous":false}'::jsonb $$;
+    grant usage on schema auth,storage,realtime to authenticated;
+    alter table realtime.messages enable row level security;
+    alter table storage.objects enable row level security;
+    grant select,insert on realtime.messages,storage.objects to authenticated;
+    set role authenticated;
   `);
+  project = (await db.query("select id from projects limit 1")).rows[0].id;
+  const { token } = (await db.query("select create_project_invitation($1,'member@example.invalid') token", [project])).rows[0];
+  const accept = async () => (await db.query("select status from accept_project_invitation($1)", [token])).rows[0].status;
+  await db.exec(`set request.jwt.claim.sub = '${member}'`);
+  assert.equal(await accept(), "email_unconfirmed");
+  await db.exec("reset role; update auth.users set email_confirmed_at=now() where id=auth.uid(); set role authenticated");
+  assert.equal(await accept(), "ok");
+  await db.exec(`
+    set realtime.topic='chat-presence-${project}';
+    insert into realtime.messages(extension,topic) values ('presence',realtime.topic());
+    insert into chat_messages(project_id,channel_id,sender_id,content)
+      select project_id,id,auth.uid(),'QA probe' from chat_channels where project_id='${project}' and archived_at is null limit 1;
+    insert into attachments(id,project_id,target_type,target_id,original_filename,storage_path)
+      select a,project_id,'chat_message',id,'qa.txt',project_id::text||'/'||a::text||'/qa.txt'
+      from chat_messages cross join (select gen_random_uuid() a) f where content='QA probe';
+    insert into storage.objects(bucket_id,name) select 'attachments',storage_path from attachments where original_filename='qa.txt';
+    reset role;
+  `);
+  path = (await db.query("select name from storage.objects")).rows[0].name;
   before = await snapshot(db);
   assert.ok(before.tasks > 0 && before.messages > 0, "Guest sample data missing");
   backup = await db.dumpDataDir("none");
@@ -76,6 +119,21 @@ try {
 const restored = new PGlite({ extensions: { pgcrypto }, loadDataDir: backup });
 try {
   assert.deepEqual(await snapshot(restored), before);
+  async function checkAccess(user, allowed) {
+    await restored.exec(`set role authenticated; set request.jwt.claim.sub='${user}'; set realtime.topic='chat-presence-${project}'`);
+    const { rows } = await restored.query(`
+      select exists(select from chat_messages where content='QA probe') as chat,
+             exists(select from attachments where storage_path=$1) as attachment,
+             exists(select from storage.objects where name=$1) as object,
+             exists(select from realtime.messages) as presence`, [path]);
+    assert.deepEqual(rows[0], { chat: allowed, attachment: allowed, object: allowed, presence: allowed });
+  }
+  await checkAccess(member, true);
+  await checkAccess(owner, true);
+  await restored.query("delete from project_members where project_id=$1 and user_id=$2", [project, member]);
+  await checkAccess(member, false);
+  await assert.rejects(restored.exec("insert into realtime.messages(extension,topic) values ('presence',realtime.topic())"), { code: "42501" });
+  console.log("Invitation, upgrade and access revocation verified in", Date.now() - started, "ms");
   console.log(`Restore verified after ${files.length} migrations (${before.tasks} tasks, ${before.messages} messages)`);
 } finally {
   await restored.close();
