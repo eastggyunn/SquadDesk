@@ -3,7 +3,7 @@ import type { Attachment, Bug, BugSeverity, BugStatus } from "@/lib/types";
 import { compareIsoTimestamps } from "@/lib/format";
 import type { BugRow, Database } from "../schema";
 import { mapBugRowToBug } from "../mappers";
-import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
+import { listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
 
 import { fetchUsersById } from "./users";
 
@@ -72,6 +72,8 @@ export interface BugWriteInput {
   reproductionSteps: string;
   consoleLog: string;
   taskId?: string;
+  foundBuildId?: string;
+  fixedBuildId?: string;
   attachments: Attachment[];
 }
 
@@ -91,21 +93,29 @@ export async function saveBug(
     reproduction_steps: input.reproductionSteps || null,
     console_log: input.consoleLog || null,
     task_id: input.taskId || null,
+    found_build_id: input.foundBuildId || null,
+    fixed_build_id: input.fixedBuildId || null,
   };
   const body = JSON.stringify(fields);
   if (!saved.id) {
     const { data, error } = await supabase.from("bugs")
       .upsert({ ...fields, id: saved.createId ??= crypto.randomUUID(), project_id: projectId, reporter_id: currentUserId },
         { onConflict: "id", ignoreDuplicates: true })
-      .select("id").maybeSingle();
+      .select("id, updated_at").maybeSingle();
     if (error) throw error;
-    saved.id = data?.id ?? saved.createId;
-    if (data) saved.body = body;
+    if (!data) throw new Error("이미 생성된 항목입니다. 목록을 새로고침해 확인해주세요.");
+    saved.id = data.id;
+    saved.updatedAt = data.updated_at;
+    saved.body = body;
   }
   if (saved.body !== body) {
-    const { error } = await supabase.from("bugs").update(fields)
-      .eq("project_id", projectId).eq("id", saved.id).select("id").single();
+    if (!saved.updatedAt) throw new Error("새로고침 후 다시 열어주세요.");
+    const { data, error } = await supabase.from("bugs").update(fields)
+      .eq("project_id", projectId).eq("id", saved.id)
+      .eq("updated_at", saved.updatedAt).select("updated_at").maybeSingle();
     if (error) throw error;
+    if (!data) throw new Error("다른 사용자가 변경했거나 삭제했습니다. 입력 내용을 복사한 후 새로고침해주세요.");
+    saved.updatedAt = data.updated_at;
     saved.body = body;
   }
 
@@ -118,15 +128,18 @@ export async function saveBug(
   );
 }
 
-export async function deleteBug(supabase: Client, projectId: string, id: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "bug", id, projectId);
-  const { error } = await supabase.from("bugs").delete()
-    .eq("project_id", projectId).eq("id", id).select("id").single();
+export async function deleteBug(supabase: Client, projectId: string, id: string, updatedAt?: string): Promise<void> {
+  if (!updatedAt) throw new Error("새로고침 후 다시 시도해주세요.");
+  const { data, error } = await supabase.from("bugs").delete()
+    .eq("project_id", projectId).eq("id", id).eq("updated_at", updatedAt).select("id").maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("변경되었거나 삭제된 항목입니다. 새로고침해주세요.");
 }
 
-export async function setBugStatus(supabase: Client, projectId: string, id: string, status: BugStatus): Promise<void> {
-  const { error } = await supabase.from("bugs").update({ status })
-    .eq("project_id", projectId).eq("id", id).select("id").single();
+export async function setBugStatus(supabase: Client, projectId: string, id: string, status: BugStatus, updatedAt?: string): Promise<void> {
+  if (!updatedAt) throw new Error("새로고침 후 다시 시도해주세요.");
+  const { data, error } = await supabase.from("bugs").update({ status })
+    .eq("project_id", projectId).eq("id", id).eq("updated_at", updatedAt).select("id").maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("변경되었거나 삭제된 항목입니다. 새로고침해주세요.");
 }

@@ -51,6 +51,7 @@ export interface TaskRowWithRelations extends TaskRow {
 
 export function mapTaskRowToTask(row: TaskRowWithRelations): Task {
   return {
+    updatedAt: row.updated_at,
     id: row.id,
     title: row.title,
     description: row.description ?? undefined,
@@ -73,6 +74,7 @@ export interface BugRowWithRelations extends BugRow {
 
 export function mapBugRowToBug(row: BugRowWithRelations): Bug {
   return {
+    updatedAt: row.updated_at,
     id: row.id,
     title: row.title,
     severity: row.severity,
@@ -83,6 +85,8 @@ export function mapBugRowToBug(row: BugRowWithRelations): Bug {
     status: row.status,
     createdAt: row.created_at.slice(0, 10),
     taskId: row.task_id ?? undefined,
+    foundBuildId: row.found_build_id ?? undefined,
+    fixedBuildId: row.fixed_build_id ?? undefined,
     attachments: mapAttachments(row.attachments),
   };
 }

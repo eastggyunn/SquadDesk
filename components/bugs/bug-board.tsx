@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { isOpenCriticalBug } from "@/lib/dashboard-metrics";
+import { chatWorkDrafts, type ChatWorkDraft } from "@/lib/chat-work-draft";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { Bug, BugStatus } from "@/lib/types";
 import { useBugsStore } from "@/lib/store/bugs-store";
@@ -21,6 +23,7 @@ import { primaryButton } from "@/components/ui/button-styles";
 import { PageHeader } from "@/components/layout/page-header";
 
 interface FormState {
+  source?: ChatWorkDraft;
   mode: "create" | "edit";
   bug?: Bug;
 }
@@ -50,6 +53,14 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
 
   // 알림에서 /bugs?bug=<id>로 들어오면 버그가 목록에 들어온 뒤 그 서랍을 한 번 열고 주소에서 지운다.
   const router = useRouter();
+  const fromChat = useSearchParams().get("fromChat");
+  useEffect(() => {
+    if (!fromChat || (supabaseMode && !activeProjectId)) return;
+    const source = chatWorkDrafts.get(fromChat);
+    if (source && source.projectId === activeProjectId) setFormState({ mode: "create", source });
+    chatWorkDrafts.delete(fromChat);
+    router.replace("/bugs", { scroll: false });
+  }, [fromChat, activeProjectId, supabaseMode, router]);
   useEffect(() => {
     if (!deepLinkBugId) return;
     const bug = bugs.find((candidate) => candidate.id === deepLinkBugId);
@@ -73,7 +84,7 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
 
   function handleToggleStatus(bug: Bug) {
     const nextStatus: BugStatus = bug.status === "Resolved" ? "Open" : "Resolved";
-    if (supabaseMode) supabaseBugs.setBugStatus(bug.id, nextStatus);
+    if (supabaseMode) supabaseBugs.setBugStatus(bug.id, nextStatus, bug.updatedAt);
     else mockSetBugStatus(bug.id, nextStatus);
   }
 
@@ -88,9 +99,7 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
     .filter((bug) => !hideResolved || bug.status !== "Resolved")
     .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
-  const blockerCount = bugs.filter(
-    (bug) => bug.severity === "Blocker" && bug.status === "Open"
-  ).length;
+  const criticalCount = bugs.filter(isOpenCriticalBug).length;
 
   return (
     <HydrationGate>
@@ -101,8 +110,8 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
           description={
             <>
               플레이 테스트 중 발견된 이슈를 등록하고 관리하세요
-              {blockerCount > 0 && (
-                <span className="ml-2 font-medium text-red-400">Blocker {blockerCount}건 확인 필요</span>
+              {criticalCount > 0 && (
+                <span className="ml-2 font-medium text-red-400">미해결 Blocker·High {criticalCount}건</span>
               )}
             </>
           }
@@ -150,6 +159,7 @@ export function BugBoard({ deepLinkBugId }: { deepLinkBugId: string | null }) {
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         bug={formState?.bug}
+        source={formState?.source}
         projectId={supabaseMode ? activeProjectId : undefined}
         onClose={() => setFormState(null)}
         onSubmit={handleFormSubmit}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { taskHref } from "@/lib/notifications";
 import { Calendar, ListChecks } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { PriorityBadge } from "@/components/kanban/priority-badge";
@@ -37,20 +38,21 @@ export function MyTasksWidget({ tasks: myTasks, isLoading, error }: MyTasksWidge
             </li>
           ) : myTasks.length > 0 ? (
             myTasks.map((task) => (
-              <li
-                key={task.id}
-                className="flex items-start justify-between gap-3 rounded-lg bg-zinc-950/50 p-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-zinc-100">{task.title}</p>
-                  {task.dueDate && (
-                    <p className="mt-1 flex items-center gap-1 text-xs text-zinc-500">
-                      <Calendar className="h-3 w-3" />
-                      {task.dueDate}
-                    </p>
-                  )}
-                </div>
-                <PriorityBadge priority={task.priority} />
+              <li key={task.id}>
+                <Link href={taskHref(task.id)}
+                  className="flex items-start justify-between gap-3 rounded-lg hover:brightness-125 focus-visible:ring-2 bg-zinc-950/50 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-zinc-100">{task.title}</p>
+                    {task.dueDate && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-zinc-500">
+                        <Calendar className="h-3 w-3" />
+                        {task.dueDate}
+                      </p>
+                    )}
+                  </div>
+                  <PriorityBadge priority={task.priority} />
+                </Link>
               </li>
             ))
           ) : (

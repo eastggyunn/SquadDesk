@@ -18,7 +18,8 @@ interface UseProjectBuildsResult {
  * 빌드 목록. webhook이 새 빌드를 넣거나 다운로드에서 만료가 기록되면 builds postgres_changes로
  * 받아 조용히 다시 읽는다(31번 마이그레이션이 builds를 realtime publication에 넣었다).
  */
-export function useProjectBuilds(projectId: string | null): UseProjectBuildsResult {
+export function useProjectBuilds(projectId: string | null, linkedIds: string[] = []): UseProjectBuildsResult {
+  const linkedKey = [...new Set(linkedIds)].sort().join(",");
   const [builds, setBuilds] = useState<BuildRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function useProjectBuilds(projectId: string | null): UseProjectBuildsResu
       }
       if (!options?.silent) setIsLoading(true);
       try {
-        const rows = await listProjectBuilds(withAbortSignal(getBrowserSupabaseClient(), signal), projectId);
+        const rows = await listProjectBuilds(withAbortSignal(getBrowserSupabaseClient(), signal), projectId, linkedKey ? linkedKey.split(",") : []);
         if (!isCurrent()) return;
         setBuilds(rows);
         setError(null);
@@ -44,7 +45,7 @@ export function useProjectBuilds(projectId: string | null): UseProjectBuildsResu
         if (isCurrent()) setIsLoading(false);
       }
     },
-    [projectId, beginRequest]
+    [projectId, beginRequest, linkedKey]
   );
 
   useEffect(() => {

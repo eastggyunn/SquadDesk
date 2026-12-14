@@ -1,5 +1,7 @@
 "use client";
 
+import type { ChatWorkDraft } from "@/lib/chat-work-draft";
+
 import { useMemo, useState, type FormEvent } from "react";
 import { RefreshCw, Trash2, X } from "lucide-react";
 import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
@@ -52,6 +54,7 @@ const FIELD_CLASSNAME =
 export interface TaskFormProps {
   mode: "create" | "edit";
   task?: Task;
+  source?: ChatWorkDraft;
   defaultDomainId?: string;
   /** 새 작업을 만들 때 미리 골라 둘 스프린트(칸반에서 보고 있던 스프린트). */
   defaultSprintId?: string;
@@ -69,6 +72,7 @@ export interface TaskFormProps {
 export function TaskForm({
   mode,
   task,
+  source,
   defaultDomainId,
   defaultSprintId,
   projectMembers,
@@ -230,7 +234,7 @@ export function TaskForm({
             id="title"
             name="title"
             required
-            defaultValue={task?.title}
+            defaultValue={task?.title ?? source?.title}
             placeholder="예: 슬라임 몬스터 돌진 AI FSM 구현"
             className={FIELD_CLASSNAME}
           />
@@ -244,7 +248,7 @@ export function TaskForm({
             id="description"
             name="description"
             rows={4}
-            defaultValue={task?.description}
+            defaultValue={task?.description ?? source?.body}
             placeholder="완료 기준, 사양, 참고 링크 등을 적어 두세요"
             className={`${FIELD_CLASSNAME} min-h-[6rem] resize-y leading-relaxed`}
           />

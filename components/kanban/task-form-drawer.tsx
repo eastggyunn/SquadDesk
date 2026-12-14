@@ -1,5 +1,7 @@
 "use client";
 
+import type { ChatWorkDraft } from "@/lib/chat-work-draft";
+
 import type { Task } from "@/lib/types";
 import type { WorkDomain } from "@/lib/store/work-domains-store";
 import { SlideOverPanel } from "@/components/ui/slide-over-panel";
@@ -16,6 +18,7 @@ interface TaskFormDrawerProps {
   open: boolean;
   mode: "create" | "edit";
   task?: Task;
+  source?: ChatWorkDraft;
   defaultDomainId?: string;
   defaultSprintId?: string;
   projectMembers?: ProjectMemberOption[];
@@ -30,6 +33,7 @@ export function TaskFormDrawer({
   open,
   mode,
   task,
+  source,
   defaultDomainId,
   defaultSprintId,
   projectMembers,
@@ -48,6 +52,7 @@ export function TaskFormDrawer({
       <TaskForm
         mode={mode}
         task={task}
+        source={source}
         defaultDomainId={defaultDomainId}
         defaultSprintId={defaultSprintId}
         projectMembers={projectMembers}

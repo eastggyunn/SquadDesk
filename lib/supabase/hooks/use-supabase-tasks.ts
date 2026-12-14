@@ -15,11 +15,12 @@ export type { TaskWriteInput };
 
 interface UseSupabaseTasksResult {
   tasks: Task[];
+  refetch: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
   saveTask: (input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  deleteTask: (taskId: string) => Promise<void>;
-  moveTask: (taskId: string, toStatus: TaskStatus) => Promise<void>;
+  deleteTask: (taskId: string, updatedAt?: string) => Promise<void>;
+  moveTask: (taskId: string, toStatus: TaskStatus, updatedAt?: string) => Promise<void>;
 }
 
 /**
@@ -45,10 +46,14 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [disconnected, setDisconnected] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
   const beginRequest = useLatestRequest();
+  const refreshing = useRef(false);
+  const syncFailedRef = useRef(false);
 
   /** silent: realtime 재조회 — 로딩 표시를 띄우지 않고, 실패해도 기존 목록/에러를 덮지 않는다. */
-  const refetch = useCallback(async (options?: { silent?: boolean }) => {
+  const refetch = useCallback(async (options?: { silent?: boolean; taskId?: string }) => {
     const { isCurrent, signal } = beginRequest();
     if (!projectId) {
       setTasks([]);
@@ -56,25 +61,42 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
       return;
     }
     const cached = tasksCache.get(projectId);
+    // 이전 요청이 끝나기 전에 다른 작업도 바뀌면 두 변경을 모두 포함하도록 전체 조회한다.
+    const id = refreshing.current || syncFailedRef.current ? undefined : options?.taskId;
+    refreshing.current = true;
     // 프로젝트를 바꿔 들어올 때만 캐시를 먼저 보여 준다. realtime 재조회(silent)는 지금 목록이 더 새롭다.
     if (cached && !options?.silent) setTasks(cached);
     // 이 프로젝트를 이미 한 번 읽었으면 로딩 표시 없이 새로 읽는다.
     const silent = (options?.silent ?? false) || Boolean(cached);
+    if (!options?.silent) setError(null);
     if (!silent) {
       setIsLoading(true);
       setError(null);
     }
     try {
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
-      const rows = await tasksRepo.listTasks(supabase, projectId);
+      let rows: Task[];
+      if (id && cached?.some(task => task.id === id)) {
+        const { data, error } = await supabase.from("tasks").select("*")
+          .eq("project_id", projectId).eq("id", id).maybeSingle();
+        if (error) throw error;
+        const [changed] = data ? await tasksRepo.enrichTasks(supabase, [data]) : [];
+        rows = changed ? cached.map(task => task.id === id ? changed : task) : cached.filter(task => task.id !== id);
+      } else {
+        rows = await tasksRepo.listTasks(supabase, projectId);
+      }
       if (!isCurrent()) return; // 그 사이 다른 프로젝트로 전환됨 — 이 응답은 버린다.
+      syncFailedRef.current = false;
+      setSyncFailed(false);
       tasksCache.set(projectId, rows);
       setTasks(rows);
     } catch (err) {
-      if (!isCurrent() || silent) return;
+      if (!isCurrent()) return;
+      syncFailedRef.current = true;
+      if (silent) { setSyncFailed(true); return; }
       setError(err instanceof Error ? err.message : "작업 목록을 불러오지 못했습니다.");
     } finally {
-      if (isCurrent()) setIsLoading(false);
+      if (isCurrent()) { refreshing.current = false; setIsLoading(false); }
     }
   }, [projectId, beginRequest]);
 
@@ -87,10 +109,18 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     const supabase = getBrowserSupabaseClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hasSubscribed = false;
+    let active = true;
+    setDisconnected(false);
     // 작업 저장은 tasks 행과 첨부 행을 연달아 쓰므로 이벤트가 몰려 온다 — 한 번만 재조회한다.
-    const scheduleRefetch = () => {
+    let pendingId: string | undefined;
+    const scheduleRefetch = (id?: string) => {
+      if (!active) return;
+      pendingId = timer === undefined || pendingId === id ? id : undefined;
       clearTimeout(timer);
-      timer = setTimeout(() => refetch({ silent: true }), 250);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void refetch({ silent: true, taskId: pendingId });
+      }, 250);
     };
     const filter = `project_id=eq.${projectId}`;
 
@@ -98,26 +128,30 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     const realtimeChannel = supabase
       .channel(`tasks-${projectId}-${crypto.randomUUID()}`, { config: { private: true } })
       .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter }, (payload) => {
-        if (payload.eventType !== "DELETE") scheduleRefetch();
+        if (payload.eventType !== "DELETE") scheduleRefetch(payload.new.id);
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "tasks" }, (payload) => {
-        if (tasksRef.current.some((task) => task.id === payload.old.id)) scheduleRefetch();
+        if (tasksRef.current.some((task) => task.id === payload.old.id)) scheduleRefetch(payload.old.id);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "attachments", filter }, (payload) => {
         if (payload.eventType === "DELETE") return;
         const row = payload.new as AttachmentRow;
-        if (row.target_type === "task") scheduleRefetch();
+        if (row.target_type === "task") scheduleRefetch(row.target_id);
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "attachments" }, (payload) => {
-        if (tasksRef.current.some((task) => task.attachments?.some(({ id }) => id === payload.old.id))) scheduleRefetch();
+        const task = tasksRef.current.find(task => task.attachments?.some(({ id }) => id === payload.old.id));
+        if (task) scheduleRefetch(task.id);
       })
       .subscribe((status) => {
+        if (!active) return;
+        setDisconnected(status !== "SUBSCRIBED");
         if (status !== "SUBSCRIBED") return;
         if (hasSubscribed) scheduleRefetch();
         hasSubscribed = true;
       });
 
     return () => {
+      active = false;
       clearTimeout(timer);
       supabase.removeChannel(realtimeChannel);
     };
@@ -128,7 +162,7 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     setError(null);
     try {
       await tasksRepo.saveTask(getBrowserSupabaseClient(), projectId, reporterId, input, files, saved);
-      await refetch();
+      await refetch({ taskId: saved.id });
     } catch (err) {
       const error = err instanceof Error ? err : new Error("작업을 저장하지 못했습니다.");
       setError(error.message);
@@ -136,25 +170,25 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
     }
   }
 
-  async function deleteTask(taskId: string) {
+  async function deleteTask(taskId: string, updatedAt?: string) {
     if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await tasksRepo.deleteTask(supabase, projectId, taskId);
-      await refetch();
+      await tasksRepo.deleteTask(supabase, projectId, taskId, updatedAt);
+      await refetch({ taskId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "작업을 삭제하지 못했습니다.");
     }
   }
 
-  async function moveTask(taskId: string, toStatus: TaskStatus) {
+  async function moveTask(taskId: string, toStatus: TaskStatus, updatedAt?: string) {
     if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await tasksRepo.moveTaskStatus(supabase, projectId, taskId, toStatus);
-      await refetch();
+      await tasksRepo.moveTaskStatus(supabase, projectId, taskId, toStatus, updatedAt);
+      await refetch({ taskId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "작업 상태를 변경하지 못했습니다.");
     }
@@ -164,5 +198,7 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
   // 첫 진입 때 빈 보드가 잠깐 보였다가 채워지지 않게.
   const isFirstLoad = projectId !== null && !tasksCache.has(projectId) && error === null;
 
-  return { tasks, isLoading: isLoading || isFirstLoad, error, saveTask, deleteTask, moveTask };
+  const warning = syncFailed ? "작업 갱신 실패 · 이전 목록을 표시합니다."
+    : disconnected ? "실시간 연결이 끊겼습니다. 목록이 최신이 아닐 수 있습니다." : null;
+  return { tasks, refetch, isLoading: isLoading || isFirstLoad, error: error ?? warning, saveTask, deleteTask, moveTask };
 }

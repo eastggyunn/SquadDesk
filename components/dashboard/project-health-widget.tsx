@@ -70,7 +70,7 @@ export function ProjectHealthWidget({ metrics, isLoading, error }: ProjectHealth
         <div className="flex items-center gap-2.5 rounded-lg border border-red-500/20 bg-red-500/[0.03] px-3 py-2.5">
           <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
           <p className="text-sm text-zinc-300">
-            열린 치명적 버그&nbsp;<span className="font-medium text-zinc-50"><AnimatedNumber value={openCriticalBugs} />건</span>
+            미해결 Blocker·High&nbsp;<span className="font-medium text-zinc-50"><AnimatedNumber value={openCriticalBugs} />건</span>
           </p>
         </div>
         <div className="flex items-center gap-2.5 rounded-lg bg-zinc-950/50 px-3 py-2.5">

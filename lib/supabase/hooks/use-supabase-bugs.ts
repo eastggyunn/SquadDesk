@@ -17,8 +17,8 @@ interface UseSupabaseBugsResult {
   isLoading: boolean;
   error: string | null;
   saveBug: (input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  deleteBug: (bugId: string) => Promise<void>;
-  setBugStatus: (bugId: string, status: BugStatus) => Promise<void>;
+  deleteBug: (bugId: string, updatedAt?: string) => Promise<void>;
+  setBugStatus: (bugId: string, status: BugStatus, updatedAt?: string) => Promise<void>;
 }
 
 /**
@@ -82,24 +82,24 @@ export function useSupabaseBugs(projectId: string | null, reporterId: string | n
     }
   }
 
-  async function deleteBug(bugId: string) {
+  async function deleteBug(bugId: string, updatedAt?: string) {
     if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await bugsRepo.deleteBug(supabase, projectId, bugId);
+      await bugsRepo.deleteBug(supabase, projectId, bugId, updatedAt);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "버그를 삭제하지 못했습니다.");
     }
   }
 
-  async function setBugStatus(bugId: string, status: BugStatus) {
+  async function setBugStatus(bugId: string, status: BugStatus, updatedAt?: string) {
     if (!projectId) return;
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
-      await bugsRepo.setBugStatus(supabase, projectId, bugId, status);
+      await bugsRepo.setBugStatus(supabase, projectId, bugId, status, updatedAt);
       await refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : "버그 상태를 변경하지 못했습니다.");

@@ -37,10 +37,32 @@ const normalize = (draft: DocumentContentInput): DocumentContentInput => ({
 });
 
 type SavedContent = { content: DocumentContentInput; updatedAt: string };
-const localDrafts = new Map<string, { content: DocumentContentInput; base: SavedContent }>();
+type Draft = { content: DocumentContentInput; base: SavedContent };
+const localDrafts = new Map<string, Draft>();
+const storageKey = (key: string) => "squaddesk:draft:" + key;
+
+function readDraft(key: string) {
+  if (localDrafts.has(key)) return localDrafts.get(key);
+  try {
+    const value = JSON.parse(sessionStorage.getItem(storageKey(key)) ?? "null");
+    if (typeof value?.content?.title === "string" && typeof value.content.body === "string" &&
+        typeof value.base?.updatedAt === "string" && typeof value.base.content?.title === "string" &&
+        typeof value.base.content.body === "string") {
+      localDrafts.set(key, value);
+      return value as Draft;
+    }
+  } catch { /* 저장소가 차단되면 메모리만 사용한다. */ }
+}
+
+function rememberDraft(key: string, value: Draft) {
+  localDrafts.set(key, value);
+  try { sessionStorage.setItem(storageKey(key), JSON.stringify(value)); }
+  catch { try { sessionStorage.removeItem(storageKey(key)); } catch { /* 메모리 유지 */ } }
+}
 
 export function discardDocumentDraft(key: string) {
   localDrafts.delete(key);
+  try { sessionStorage.removeItem(storageKey(key)); } catch { /* 저장소 사용 불가 */ }
 }
 
 /**
@@ -49,7 +71,7 @@ export function discardDocumentDraft(key: string) {
  */
 export function DocumentEditor({ document, draftKey, onSave, onRequestDelete, startInEdit = false }: DocumentEditorProps) {
   const indicatorId = useId();
-  const remembered = localDrafts.get(draftKey);
+  const [remembered] = useState(() => readDraft(draftKey));
   const [mode, setMode] = useState<Mode>(remembered || startInEdit || !document.body ? "edit" : "preview");
   const [draft, setDraft] = useState<DocumentContentInput>(remembered?.content ?? { title: document.title, body: document.body });
   const [saveState, setSaveState] = useState<SaveState>({ status: remembered ? "dirty" : "saved" });
@@ -69,10 +91,10 @@ export function DocumentEditor({ document, draftKey, onSave, onRequestDelete, st
 
   function updateDraft(content: DocumentContentInput) {
     if (sameContent(normalize(content), savedRef.current.content) && !inFlightRef.current && !blockedRef.current) {
-      localDrafts.delete(draftKey);
+      discardDocumentDraft(draftKey);
       setSaveState({ status: "saved" });
     } else {
-      localDrafts.set(draftKey, { content, base: savedRef.current });
+      rememberDraft(draftKey, { content, base: savedRef.current });
     }
     draftRef.current = content;
     setDraft(content);
@@ -100,8 +122,8 @@ export function DocumentEditor({ document, draftKey, onSave, onRequestDelete, st
       savedRef.current = { content, updatedAt: saved.updatedAt };
       const pending = localDrafts.get(draftKey);
       if (pending?.base === base) {
-        if (sameContent(normalize(pending.content), content)) localDrafts.delete(draftKey);
-        else localDrafts.set(draftKey, { ...pending, base: savedRef.current });
+        if (sameContent(normalize(pending.content), content)) discardDocumentDraft(draftKey);
+        else rememberDraft(draftKey, { ...pending, base: savedRef.current });
       }
       if (!mountedRef.current) return;
       // 저장하는 동안 더 입력했으면 이어서 한 번 더.
@@ -170,6 +192,7 @@ export function DocumentEditor({ document, draftKey, onSave, onRequestDelete, st
         </div>
       </div>
 
+      {remembered && saveState.status === "dirty" && <p role="status" className="text-xs text-zinc-400">이 탭에서 작성한 초안을 복구했습니다.</p>}
       {saveState.status === "conflict" && (
         <div
           role="alert"

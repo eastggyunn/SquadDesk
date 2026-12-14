@@ -36,7 +36,7 @@ export function useBuildLinks(projectId: string | null): UseBuildLinksResult {
     }
     try {
       const rows = await listProjectBuildLinks(withAbortSignal(getBrowserSupabaseClient(), signal), projectId);
-      if (isCurrent()) setLinks(rows);
+      if (isCurrent()) { setLinks(rows); setError(null); }
     } catch {
       if (isCurrent()) setError("빌드 연결 정보를 불러오지 못했습니다.");
     }

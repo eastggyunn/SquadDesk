@@ -7,15 +7,25 @@ type Client = SupabaseClient<Database>;
 export const BUILD_PAGE_SIZE = 50;
 
 /** 프로젝트의 최근 빌드(새것부터). 빌드 행은 webhook·연결 액션(서버)만 만든다. */
-export async function listProjectBuilds(supabase: Client, projectId: string): Promise<BuildRow[]> {
+export async function listProjectBuilds(supabase: Client, projectId: string, linkedIds: string[] = []): Promise<BuildRow[]> {
   const { data, error } = await supabase
     .from("builds")
     .select("*")
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
+    .order("id")
     .limit(BUILD_PAGE_SIZE);
   if (error) throw error;
-  return data ?? [];
+  const rows = data ?? [];
+  const recent = new Set(rows.map(row => row.id));
+  const missing = linkedIds.filter(id => !recent.has(id));
+  for (let start = 0; start < missing.length; start += BUILD_PAGE_SIZE) {
+    const page = await supabase.from("builds").select("*").eq("project_id", projectId)
+      .in("id", missing.slice(start, start + BUILD_PAGE_SIZE));
+    if (page.error) throw page.error;
+    rows.push(...page.data);
+  }
+  return rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 /** 목록·서랍에 쓰는 빌드 제목: 커밋 메시지 첫 줄, 없으면(Release 등) 파일 이름. */
@@ -34,11 +44,17 @@ export type BuildLinkTarget = { taskId: string } | { sprintId: string };
 
 const UNIQUE_VIOLATION_CODE = "23505";
 
-/** 프로젝트의 모든 빌드 연결. 행이 작아(빌드 × 연결 대상) 한 번에 읽고 화면에서 나눠 쓴다. */
+/** 프로젝트의 모든 빌드 연결. ID 순으로 나눠 읽고 화면에서 나눠 쓴다. */
 export async function listProjectBuildLinks(supabase: Client, projectId: string): Promise<BuildLinkRow[]> {
-  const { data, error } = await supabase.from("build_links").select("*").eq("project_id", projectId);
-  if (error) throw error;
-  return data ?? [];
+  const rows: BuildLinkRow[] = [];
+  for (;;) {
+    let query = supabase.from("build_links").select("*").eq("project_id", projectId).order("id").limit(500);
+    if (rows.length) query = query.gt("id", rows[rows.length - 1].id);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
 }
 
 /**

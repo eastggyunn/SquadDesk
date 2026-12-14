@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { bugHref } from "@/lib/notifications";
 import { AlertTriangle, MapPin } from "lucide-react";
 import type { Bug } from "@/lib/types";
 import { SeverityBadge } from "@/components/bugs/severity-badge";
@@ -37,22 +38,23 @@ export function CriticalBugsWidget({ bugs: criticalBugs, isLoading, error }: Cri
             </li>
           ) : criticalBugs.length > 0 ? (
             criticalBugs.map((bug) => (
-              <li
-                key={bug.id}
-                className={`rounded-lg border p-3 ${
-                  bug.severity === "Blocker"
-                    ? "border-red-500/30 bg-zinc-950/50"
-                    : "border-zinc-800/60 bg-zinc-950/50"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm leading-snug text-zinc-100">{bug.title}</p>
-                  <SeverityBadge severity={bug.severity} />
-                </div>
-                <p className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500">
-                  <MapPin className="h-3 w-3" />
-                  {bug.location}
-                </p>
+              <li key={bug.id}>
+                <Link href={bugHref(bug.id)}
+                  className={`rounded-lg hover:brightness-125 focus-visible:ring-2 block border p-3 ${
+                    bug.severity === "Blocker"
+                      ? "border-red-500/30 bg-zinc-950/50"
+                      : "border-zinc-800/60 bg-zinc-950/50"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm leading-snug text-zinc-100">{bug.title}</p>
+                    <SeverityBadge severity={bug.severity} />
+                  </div>
+                  <p className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500">
+                    <MapPin className="h-3 w-3" />
+                    {bug.location}
+                  </p>
+                </Link>
               </li>
             ))
           ) : (

@@ -265,6 +265,7 @@ export async function deleteAttachmentRow(
 }
 
 export interface SavedAttachmentTarget {
+  updatedAt?: string;
   id?: string;
   createId?: string;
   body?: string;
@@ -375,7 +376,14 @@ export async function syncAttachments(
   }
 
   for (const row of existingRows ?? []) {
-    if (knownAttachments.has(row.id) && !finalIds.has(row.id)) await deleteAttachmentRow(supabase, row);
+    if (!knownAttachments.has(row.id) || finalIds.has(row.id)) continue;
+    if (ctx.targetType === "task" || ctx.targetType === "bug") {
+      // DB 트리거가 같은 트랜잭션에서 Storage 정리를 예약한다.
+      const { error } = await supabase.from("attachments").delete().eq("id", row.id).select("id").single();
+      if (error) throw error;
+    } else {
+      await deleteAttachmentRow(supabase, row);
+    }
   }
 }
 

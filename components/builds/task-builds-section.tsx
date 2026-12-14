@@ -21,12 +21,12 @@ interface TaskBuildsSectionProps {
  * 프로젝트에 빌드가 하나도 없으면(저장소 미연결) 섹션 자체를 그리지 않는다.
  */
 export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps) {
-  const { builds } = useProjectBuilds(projectId);
   const { links, error, link, unlink } = useBuildLinks(projectId);
+  const { builds, error: buildsError } = useProjectBuilds(projectId, links.filter(row => row.task_id === taskId).map(row => row.build_id));
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  if (builds.length === 0) return null;
+  if (!builds.length) return <ErrorAlert message={buildsError ?? error} />;
 
   const taskLinks = links.filter((row) => row.task_id === taskId);
   const buildById = new Map(builds.map((build) => [build.id, build]));
@@ -52,7 +52,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
         </button>
       </div>
 
-      <ErrorAlert message={error} className="mt-3 !text-xs" />
+      <ErrorAlert message={buildsError ?? error} className="mt-3 !text-xs" />
 
       {taskLinks.length === 0 && (
         <p className="mt-3 text-sm text-zinc-500">이 작업을 확인할 빌드를 연결하면 담당자에게 알림이 갑니다.</p>
@@ -62,7 +62,7 @@ export function TaskBuildsSection({ taskId, projectId }: TaskBuildsSectionProps)
         <AnimatePresence initial={false}>
           {taskLinks.map((row) => {
             const build = buildById.get(row.build_id);
-            if (!build) return null;
+            if (!build) return <li key={row.id} className="text-xs text-zinc-400">연결된 빌드 정보를 불러올 수 없습니다.</li>;
             return (
               <motion.li
                 key={row.id}

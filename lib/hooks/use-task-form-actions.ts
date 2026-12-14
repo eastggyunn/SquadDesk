@@ -16,7 +16,7 @@ interface UseTaskFormActionsArgs<T extends TaskFormState> {
   setFormState: (state: T | null) => void;
   setIsDeleteConfirmOpen: (open: boolean) => void;
   supabaseSaveTask: (input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  supabaseDeleteTask: (taskId: string) => void;
+  supabaseDeleteTask: (taskId: string, updatedAt?: string) => void;
   mockAddTask: (draft: TaskDraft) => void;
   mockUpdateTask: (taskId: string, draft: TaskDraft) => void;
   mockDeleteTask: (taskId: string) => void;
@@ -58,6 +58,7 @@ export function useTaskFormActions<T extends TaskFormState>({
       if (!formState) return;
       const saved = savedRecords.current.get(formState) ?? {
         id: formState.task?.id,
+        updatedAt: formState.task?.updatedAt,
         knownAttachments: new Set(formState.task?.attachments?.map((attachment) => attachment.id)),
       };
       savedRecords.current.set(formState, saved);
@@ -90,7 +91,7 @@ export function useTaskFormActions<T extends TaskFormState>({
 
   function handleDeleteConfirmed() {
     if (!formState?.task) return;
-    if (supabaseMode) supabaseDeleteTask(formState.task.id);
+    if (supabaseMode) supabaseDeleteTask(formState.task.id, savedRecords.current.get(formState)?.updatedAt ?? formState.task.updatedAt);
     else mockDeleteTask(formState.task.id);
     setIsDeleteConfirmOpen(false);
     setFormState(null);

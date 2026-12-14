@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useChatStore, GENERAL_CHANNEL_ID } from "@/lib/store/chat-store";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { MOCK_MESSAGES } from "@/lib/mock-messages";
@@ -36,12 +36,15 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
   // 알림에서 /chat?channel=<id>로 들어오면 채널 목록이 들어온 뒤 그 채널을 열고 주소에서 지운다
   // (kanban의 ?task와 같은 방식). 이미 /chat에 있다가 들어와도 열리도록 effect로 맞춘다.
   const router = useRouter();
+  const messageId = useSearchParams().get("message");
+  const [source, setSource] = useState<{ channel: string; message: string } | null>(null);
   useEffect(() => {
     if (!deepLinkChannelId) return;
     if (!channels.some((channel) => channel.id === deepLinkChannelId)) return;
     setActiveChannelId(deepLinkChannelId);
+    setSource(messageId ? { channel: deepLinkChannelId, message: messageId } : null);
     router.replace("/chat", { scroll: false });
-  }, [deepLinkChannelId, channels, router]);
+  }, [deepLinkChannelId, messageId, channels, router]);
 
   // 활성 채널이 보관되었거나 목록에 없으면(전환 직후 등) 첫 채널을 보여준다.
   const activeChannel = channels.find((channel) => channel.id === activeChannelId) ?? channels[0];
@@ -106,6 +109,8 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
         <ChatRoom
           key={activeChannel.id}
           channelName={activeChannel.name}
+          sourceChannelId={activeChannel.id}
+          sourceMessageId={source?.channel === activeChannel.id ? source.message : undefined}
           initialMessages={mockMessages}
           supabaseMode={supabaseMode}
           channelId={supabaseMode ? activeChannel.id : null}

@@ -4,6 +4,7 @@ import { motionActive } from "@/lib/motion";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
+import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import type { Task } from "@/lib/types";
 import { useTasksStore } from "@/lib/store/tasks-store";
 import { useWorkDomainsStore } from "@/lib/store/work-domains-store";
@@ -125,7 +126,10 @@ export function ScheduleView() {
     [rows, viewMode, range]
   );
   // 실데이터 모드에선 첫 렌더 때 아직 로딩 중이라 스크롤 영역이 없다 — 영역이 생긴 시점에 오늘로 맞춘다.
-  const isGanttVisible = !(supabaseMode && supabaseTasks.isLoading) && visibleTasks.length > 0;
+  const isMobile = useIsMobile();
+  const [mobileChart, setMobileChart] = useState(false);
+  const listMode = isMobile && !mobileChart;
+  const isGanttVisible = !listMode && !(supabaseMode && supabaseTasks.isLoading) && visibleTasks.length > 0;
 
   function scrollToToday(behavior: ScrollBehavior) {
     const container = scrollRef.current;
@@ -197,11 +201,15 @@ export function ScheduleView() {
           pickedKeys={pickedKeys}
           onTogglePicked={togglePicked}
         />
-        <ViewModeControls
+        {isMobile && (
+          <button type="button" className="rounded-lg border border-zinc-700 px-3 py-2 text-sm"
+            onClick={() => setMobileChart(!mobileChart)}>{listMode ? "로드맵 보기" : "목록 보기"}</button>
+        )}
+        {!listMode && <ViewModeControls
           viewMode={viewMode}
           onChangeViewMode={setViewMode}
           onToday={() => scrollToToday(motionActive() ? "smooth" : "instant")}
-        />
+        />}
       </div>
 
       {supabaseMode && supabaseTasks.isLoading ? (
@@ -215,6 +223,27 @@ export function ScheduleView() {
       ) : visibleGroups.length === 0 ? (
         <div className="flex h-40 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/70 text-sm text-zinc-500">
           {filterMode === "running" ? "진행 중인 스프린트가 없습니다." : "보여 줄 스프린트를 골라 주세요."}
+        </div>
+      ) : listMode ? (
+        <div className="space-y-4">
+          {visibleGroups.map(({ key, sprint, rows }) => (
+            <section key={key} className="rounded-xl border border-zinc-800 bg-zinc-900/60">
+              <button type="button" aria-expanded={expandedKeys.has(key)} onClick={() => toggleGroup(key)}
+                className="w-full p-3 text-left text-sm font-semibold">
+                {expandedKeys.has(key) ? "▾" : "▸"} {sprint?.name ?? "스프린트 없음"} · {rows.length}건
+              </button>
+              {expandedKeys.has(key) && rows.map(({ task, startDate, endDate, inferred }) => (
+                <button type="button" key={task.id} onClick={() => handleSelectTask(task)}
+                  className="block w-full break-words border-t border-zinc-800 p-3 text-left text-sm">
+                  {task.title}
+                  <span className="mt-1 block text-xs text-zinc-400">
+                    {task.assignee.name} · {startDate || endDate ? (startDate ?? "미정") + " ~ " + (endDate ?? "미정") : "기간 미정"}
+                    {inferred && " (스프린트 기준)"}
+                  </span>
+                </button>
+              ))}
+            </section>
+          ))}
         </div>
       ) : (
         <div

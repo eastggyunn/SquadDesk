@@ -143,6 +143,8 @@ export type TaskRow = {
 };
 
 export type BugRow = {
+  found_build_id: string | null;
+  fixed_build_id: string | null;
   id: string;
   project_id: string;
   task_id: string | null;

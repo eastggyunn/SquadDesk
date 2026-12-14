@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { chatWorkDrafts, type ChatWorkDraft } from "@/lib/chat-work-draft";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { Plus } from "lucide-react";
 import type { Sprint, Task, TaskPriority, TaskStatus } from "@/lib/types";
@@ -35,12 +36,14 @@ import { SprintPanel } from "./sprint-panel";
 import { PageHeader } from "@/components/layout/page-header";
 
 interface FormState {
+  source?: ChatWorkDraft;
   mode: "create" | "edit";
   task?: Task;
 }
 
 interface PendingMove {
   taskId: string;
+  updatedAt?: string;
   toStatus: TaskStatus;
 }
 
@@ -117,10 +120,19 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   // 알림(NotificationBell)에서 /kanban?task=<id>로 들어오면 그 작업 서랍을 연다. 작업이 목록에
   // 들어온 뒤에 한 번만 열고 주소에서 지운다 — 서랍을 닫은 뒤 새로고침해도 다시 열리지 않게.
   const router = useRouter();
+  const fromChat = useSearchParams().get("fromChat");
+  useEffect(() => {
+    if (!fromChat || (supabaseMode && !activeProjectId)) return;
+    const source = chatWorkDrafts.get(fromChat);
+    if (source && source.projectId === activeProjectId) setFormState({ mode: "create", source });
+    chatWorkDrafts.delete(fromChat);
+    router.replace("/kanban", { scroll: false });
+  }, [fromChat, activeProjectId, supabaseMode, router]);
   useEffect(() => {
     if (!deepLinkTaskId) return;
     const task = tasks.find((candidate) => candidate.id === deepLinkTaskId);
     if (!task) return;
+    setMobileStatus(task.status);
     setSprintSelection(task.sprintId ?? "backlog"); // 그 작업이 속한 스프린트를 보여 카드가 화면에 있게 한다.
     setFormState({ mode: "edit", task });
     router.replace("/kanban", { scroll: false });
@@ -148,17 +160,17 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     const toStatus = STATUS_ORDER[nextIndex];
     if (!toStatus) return;
 
-    setPendingMove({ taskId: task.id, toStatus });
+    setPendingMove({ taskId: task.id, updatedAt: task.updatedAt, toStatus });
   }
 
-  function moveTask(taskId: string, toStatus: TaskStatus) {
-    if (supabaseMode) supabaseTasks.moveTask(taskId, toStatus);
+  function moveTask(taskId: string, toStatus: TaskStatus, updatedAt?: string) {
+    if (supabaseMode) supabaseTasks.moveTask(taskId, toStatus, updatedAt);
     else mockMoveTask(taskId, toStatus);
   }
 
   function confirmMove() {
     if (!pendingMove) return;
-    moveTask(pendingMove.taskId, pendingMove.toStatus);
+    moveTask(pendingMove.taskId, pendingMove.toStatus, pendingMove.updatedAt);
     setPendingMove(null);
   }
 
@@ -167,7 +179,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
     // 카드가 다른 칸으로 옮겨 가며 다시 마운트되면 원래 카드의 dragend가 안 올 수 있어 여기서도 끈다.
     setDropStatus(null);
     const task = tasks.find((candidate) => candidate.id === taskId);
-    if (task && task.status !== status) moveTask(task.id, status);
+    if (task && task.status !== status) moveTask(task.id, status, task.updatedAt);
   }
 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
@@ -203,6 +215,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
       {supabaseMode && supabaseTasks.error && (
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-400">
           {supabaseTasks.error}
+          <button type="button" className="ml-3 underline" onClick={() => void supabaseTasks.refetch()}>다시 조회</button>
         </p>
       )}
 
@@ -220,6 +233,14 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         onManageSprints={() => setIsSprintManagerOpen(true)}
       />
 
+      {isMobile && sprints.length > 0 && (
+        <select aria-label="스프린트 선택" value={selection} onChange={e => setSprintSelection(e.target.value)}
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100">
+          <option value="all">전체 작업</option>
+          <option value="backlog">백로그</option>
+          {sprints.map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+        </select>
+      )}
       <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
 
       {/* 휴대폰 상태 탭 — 칸 네 개를 옆으로 넘기면 칸마다 잘려 보이고 이동 화살표가 이웃 칸과 겹쳤다.
@@ -325,6 +346,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         task={formState?.task}
+        source={formState?.source}
         projectMembers={supabaseMode ? projectMembers : undefined}
         domains={supabaseMode ? supabaseDomains.domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}

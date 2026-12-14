@@ -1,5 +1,7 @@
 "use client";
 
+import type { ChatWorkDraft } from "@/lib/chat-work-draft";
+
 import { useState, type FormEvent } from "react";
 import { Trash2, X } from "lucide-react";
 import type { Attachment, Bug, BugSeverity, BugStatus } from "@/lib/types";
@@ -8,6 +10,8 @@ import { useAttachmentUploadState } from "@/lib/hooks/use-attachment-upload-stat
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
+import { useProjectBuilds } from "@/lib/supabase/hooks/use-project-builds";
+import { buildTitle, buildDownloadHref } from "@/lib/supabase/repositories/builds";
 import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
 
 export interface BugFormValues {
@@ -22,6 +26,8 @@ export interface BugFormValues {
   pendingFiles: Map<string, File>;
   /** 연결할 작업 id. Supabase 모드에서만 폼에 노출된다. */
   taskId?: string;
+  foundBuildId?: string;
+  fixedBuildId?: string;
 }
 
 const SEVERITIES: BugSeverity[] = ["Blocker", "High", "Medium", "Low"];
@@ -35,6 +41,7 @@ const LOCATION_SUGGESTIONS = ["로비", "인게임 맵", "인벤토리", "상점
 export interface BugFormProps {
   mode: "create" | "edit";
   bug?: Bug;
+  source?: ChatWorkDraft;
   /** Supabase 모드의 활성 프로젝트 id. 로컬 데모에서는 undefined. */
   projectId?: string | null;
   onClose: () => void;
@@ -42,13 +49,17 @@ export interface BugFormProps {
   onRequestDelete?: () => void;
 }
 
-export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
+export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
   const [severity, setSeverity] = useState<BugSeverity>(bug?.severity ?? "Medium");
   const [status, setStatus] = useState<BugStatus>(bug?.status ?? "Open");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const isSupabaseMode = projectId !== undefined;
+  const [foundBuildId, setFoundBuildId] = useState(bug?.foundBuildId ?? "");
+  const [fixedBuildId, setFixedBuildId] = useState(bug?.fixedBuildId ?? "");
+  const { builds, error: buildsError } = useProjectBuilds(projectId ?? null,
+    [bug?.foundBuildId, bug?.fixedBuildId].filter((id): id is string => !!id));
   const [taskSearch, setTaskSearch] = useState("");
   const [selectedTask, setSelectedTask] = useState({ id: bug?.taskId ?? "", title: "연결된 작업" });
   const taskOptions = useLinkableTasks(projectId ?? null, taskSearch.trim(), selectedTask.id || undefined);
@@ -84,6 +95,8 @@ export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDele
         attachments,
         pendingFiles,
         taskId: selectedTask.id || undefined,
+        foundBuildId: foundBuildId || undefined,
+        fixedBuildId: fixedBuildId || undefined,
       });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "저장하지 못했습니다. 다시 시도해주세요.");
@@ -116,7 +129,7 @@ export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDele
             id="title"
             name="title"
             required
-            defaultValue={bug?.title}
+            defaultValue={bug?.title ?? source?.title}
             placeholder="예: 사망 시 루팅한 아이템이 증발하지 않는 버그"
             className={FIELD_CLASSNAME}
           />
@@ -197,6 +210,23 @@ export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDele
           </div>
         )}
 
+        {buildsError && <p role="alert" className="text-sm text-red-400">{buildsError}</p>}
+        {(builds.length > 0 || foundBuildId || fixedBuildId) && ([
+          ["foundBuildId", "발견 빌드", foundBuildId, setFoundBuildId],
+          ["fixedBuildId", "수정 빌드", fixedBuildId, setFixedBuildId],
+        ] as const).map(([id, label, value, onChange]) => (
+          <div key={id}>
+            <label htmlFor={id} className="text-sm font-medium text-zinc-400">{label}</label>
+            {value && <a href={buildDownloadHref(value)} className="ml-3 text-xs text-cyan-400">다운로드</a>}
+            <Select id={id} name={id} value={value} onChange={onChange} className={FIELD_CLASSNAME}
+              options={[
+                { value: "", label: "연결 안 함" },
+                ...(value && !builds.some(b => b.id === value) ? [{ value, label: "기존 연결 유지" }] : []),
+                ...builds.map(b => ({ value: b.id, label: b.version_label + " · " + buildTitle(b) })),
+              ]} />
+          </div>
+        ))}
+
         <div>
           <label htmlFor="reproductionSteps" className="text-sm font-medium text-zinc-400">
             재현 단계 (Steps to Reproduce)
@@ -206,7 +236,7 @@ export function BugForm({ mode, bug, projectId, onClose, onSubmit, onRequestDele
             name="reproductionSteps"
             required
             rows={5}
-            defaultValue={bug?.reproductionSteps}
+            defaultValue={bug?.reproductionSteps ?? source?.body}
             placeholder={"1. \n2. \n3. "}
             className={`${FIELD_CLASSNAME} resize-none`}
           />

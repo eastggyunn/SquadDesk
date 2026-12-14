@@ -48,8 +48,8 @@ export function BuildsView() {
   const projectId = supabaseMode ? (activeProject?.id ?? null) : null;
   const { repositories, installations, isLoading, error, reload } = useProjectRepositories(projectId);
   const members = useProjectMembers(projectId);
-  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId);
   const { links, error: linksError, link, unlink } = useBuildLinks(projectId);
+  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, links.map(row => row.build_id));
   const tasks = useLinkableTasks(projectId);
   const { sprints } = useSprints(projectId);
 

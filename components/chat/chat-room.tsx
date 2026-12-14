@@ -1,6 +1,10 @@
 "use client";
 
+import { getBrowserSupabaseClient } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
+import { chatWorkDrafts } from "@/lib/chat-work-draft";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -30,6 +34,8 @@ import { MentionTextarea, type MentionTextareaHandle } from "./mention-textarea"
 
 interface ChatRoomProps {
   channelName: string;
+  sourceChannelId: string;
+  sourceMessageId?: string;
   initialMessages: ChatMessage[];
   /** true면 Supabase 실데이터 + Realtime 모드, false면 기존 목업 동작을 그대로 유지한다. */
   supabaseMode: boolean;
@@ -51,6 +57,8 @@ function toAttachment(file: File): Attachment {
 
 export function ChatRoom({
   channelName,
+  sourceChannelId,
+  sourceMessageId,
   initialMessages,
   supabaseMode,
   channelId,
@@ -59,6 +67,20 @@ export function ChatRoom({
   projectMembersLoading,
 }: ChatRoomProps) {
   const currentUser = useCurrentUser();
+  const router = useRouter();
+  const convert = useCallback((message: ChatMessage, target: "kanban" | "bugs") => {
+    const key = crypto.randomUUID();
+    const params = new URLSearchParams({ channel: sourceChannelId, message: message.id });
+    if (projectId) params.set("project", projectId);
+    const source = window.location.origin + "/chat?" + params;
+    chatWorkDrafts.clear();
+    chatWorkDrafts.set(key, {
+      projectId,
+      title: message.content.trim().split("\n")[0].slice(0, 80) || message.attachments?.[0]?.name || "채팅 첨부",
+      body: [message.content, "#" + channelName + " · " + message.author.name + " · " + message.timestamp, source].join("\n"),
+    });
+    router.push("/" + target + "?fromChat=" + key);
+  }, [channelName, sourceChannelId, projectId, router]);
   const openMobileNav = useMobileNavStore((state) => state.setDrawerOpen);
   // ProjectMemberOption({id,name,role})은 MentionMember({id,name})의 상위 집합이라 그대로 대입된다.
   const mentionMembers: MentionMember[] = supabaseMode ? projectMembers : MOCK_MENTION_MEMBERS;
@@ -67,6 +89,26 @@ export function ChatRoom({
 
   const [mockMessages, setMockMessages] = useState<ChatMessage[]>(initialMessages);
   const messages = supabaseMode ? supabaseChat.messages : mockMessages;
+
+  const [original, setOriginal] = useState<string | null>(null);
+  useEffect(() => {
+    setOriginal(null);
+    if (!sourceMessageId) return;
+    const unavailable = "원본 메시지를 찾을 수 없습니다.";
+    if (!supabaseMode) {
+      const row = initialMessages.find(m => m.id === sourceMessageId);
+      setOriginal(row ? row.content || "첨부 메시지" : unavailable);
+      return;
+    }
+    if (!channelId || !projectId) return;
+    let active = true;
+    void getBrowserSupabaseClient().from("chat_messages").select("content")
+      .eq("project_id", projectId).eq("channel_id", channelId).eq("id", sourceMessageId)
+      .maybeSingle().then(({ data }) => {
+        if (active) setOriginal(data ? data.content || "첨부 메시지" : unavailable);
+      });
+    return () => { active = false; };
+  }, [sourceMessageId, initialMessages, supabaseMode, channelId, projectId]);
 
   const [draft, setDraft] = useState("");
   const [isInfoOpen, setIsInfoOpen] = useState(true);
@@ -323,6 +365,12 @@ export function ChatRoom({
         </div>
       )}
 
+      {original && (
+        <aside className="mx-4 mt-2 flex gap-2 rounded-lg bg-zinc-800 p-3 text-sm">
+          <div className="max-h-28 flex-1 overflow-auto whitespace-pre-wrap break-words">원본 메시지 · {original}</div>
+          <button type="button" className="text-xs" onClick={() => setOriginal(null)}>닫기</button>
+        </aside>
+      )}
       <div ref={messageListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto overflow-x-hidden py-4">
         {supabaseMode && supabaseChat.isLoading ? (
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">
@@ -371,6 +419,7 @@ export function ChatRoom({
 
                 return (
                   <MessageRow
+                    onConvert={convert}
                     key={message.id}
                     message={rowMessage}
                     isGrouped={isGrouped}

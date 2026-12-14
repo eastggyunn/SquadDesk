@@ -21,6 +21,7 @@ export interface Attachment {
 }
 
 export interface Task {
+  updatedAt?: string;
   id: string;
   title: string;
   /** 본문 — 완료 기준·사양·참고 링크 등. 없으면 빈 값. */
@@ -76,6 +77,9 @@ export type BugSeverity = "Blocker" | "High" | "Medium" | "Low";
 export type BugStatus = "Open" | "In Progress" | "Resolved" | "Closed";
 
 export interface Bug {
+  foundBuildId?: string;
+  fixedBuildId?: string;
+  updatedAt?: string;
   id: string;
   title: string;
   severity: BugSeverity;

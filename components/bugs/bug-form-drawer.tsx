@@ -1,5 +1,7 @@
 "use client";
 
+import type { ChatWorkDraft } from "@/lib/chat-work-draft";
+
 import type { Bug } from "@/lib/types";
 import { SlideOverPanel } from "@/components/ui/slide-over-panel";
 import { BugForm, type BugFormValues } from "./bug-form";
@@ -10,6 +12,7 @@ interface BugFormDrawerProps {
   open: boolean;
   mode: "create" | "edit";
   bug?: Bug;
+  source?: ChatWorkDraft;
   projectId?: string | null;
   onClose: () => void;
   onSubmit: (values: BugFormValues) => void | Promise<void>;
@@ -20,6 +23,7 @@ export function BugFormDrawer({
   open,
   mode,
   bug,
+  source,
   projectId,
   onClose,
   onSubmit,
@@ -34,6 +38,7 @@ export function BugFormDrawer({
       <BugForm
         mode={mode}
         bug={bug}
+        source={source}
         projectId={projectId}
         onClose={onClose}
         onSubmit={onSubmit}

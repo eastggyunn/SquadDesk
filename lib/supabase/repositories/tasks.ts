@@ -3,7 +3,7 @@ import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { compareIsoTimestamps } from "@/lib/format";
 import type { Database, TaskRow } from "../schema";
 import { mapTaskRowToTask } from "../mappers";
-import { deleteAttachmentsForTarget, listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
+import { listAttachmentsForTargets, syncAttachments, type SavedAttachmentTarget } from "./attachments";
 
 import { fetchUsersById } from "./users";
 
@@ -96,15 +96,21 @@ export async function saveTask(
     const { data, error } = await supabase.from("tasks")
       .upsert({ ...fields, id: saved.createId ??= crypto.randomUUID(), project_id: projectId, reporter_id: currentUserId },
         { onConflict: "id", ignoreDuplicates: true })
-      .select("id").maybeSingle();
+      .select("id, updated_at").maybeSingle();
     if (error) throw error;
-    saved.id = data?.id ?? saved.createId;
-    if (data) saved.body = body;
+    if (!data) throw new Error("이미 생성된 항목입니다. 목록을 새로고침해 확인해주세요.");
+    saved.id = data.id;
+    saved.updatedAt = data.updated_at;
+    saved.body = body;
   }
   if (saved.body !== body) {
-    const { error } = await supabase.from("tasks").update(fields)
-      .eq("project_id", projectId).eq("id", saved.id).select("id").single();
+    if (!saved.updatedAt) throw new Error("새로고침 후 다시 열어주세요.");
+    const { data, error } = await supabase.from("tasks").update(fields)
+      .eq("project_id", projectId).eq("id", saved.id)
+      .eq("updated_at", saved.updatedAt).select("updated_at").maybeSingle();
     if (error) throw error;
+    if (!data) throw new Error("다른 사용자가 변경했거나 삭제했습니다. 입력 내용을 복사한 후 새로고침해주세요.");
+    saved.updatedAt = data.updated_at;
     saved.body = body;
   }
 
@@ -117,15 +123,18 @@ export async function saveTask(
   );
 }
 
-export async function deleteTask(supabase: Client, projectId: string, id: string): Promise<void> {
-  await deleteAttachmentsForTarget(supabase, "task", id, projectId);
-  const { error } = await supabase.from("tasks").delete()
-    .eq("project_id", projectId).eq("id", id).select("id").single();
+export async function deleteTask(supabase: Client, projectId: string, id: string, updatedAt?: string): Promise<void> {
+  if (!updatedAt) throw new Error("새로고침 후 다시 시도해주세요.");
+  const { data, error } = await supabase.from("tasks").delete()
+    .eq("project_id", projectId).eq("id", id).eq("updated_at", updatedAt).select("id").maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("변경되었거나 삭제된 항목입니다. 새로고침해주세요.");
 }
 
-export async function moveTaskStatus(supabase: Client, projectId: string, id: string, status: TaskStatus): Promise<void> {
-  const { error } = await supabase.from("tasks").update({ status })
-    .eq("project_id", projectId).eq("id", id).select("id").single();
+export async function moveTaskStatus(supabase: Client, projectId: string, id: string, status: TaskStatus, updatedAt?: string): Promise<void> {
+  if (!updatedAt) throw new Error("새로고침 후 다시 시도해주세요.");
+  const { data, error } = await supabase.from("tasks").update({ status })
+    .eq("project_id", projectId).eq("id", id).eq("updated_at", updatedAt).select("id").maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("변경되었거나 삭제된 항목입니다. 새로고침해주세요.");
 }

@@ -17,7 +17,7 @@ interface UseBugFormActionsArgs<T extends BugFormState> {
   setIsDeleteConfirmOpen: (open: boolean) => void;
   currentUserAssignee: Assignee;
   supabaseSaveBug: (input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  supabaseDeleteBug: (bugId: string) => void;
+  supabaseDeleteBug: (bugId: string, updatedAt?: string) => void;
   mockAddBug: (draft: BugDraft, reporter: Assignee) => void;
   mockUpdateBug: (bugId: string, draft: BugDraft) => void;
   mockDeleteBug: (bugId: string) => void;
@@ -52,11 +52,14 @@ export function useBugFormActions<T extends BugFormState>({
         reproductionSteps: values.reproductionSteps,
         consoleLog: values.consoleLog,
         taskId: values.taskId,
+        foundBuildId: values.foundBuildId,
+        fixedBuildId: values.fixedBuildId,
         attachments: values.attachments,
       };
       if (!formState) return;
       const saved = savedRecords.current.get(formState) ?? {
         id: formState.bug?.id,
+        updatedAt: formState.bug?.updatedAt,
         knownAttachments: new Set(formState.bug?.attachments?.map((attachment) => attachment.id)),
       };
       savedRecords.current.set(formState, saved);
@@ -76,7 +79,7 @@ export function useBugFormActions<T extends BugFormState>({
 
   function handleDeleteConfirmed() {
     if (!formState?.bug) return;
-    if (supabaseMode) supabaseDeleteBug(formState.bug.id);
+    if (supabaseMode) supabaseDeleteBug(formState.bug.id, savedRecords.current.get(formState)?.updatedAt ?? formState.bug.updatedAt);
     else mockDeleteBug(formState.bug.id);
     setIsDeleteConfirmOpen(false);
     setFormState(null);
