@@ -267,7 +267,7 @@ function MessageRowComponent({
               isOwn ? "right-full pr-2 max-md:right-0 max-md:pr-0" : "left-full pl-2 max-md:left-0 max-md:pl-0"
             }`}
           >
-            <div className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 shadow-md">
+            <div className="flex items-center gap-0.5 rounded-full bg-zinc-900 p-0.5 shadow-md max-md:[&>button]:p-3.5 [&>button:focus-visible]:ring-2 [&>button:focus-visible]:ring-cyan-400">
               <button type="button" title="스레드 답글" aria-label="스레드 답글"
                 onClick={() => onThread(message.threadId ?? message.id)}
                 className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-cyan-400">

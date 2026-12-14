@@ -135,26 +135,36 @@ export async function listMessages(
 
 export async function findMessages(db: Client, channel: string, text: string, thread: string | null, limit: number) {
   const rows: ChatMessageRow[] = [];
+  let total = 0;
   while (rows.length <= limit) {
     const size = Math.min(200, limit + 1 - rows.length);
-    let query = db.from("chat_messages").select("*").eq("channel_id", channel)
-      .order("created_at", { ascending: !thread }).order("id", { ascending: !thread })
+    let query = db.from("chat_messages").select("*", rows.length ? {} : { count: "exact" }).eq("channel_id", channel)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
       .range(rows.length, rows.length + size - 1);
-    if (thread) query = query.or(`id.eq.${thread},thread_id.eq.${thread}`);
+    if (thread) query = query.eq("thread_id", thread);
     else query = query.ilike("content", "%" + text.replace(/[\\%_]/g, char => "\\" + char) + "%");
-    const { data, error } = await query;
+    const { data, error, count } = await query;
     if (error) throw error;
+    total = count ?? total;
     rows.push(...data);
     if (data.length < size) break;
   }
   const more = rows.length > limit;
   if (more) rows.pop();
   rows.reverse();
+  if (thread) {
+    const { data, error } = await db.from("chat_messages").select("*")
+      .eq("channel_id", channel).eq("id", thread).is("thread_id", null).maybeSingle();
+    if (error) throw error;
+    if (!data) return { messages: [], more: false, total: 0 };
+    rows.unshift(data);
+    total++;
+  }
   const messages: SavedChatMessage[] = [];
   for (let i = 0; i < rows.length; i += CHAT_PAGE_SIZE) {
     messages.push(...await enrichMessages(db, rows.slice(i, i + CHAT_PAGE_SIZE)));
   }
-  return { messages, more };
+  return { messages, more, total };
 }
 
 export async function refreshMessages(supabase: Client, channelId: string, ids: string[]): Promise<SavedChatMessage[]> {

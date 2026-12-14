@@ -50,7 +50,7 @@ export function BuildsView() {
   const { repositories, installations, isLoading, error, reload } = useProjectRepositories(projectId);
   const members = useProjectMembers(projectId);
   const { links, error: linksError, link, unlink } = useBuildLinks(projectId);
-  const { byBuild, error: bugError } = useBuildBugs(projectId);
+  const { byBuild, error: bugError, loading: loadingBugs, refresh: refreshBugs } = useBuildBugs(projectId);
   const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, [...byBuild.keys(), ...links.map(row => row.build_id)]);
   const tasks = useLinkableTasks(projectId);
   const { sprints } = useSprints(projectId);
@@ -133,6 +133,8 @@ export function BuildsView() {
         }
       />
 
+      {projectId && <button type="button" className="self-start text-sm text-cyan-400 disabled:text-zinc-400"
+        disabled={loadingBugs} onClick={refreshBugs}>{loadingBugs ? "연결된 버그 조회 중…" : "빌드별 버그 새로고침"}</button>}
       {isGuest && <Notice>게스트 모드에서는 GitHub을 연결할 수 없습니다. 가입 후 이용해주세요.</Notice>}
       <ErrorAlert message={callbackError ?? error ?? buildsError ?? linksError ?? bugError} />
       <AnimatePresence initial={false}>

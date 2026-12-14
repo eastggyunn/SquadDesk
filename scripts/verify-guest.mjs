@@ -48,14 +48,15 @@ try {
     await page.goto(site + "/dashboard");
     await button("내 업무").click();
     const task = page.getByRole("link", { name: /아이템 드랍/ });
+    const href = await task.getAttribute("href");
+    assert.match(href, /^\/kanban\?task=/);
     await task.click();
     await button("+ QA 항목 추가").click();
-    const url = page.url();
     await page.getByLabel("QA 항목 1", { exact: true }).fill("CI QA");
     await page.getByLabel("CI QA 통과").check();
     await button("저장").click();
     await button("저장").waitFor({ state: "hidden" });
-    await page.goto(url);
+    await page.goto(site + href);
     await page.getByLabel("CI QA 통과").waitFor();
     assert.ok(await page.getByLabel("CI QA 통과").isChecked());
     await button("취소").click();

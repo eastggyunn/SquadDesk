@@ -94,7 +94,7 @@ export function ChatRoom({
   const [search, setSearch] = useState("");
   const [thread, setThread] = useState<string | null>(null);
   const [limit, setLimit] = useState(50);
-  const [result, setResult] = useState<{ messages: ChatMessage[]; more: boolean }>();
+  const [result, setResult] = useState<{ messages: ChatMessage[]; more: boolean; total: number }>();
   const [searchError, setSearchError] = useState(false);
   const [retry, setRetry] = useState(0);
   const query = search.trim();
@@ -108,7 +108,7 @@ export function ChatRoom({
   }, [thread]);
   useEffect(() => {
     setSearchError(false);
-    if (!channelId || !filtering) return;
+    if (!supabaseMode || !channelId || !filtering) return;
     let active = true;
     const timer = setTimeout(() => {
       findMessages(getBrowserSupabaseClient(), channelId, query, thread, limit)
@@ -116,7 +116,7 @@ export function ChatRoom({
         .catch(() => { if (active) setSearchError(true); });
     }, thread ? 0 : 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [channelId, filtering, query, thread, messages, limit, retry]);
+  }, [supabaseMode, channelId, filtering, query, thread, messages, limit, retry]);
   const shown = !filtering ? messages : supabaseMode ? result?.messages ?? [] :
     messages.filter(m => thread ? m.id === thread || m.threadId === thread : m.content.toLowerCase().includes(query.toLowerCase()));
   const [original, setOriginal] = useState<string | null>(null);
@@ -192,7 +192,7 @@ export function ChatRoom({
   // 맨 아래를 보고 있을 때만 아래에 붙어 따라간다 — 받은 말풍선이 열리며 커지는 동안에도 끝이 가려지지 않는다.
   // 위로 올려 예전 메시지를 읽는 중이면 새 메시지가 와도 위치를 빼앗지 않는다.
   const isPinnedRef = useRef(true);
-  const hasMessages = messages.length > 0;
+  const hasMessages = shown.length > 0;
   const messageContentRef = useRef<HTMLDivElement>(null);
   const olderAnchor = useRef<{ element: Element; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -355,7 +355,16 @@ export function ChatRoom({
         <h1 className="flex-1 text-sm font-medium text-zinc-50 max-md:hidden">{channelName}</h1>
         {!thread && <input type="search" aria-label="채널 메시지 검색" placeholder="채널 메시지 검색"
           className="w-40 rounded-lg border border-zinc-700 bg-zinc-950/50 px-3 py-2 text-sm md:w-52"
-          value={search} maxLength={120} onChange={event => { setSearch(event.target.value); setResult(undefined); setLimit(50); }} />}
+          value={search} maxLength={120} onChange={event => {
+            const value = event.target.value;
+            setSearch(value);
+            if (value.trim() !== query) {
+              setResult(undefined);
+              setLimit(50);
+              setSearchError(false);
+              isPinnedRef.current = true;
+            }
+          }} />}
         <button
           type="button"
           onClick={() => setIsInfoOpen((open) => !open)}
@@ -401,10 +410,17 @@ export function ChatRoom({
       )}
 
       {filtering && <div className="flex items-center justify-between gap-2 bg-zinc-800/60 px-4 py-2 text-xs">
-        <span>{thread ? "스레드 · 이 대화에 답글 작성" : "검색 결과"} · {shown.length}건</span>
-        {result?.more && <button className="text-cyan-400" onClick={() => setLimit(v => v + 50)}>더 보기</button>}
-        <button className="text-zinc-300" onClick={() => { setSearch(""); setThread(null); setResult(undefined); }}>채널로 돌아가기</button>
+        <span role="status">{thread ? "스레드" : "검색 결과"} · {searchError ? "조회 실패"
+          : supabaseMode && !result ? "조회 중…"
+          : `전체 ${result?.total ?? shown.length}건 중 ${shown.length}건 표시`}</span>
+        {result?.more && <button className="shrink-0 text-cyan-400" onClick={() => setLimit(v => v + 50)}>더 보기</button>}
+        <button className="shrink-0 text-zinc-300" onClick={() => { setSearch(""); setThread(null); setResult(undefined); }}>채널로 돌아가기</button>
       </div>}
+      {thread && result?.more && shown[0] && (
+        <p className="truncate border-b border-zinc-800 px-4 py-2 text-sm text-zinc-300">
+          원문 · {shown[0].content || "첨부파일"}
+        </p>
+      )}
       {original && (
         <aside className="mx-4 mt-2 flex gap-2 rounded-lg bg-zinc-800 p-3 text-sm">
           <div className="max-h-28 flex-1 overflow-auto whitespace-pre-wrap break-words">원본 메시지 · {original}</div>

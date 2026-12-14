@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { cleanGuestAttachments } from "@/lib/supabase/attachment-cleanup";
 import { NextResponse, type NextRequest } from "next/server";
 import type { NotificationDigestBatchRow, NotificationDigestRow } from "@/lib/supabase/schema";
 import { tryCreateServiceSupabaseClient } from "@/lib/supabase/service";
@@ -12,7 +13,6 @@ export const dynamic = "force-dynamic";
 
 const MAX_ITEMS_PER_EMAIL = 20;
 const RESEND_BATCH_SIZE = 100;
-const GUEST_ATTACHMENT_BATCH_SIZE = 100;
 const BATCH_LEASE_MS = 2 * 60 * 1000;
 const RESEND_KEY_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -67,37 +67,6 @@ function respond(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, { status });
 }
 
-async function cleanGuestAttachments(supabase: NonNullable<ReturnType<typeof tryCreateServiceSupabaseClient>>) {
-  const { data, error } = await supabase
-    .from("guest_attachment_cleanup")
-    .select("attachment_id, project_id, storage_path")
-    .order("attachment_id")
-    .limit(GUEST_ATTACHMENT_BATCH_SIZE);
-  if (error) throw error;
-
-  const valid = data.filter((row) => {
-    const [projectId, attachmentId, filename, ...rest] = row.storage_path.split("/");
-    const matches = projectId === row.project_id && attachmentId === row.attachment_id &&
-      Boolean(filename) && filename !== "." && filename !== ".." &&
-      !/[^A-Za-z0-9._-]/.test(filename) && rest.length === 0;
-    if (!matches) {
-      console.error("[notification-digest] Invalid guest attachment cleanup path", row.attachment_id);
-    }
-    return matches;
-  });
-  if (valid.length === 0) return;
-
-  const removed = await supabase.storage.from("attachments").remove(valid.map((row) => row.storage_path));
-  if (removed.error) throw removed.error;
-
-  // 이미 없는 객체도 재시도 성공으로 처리한다. 삭제 요청이 실패하면 큐가 그대로 남는다.
-  const acknowledged = await supabase
-    .from("guest_attachment_cleanup")
-    .delete()
-    .in("attachment_id", valid.map((row) => row.attachment_id));
-  if (acknowledged.error) throw acknowledged.error;
-}
-
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
@@ -111,23 +80,23 @@ export async function GET(request: NextRequest) {
 
   const dueSoon = await supabase.rpc("generate_due_soon_notifications");
   const purged = await supabase.rpc("purge_stale_guests");
-  let guestFiles: string | null = null;
+  let guestFiles: Awaited<ReturnType<typeof cleanGuestAttachments>> | undefined;
   try {
-    await cleanGuestAttachments(supabase);
+    guestFiles = await cleanGuestAttachments(supabase);
   } catch (error) {
     console.error("[notification-digest] Guest attachment cleanup will retry", error);
-    guestFiles = "첨부 정리 실패. 다음 실행에서 재시도합니다.";
   }
   const results = {
     dueSoon: dueSoon.error?.message ?? dueSoon.data,
     guestPurge: purged.error?.message ?? purged.data,
-    guestFiles: guestFiles ?? "완료",
+    guestFiles: guestFiles ?? { error: "첨부 정리 실패. 다음 실행에서 재시도합니다." },
   };
-  const otherFailures = Boolean(dueSoon.error || purged.error || guestFiles);
+  const otherFailures = Boolean(dueSoon.error || purged.error || !guestFiles || guestFiles.remaining);
 
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.NOTIFICATION_EMAIL_FROM;
   if (!resendKey || !from) {
+    console.warn("[notification-digest] Email disabled: configure RESEND_API_KEY and NOTIFICATION_EMAIL_FROM");
     return respond({ ...results, email: { skipped: "메일 환경 변수 미설정" } }, otherFailures ? 500 : 200);
   }
 

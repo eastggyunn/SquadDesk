@@ -7,9 +7,12 @@ export type BuildBug = Pick<BugRow,"id" | "title" | "status" | "found_build_id" 
 export function useBuildBugs(projectId: string | null) {
   const [bugs, setBugs] = useState<BuildBug[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     setBugs([]);
     setError(null);
+    setLoading(Boolean(projectId));
     if (!projectId) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -29,9 +32,9 @@ export function useBuildBugs(projectId: string | null) {
       }
       setBugs(rows);
     }
-    void load(projectId);
+    void load(projectId).finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, revision]);
   const byBuild = new Map<string, BuildBug[]>();
   for (const bug of bugs) {
     for (const id of new Set([bug.found_build_id, bug.fixed_build_id])) {
@@ -40,5 +43,5 @@ export function useBuildBugs(projectId: string | null) {
       byBuild.get(id)!.push(bug);
     }
   }
-  return { byBuild, error };
+  return { byBuild, error, loading, refresh: () => setRevision(value => value + 1) };
 }
