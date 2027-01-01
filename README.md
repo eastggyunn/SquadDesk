@@ -49,6 +49,12 @@ Supabase 없이 목업 데이터를 보려면 Windows와 Linux에서 `npm run de
 
 일반 개발 서버와 운영 빌드는 위 세 변수를 확인한다. Vercel에서는 Supabase URL과 사이트 URL에 HTTPS를 사용한다. GitHub App 변수에 값이 하나라도 있으면 App 변수 6개와 `SUPABASE_SERVICE_ROLE_KEY`가 필요하다. 알림 메일을 사용하려면 `RESEND_API_KEY`, `NOTIFICATION_EMAIL_FROM`, `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`를 모두 설정한다. Vercel Production의 예약 작업에는 메일 사용 여부와 관계없이 `CRON_SECRET`과 서비스 역할 키가 필요하다. 서버 전용 변수 이름과 값의 형식은 `.env.local.example`을 참고한다.
 
+### 비밀번호 복구와 운영 화면
+
+- 복구 기능을 사용하려면 독립적인 무작위 32바이트를 Base64로 인코딩해 서버 전용 `RECOVERY_SESSION_SECRET`에 설정한다. 같은 환경의 모든 인스턴스는 같은 값을 사용한다. 키를 변경하면 진행 중인 복구 요청이 만료된다.
+- Supabase Auth의 허용 목록에 해당 서비스의 `/reset-password`와 초대 복귀 쿼리가 포함된 경로를 등록한다. 기본 복구 메일의 확인 링크를 사용하면 요청한 브라우저에서 최신 링크를 열어야 한다. 메일을 열고 직접 확인한 뒤 10분 이내에 비밀번호를 변경한다. 수신자 제한과 발송 한도는 운영 메일 공급자 설정을 확인한다.
+- `SQUADDESK_OPERATOR_IDS`에 운영자로 승인된 정식 사용자 UUID만 쉼표로 구분해 등록한다. 비어 있으면 운영 지표 열람을 거부한다.
+
 ## 마이그레이션
 
 `supabase/migrations/`의 파일은 반드시 파일명 순서(타임스탬프 오름차순)대로 적용한다. Supabase CLI를 쓴다면:

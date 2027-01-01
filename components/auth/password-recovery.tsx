@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { finishRecovery, requestRecovery, verifyRecovery } from "@/lib/supabase/password-recovery";
 import { withRedirectTo } from "@/lib/supabase/redirect";
@@ -49,7 +50,7 @@ export function ForgotPassword({ destination }: { destination: string }) {
       <form action={submit} className="mt-6 space-y-4">
         <AuthInput id="email" name="email" type="email" label="이메일" required autoComplete="email" maxLength={254}
           value={email} onChange={e => setEmail(e.target.value)} />
-        {sent && <p role="status" className="text-sm leading-relaxed text-zinc-300">가입한 이메일이라면 안내 메일이 도착해요. 메일이 보이지 않으면 스팸함을 확인하거나 잠시 후 다시 요청해 주세요.</p>}
+        {sent && <p role="status" className="text-sm leading-relaxed text-zinc-300">가입한 이메일이라면 안내 메일이 도착해요. 이 브라우저에서 가장 최근 메일의 링크를 열어 주세요. 메일이 보이지 않으면 스팸함을 확인하거나 잠시 후 다시 요청해 주세요.</p>}
         <AuthErrorAlert message={error} />
         <AuthSubmitButton label={seconds ? "다시 요청 (" + seconds + "초)" : sent ? "다시 요청" : "재설정 메일 보내기"}
           pendingLabel="요청 중..." disabled={seconds > 0} />
@@ -60,26 +61,32 @@ export function ForgotPassword({ destination }: { destination: string }) {
 }
 
 export function ResetPassword({ destination }: { destination: string }) {
-  const hash = useRef("");
+  const router = useRouter();
+  const link = useRef<{ value: string; method: "code" | "hash" } | null>(null);
   const [ticket, setTicket] = useState<{ flow: string; expires: number }>();
   const [state, setState] = useState<"loading" | "ready" | "expired" | "changed" | "cancelled" | "rejected">("loading");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (hash.current) return;
-    hash.current = new URLSearchParams(location.hash.slice(1)).get("token_hash") ?? "";
-    history.replaceState(history.state, "", location.pathname + location.search);
-    setState(hash.current ? "ready" : "expired");
-  }, []);
+    if (link.current) return;
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const code = fragment.get("code");
+    const hash = fragment.get("token_hash");
+    link.current = code ? { value: code, method: "code" } : { value: hash ?? "", method: "hash" };
+    // 브라우저와 Next의 경로를 함께 정리해 서버 액션 후에도 복구 코드가 남지 않게 한다.
+    if (location.hash) router.replace(withRedirectTo("/reset-password", destination), {scroll: false});
+    setState(link.current.value ? "ready" : "expired");
+  }, [router, destination]);
   useEffect(() => {
     if (!ticket) return;
     const timeout = setTimeout(() => setState("expired"), Math.max(ticket.expires - Date.now(), 0));
     return () => clearTimeout(timeout);
   }, [ticket]);
   async function verify() {
+    if (!link.current || busy) return;
     setBusy(true);
-    const result = await verifyRecovery(hash.current, destination).catch(() => null);
-    hash.current = "";
+    const result = await verifyRecovery(link.current.value, destination, link.current.method).catch(() => null);
+    link.current = null;
     if (result) setTicket(result);
     else setState("expired");
     setBusy(false);
@@ -102,7 +109,7 @@ export function ResetPassword({ destination }: { destination: string }) {
       <p role="status" className={copy}>{state === "changed" ? "새 비밀번호로 다시 로그인해 주세요."
         : state === "cancelled" ? "비밀번호 변경을 취소했습니다."
         : state === "rejected" ? "변경할 수 없는 비밀번호입니다. 새 링크에서 다른 비밀번호로 시도해 주세요."
-        : "링크가 만료되었거나 이미 사용되었습니다. 확인할 수 없는 링크는 다시 요청해 주세요."}</p>
+        : "링크가 만료되었거나 확인할 수 없어요. 요청한 브라우저에서 가장 최근 메일의 링크를 열거나 다시 요청해 주세요."}</p>
       {state !== "changed" && <Link className={"mt-5 w-full " + primaryButton} href={withRedirectTo("/forgot-password", destination)}>다시 요청하기</Link>}
       <LoginLink destination={destination} />
     </div>
