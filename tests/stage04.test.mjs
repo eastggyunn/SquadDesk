@@ -71,6 +71,52 @@ test("Q15 · 가입 여부와 무관한 안내, 중복 방지, 복구 전용 주
   }
 });
 
+test("Q15 · Supabase 기본 메일의 코드는 최초 요청 브라우저의 PKCE로 한 번만 교환", async () => {
+  const {createHash,randomUUID} = require("node:crypto");
+  const store = new Map();
+  const jar = {get:k=>store.get(k), has:k=>store.has(k),
+    set(k,value,options) { if(options.maxAge===0) store.delete(k); else store.set(k,{value,...options}); }};
+  const code = randomUUID();
+  const user = {id:randomUUID(),is_anonymous:false};
+  let challenge, exchanges=0;
+  const transport = async (url, init) => {
+    const endpoint = new URL(url);
+    const body = init.body && JSON.parse(init.body);
+    if (endpoint.pathname.endsWith("/recover")) {
+      assert.equal(body.code_challenge_method,"s256");
+      challenge = body.code_challenge;
+      return Response.json({});
+    }
+    if (endpoint.searchParams.get("grant_type")==="pkce") {
+      exchanges++;
+      assert.equal(body.auth_code,code);
+      assert.equal(createHash("sha256").update(body.code_verifier).digest("base64url"),challenge);
+      return Response.json({access_token:"local-only",refresh_token:"test-only",expires_in:3600,user});
+    }
+    throw Error("Unexpected request");
+  };
+  const qa = load("supabase/password-recovery", {
+    "next/headers": {cookies:()=>jar}, "./redirect": routes,
+    "./env": {isSupabaseConfigured:()=>true,getSupabaseEnv:()=>({url:"https://example.invalid",anonKey:"test"})},
+  }, {fetch:transport,process:{env:{
+    NEXT_PUBLIC_SITE_URL:"https://example.invalid", RECOVERY_SESSION_SECRET:Buffer.alloc(32,66).toString("base64"),
+  }}});
+  assert.equal(await qa.requestRecovery("qa@example.invalid","/invite/team"),"sent");
+  assert.ok(challenge);
+  const pending = store.get("sd-recovery-pkce");
+  assert.ok(pending.httpOnly && pending.path==="/reset-password" && pending.value.length<3800);
+  store.delete("sd-recovery-pkce");
+  assert.equal(await qa.verifyRecovery(code,"/","code"),null);
+  store.set("sd-recovery-pkce",{...pending,value:"broken"});
+  assert.equal(await qa.verifyRecovery(code,"/","code"),null);
+  assert.equal(exchanges,0);
+  store.set("sd-recovery-pkce",pending);
+  assert.ok((await qa.verifyRecovery(code,"/","code"))?.flow);
+  assert.ok(store.has("sd-password-recovery") && !store.has("sd-recovery-pkce"));
+  assert.equal(await qa.verifyRecovery(code,"/","code"),null);
+  assert.equal(exchanges,1);
+});
+
 test("Q15 · 일반 세션·다른 탭의 흐름·만료·취소·재사용 차단, 완료 후 복구 쿠키 제거", async () => {
   const form = new FormData();
   form.set("password", "sample123");
