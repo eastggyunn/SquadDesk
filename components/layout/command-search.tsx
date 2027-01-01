@@ -1,35 +1,37 @@
 "use client";
 
+import { createPortal } from "react-dom";
+import { observePosition, viewportBounds } from "@/lib/floating-position";
+import { isImeComposing } from "@/lib/ime";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useMotionValue, useSpring } from "framer-motion";
-import { Bug as BugIcon, Hash, Search, SquareCheckBig, User } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent, useMotionValue, useSpring } from "framer-motion";
+import { Bug as BugIcon, Hash, FileText, Package, Search, SquareCheckBig, User } from "lucide-react";
 import { COMMAND_SPRING, motionActive } from "@/lib/motion";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
+import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
-import { listTasks } from "@/lib/supabase/repositories/tasks";
-import { listBugs } from "@/lib/supabase/repositories/bugs";
-import { listChannels } from "@/lib/supabase/repositories/chat";
-import { listProjectMembers } from "@/lib/supabase/repositories/project-members";
-import type { Bug, Task } from "@/lib/types";
-import type { ChatChannel } from "@/lib/store/chat-store";
+import { demoBuilds } from "@/lib/build-qa";
+import { useDocumentsStore } from "@/lib/store/documents-store";
+import { searchKinds, pageSize, mergeSearchPage, type SearchPages, type SearchKind, type SearchRow } from "@/lib/workspace-search";
 import { bugHref, channelHref, taskHref } from "@/lib/notifications";
 import { useTasksStore } from "@/lib/store/tasks-store";
 import { useBugsStore } from "@/lib/store/bugs-store";
 import { useChatStore } from "@/lib/store/chat-store";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
+import { searchSurface } from "@/components/ui/button-styles";
 import { NAV_ITEMS } from "./nav-items";
 
 const OPEN_WIDTH = 360;
 
-const MAX_PER_GROUP = 5;
+
 const SHORTCUT_KEY = "k";
 
 const SWAP_PROPS = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
-  exit: { opacity: 0 },
+  exit: { opacity: 0, pointerEvents: "none" as const },
   transition: COMMAND_SPRING.swap,
 };
 
@@ -56,6 +58,7 @@ function Key({ label, isOn = false }: { label: string; isOn?: boolean }) {
 
 export function CommandSearch() {
   const rootRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // 서버와 첫 렌더에선 null(마크업 일치), 그다음 실제 값.
   const mac = useSyncExternalStore(noSubscribe, readIsMac, () => null);
@@ -68,8 +71,24 @@ export function CommandSearch() {
   const scale = useSpring(pressTarget, COMMAND_SPRING.press);
   const press = (isDown: boolean) => pressTarget.set(isDown && motionActive() ? 0.965 : 1);
   useLayoutEffect(() => {
-    if (isOpen) inputRef.current?.focus({ preventScroll: true });
-  }, [isOpen]);
+    if (!isOpen) return;
+    pressTarget.jump(1);
+    scale.jump(1);
+    inputRef.current?.focus({ preventScroll: true });
+    const anchor = rootRef.current;
+    const results = resultsRef.current;
+    if (!anchor || !results) return;
+    return observePosition(anchor, results, () => {
+      const viewport = viewportBounds();
+      const rect = anchor.getBoundingClientRect();
+      const width = Math.min(OPEN_WIDTH, viewport.right - viewport.left);
+      const top = Math.max(viewport.top, rect.bottom + 8);
+      Object.assign(results.style, {
+        left: Math.max(viewport.left, Math.min(rect.right - width, viewport.right - width)) + "px",
+        width: width + "px", top: top + "px", maxHeight: Math.max(0, viewport.bottom - top) + "px"
+      });
+    });
+  }, [isOpen, pressTarget, scale]);
 
   function close() {
     setIsOpen(false);
@@ -82,13 +101,13 @@ export function CommandSearch() {
     // 열려 있는 동안은 입력창이 키를 받는다.
     if (mac === null || isOpen) return;
     const sync = (event: KeyboardEvent, isDown: boolean) => {
-      const next = { mod: isModDown(event, mac), key: isDown && isShortcutKey(event) };
+      const next = { mod: isModDown(event, mac), key: isDown && isModDown(event, mac) && isShortcutKey(event) };
       setHeld((current) => (current.mod === next.mod && current.key === next.key ? current : next));
-      press(next.mod || next.key);
+      press(next.key);
     };
     const isRelevant = (event: KeyboardEvent) => event.key === "Meta" || event.key === "Control" || isShortcutKey(event);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isRelevant(event)) return;
+      if (!isRelevant(event) || isImeComposing(event) || document.querySelector('[data-modal-open], [data-nav-drawer][data-open], [data-popover]')) return;
       sync(event, true);
       if (!event.repeat && isModDown(event, mac) && isShortcutKey(event)) {
         event.preventDefault();
@@ -104,6 +123,7 @@ export function CommandSearch() {
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", release);
     return () => {
+      release();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", release);
@@ -115,7 +135,7 @@ export function CommandSearch() {
   useEffect(() => {
     if (!isOpen) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) close();
+      if (!rootRef.current?.contains(event.target as Node) && !resultsRef.current?.contains(event.target as Node)) close();
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -127,26 +147,25 @@ export function CommandSearch() {
     // 휴대폰에서는 상단 바 맨 오른쪽에 둔다 — 결과 목록이 이 오른쪽 끝에서 왼쪽으로 펼쳐져 화면 안에 들어온다.
     <div ref={rootRef} className="relative max-md:order-last">
       <motion.div
-        layout
-        transition={{ layout: COMMAND_SPRING.open }}
-        style={{ scale, borderRadius: 18, width: isOpen ? OPEN_WIDTH : "auto" }}
+        // 오른쪽 끝을 고정하고 실제 너비만 바꾼다. 글자와 아이콘은 늘리지 않는다.
+        style={{ scale, transformOrigin: "right center", width: isOpen ? "min(" + OPEN_WIDTH + "px, 100vw - 140px)" : undefined }}
         onPointerDown={() => !isOpen && press(true)}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}
         onPointerCancel={() => press(false)}
         // 휴대폰에서는 상단 바에 남은 만큼만 펼친다(화면 이름 일부·알림 버튼 자리 140px를 비켜 둔다).
-        className={`relative flex h-9 max-w-[calc(100vw-140px)] items-center overflow-hidden bg-surface-hover text-sm text-zinc-400 transition-colors duration-150 ${
+        className={`${searchSurface} relative w-36 max-md:w-9 ${
           isOpen ? "" : "hover:bg-surface-hairline"
         }`}
       >
-        <AnimatePresence mode="popLayout" initial={false}>
+        <Search className="pointer-events-none absolute left-3 h-4 w-4 text-zinc-500 max-md:left-2.5" aria-hidden="true" />
+        <AnimatePresence initial={false}>
           {isOpen ? (
             <motion.div
               key="field"
-              className="flex w-full items-center gap-2.5 pl-3 pr-2"
+              className="absolute inset-0 flex items-center gap-2.5 pl-10 pr-2"
               {...SWAP_PROPS}
             >
-              <Search className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
               <input
                 ref={inputRef}
                 value={query}
@@ -155,8 +174,8 @@ export function CommandSearch() {
                   // 결과 목록을 누르는 중이면 접지 않는다.
                   if (!query && !rootRef.current?.contains(event.relatedTarget as Node)) close();
                 }}
-                placeholder="작업, 버그, 채널, 멤버 검색"
-                aria-label="작업, 버그, 채널, 멤버 검색"
+                maxLength={150} placeholder="작업, 버그, 문서, 빌드 등 검색"
+                aria-label="작업, 버그, 문서, 빌드, 채널, 멤버 검색"
                 role="combobox"
                 aria-expanded={isOpen}
                 aria-controls="command-search-results"
@@ -173,10 +192,9 @@ export function CommandSearch() {
               aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
               aria-expanded={false}
               onClick={() => setIsOpen(true)}
-              className="flex h-9 cursor-pointer select-none items-center gap-2.5 whitespace-nowrap pl-3 pr-2 outline-none max-md:px-2.5"
+              className="absolute inset-0 flex h-9 cursor-pointer select-none items-center justify-between gap-2 whitespace-nowrap pl-10 pr-2.5 outline-none max-md:px-0"
               {...SWAP_PROPS}
             >
-              <Search className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
               {/* 휴대폰은 아이콘만 — 단축키도 없다. */}
               <span className="max-md:sr-only">검색</span>
               <span
@@ -191,7 +209,16 @@ export function CommandSearch() {
         </AnimatePresence>
       </motion.div>
 
-      {isOpen && <SearchResults query={query} onClose={close} />}
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div ref={resultsRef} {...SWAP_PROPS} data-search-popup
+              className="fixed z-[70] flex max-h-[60dvh] flex-col overflow-auto overscroll-contain rounded-2xl border border-zinc-800 bg-surface-popover p-2 shadow-panel">
+              <SearchResults query={query} onClose={close} />
+            </motion.div>
+          )}
+        </AnimatePresence>, document.body
+      )}
     </div>
   );
 }
@@ -203,109 +230,103 @@ interface SearchResult {
   hint?: string;
   href: string;
   icon: ReactNode;
+  more?: SearchKind;
 }
 
 const iconClass = "h-4 w-4 shrink-0 text-zinc-500";
 
-interface SearchData {
-  tasks: Task[];
-  bugs: Bug[];
-  channels: ChatChannel[];
-  members: { name: string; role: string }[];
+const types = {
+  task: ["작업", SquareCheckBig, taskHref],
+  bug: ["버그", BugIcon, bugHref],
+  document: ["문서", FileText, (id:string) => "/docs?doc=" + id],
+  build: ["빌드", Package, (id:string) => "/builds?build=" + id],
+  channel: ["채널", Hash, channelHref],
+  member: ["멤버", User, () => "/members"],
+} as const;
+
+function demoSearch(query: string, offset: number, only?: SearchKind) {
+  const {tasks} = useTasksStore.getState();
+  const {documents} = useDocumentsStore.getState();
+  const members = Array.from(new Map(tasks.map(t => [t.assignee.name, t.assignee])).values());
+  const rows: SearchRow[] = [
+    ...tasks.map(t => ({kind:"task" as const, id:t.id, label:t.title, hint:t.status + " · " + t.assignee.name})),
+    ...useBugsStore.getState().bugs.map(b => ({kind:"bug" as const, id:b.id, label:b.title, hint:b.status + " · " + b.location})),
+    ...documents.map(d => ({kind:"document" as const, id:d.id, label:d.title, hint:documents.find(p => p.id === d.parentId)?.title ?? "최상위"})),
+    ...demoBuilds.map(b => ({kind:"build" as const, id:b.id, label:b.name, hint:b.version_label + " · " + b.branch})),
+    ...useChatStore.getState().channels.map(c => ({kind:"channel" as const, id:c.id, label:c.name, hint:"채팅"})),
+    ...members.map(m => ({kind:"member" as const, id:m.name, label:m.name, hint:m.role})),
+  ];
+  return (only ? [only] : searchKinds).flatMap(kind => rows.filter(row => row.kind === kind &&
+    (row.label + (kind === "build" ? " " + row.hint : "")).toLowerCase().includes(query)).slice(offset, offset + pageSize + 1));
 }
 
-const EMPTY_DATA: SearchData = { tasks: [], bugs: [], channels: [], members: [] };
-/** 실데이터는 열 때 한 번만 읽고 잠깐 재사용한다 — 검색 때문에 실시간 구독을 열지 않는다. */
-const CACHE_MS = 60_000;
-let cache: { projectId: string; at: number; data: SearchData } | null = null;
-
-/** 검색할 데이터 — 데모는 브라우저 저장소, 실데이터는 지금 프로젝트에서 한 번 불러온다(열렸을 때만). */
-function useSearchSources(): SearchData {
-  const supabaseMode = isSupabaseConfigured();
-  const { activeProject } = useActiveProject();
-  const projectId = supabaseMode ? (activeProject?.id ?? null) : null;
-
-  const mockTasks = useTasksStore((state) => state.tasks);
-  const mockBugs = useBugsStore((state) => state.bugs);
-  const mockChannels = useChatStore((state) => state.channels);
-  const mockData = useMemo<SearchData>(
-    () => ({
-      tasks: mockTasks,
-      bugs: mockBugs,
-      channels: mockChannels,
-      // 데모에는 멤버 테이블이 없어 작업 담당자를 멤버로 본다(상단 바 아바타와 같다).
-      members: Array.from(new Map(mockTasks.map((task) => [task.assignee.name, task.assignee])).values()),
-    }),
-    [mockTasks, mockBugs, mockChannels]
-  );
-
-  const [remoteData, setRemoteData] = useState<SearchData>(() =>
-    cache && cache.projectId === projectId ? cache.data : EMPTY_DATA
-  );
-  useEffect(() => {
-    if (!projectId) return;
-    if (cache && cache.projectId === projectId && Date.now() - cache.at < CACHE_MS) {
-      setRemoteData(cache.data);
-      return;
-    }
-    let isCurrent = true;
-    const supabase = getBrowserSupabaseClient();
-    Promise.all([
-      listTasks(supabase, projectId),
-      listBugs(supabase, projectId),
-      listChannels(supabase, projectId),
-      listProjectMembers(supabase, projectId),
-    ])
-      .then(([tasks, bugs, channels, members]) => {
-        const data = { tasks, bugs, channels, members };
-        cache = { projectId, at: Date.now(), data };
-        if (isCurrent) setRemoteData(data);
-      })
-      .catch(() => {
-        // 못 불러오면 화면 바로가기만 남는다 — 검색창이 깨지지는 않는다.
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, [projectId]);
-
-  return supabaseMode ? remoteData : mockData;
+type SearchProps = { query:string; onClose:() => void };
+function SearchResults({query, onClose}: SearchProps) {
+  const {activeProject} = useActiveProject();
+  const {id} = useCurrentUser();
+  const needle = query.trim().toLowerCase();
+  // 검색어 또는 세션·프로젝트가 바뀐 렌더에서 이전 결과를 즉시 제거한다.
+  return <Results key={JSON.stringify([id, activeProject?.id, needle])} project={id ? activeProject?.id : undefined}
+    query={needle} onClose={onClose} />;
 }
 
-function SearchResults({ query, onClose }: { query: string; onClose: () => void }) {
+function Results({query, onClose, project}: SearchProps & {project?:string}) {
   const router = useRouter();
-  const { tasks, bugs, channels, members } = useSearchSources();
+  const [pages, setPages] = useState<SearchPages>({});
+  const [request, setRequest] = useState<{kind?:SearchKind; offset:number}>({offset:0});
+  const [loading, setLoading] = useState(!!query);
+  const [failed, setFailed] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   const positions = useRef(new Map<string, number>());
-
-  // 쌓인 창 순서를 따른다 — 서랍 위에서 열었으면 검색만 닫힌다.
+  const present = useIsPresent();
   useEscapeKey(onClose);
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    const {kind, offset} = request;
+    setLoading(true);
+    setFailed(false);
+    const timer = setTimeout(async () => {
+      try {
+        let rows: SearchRow[] = [];
+        if (!isSupabaseConfigured()) rows = demoSearch(query, offset, kind);
+        else if (project) {
+          const {data, error} = await getBrowserSupabaseClient().rpc("search_workspace", {
+            p_project:project, p_query:query, p_kind:kind, p_offset:offset,
+          }).abortSignal(signal);
+          if (error) throw error;
+          rows = data;
+        }
+        if (!signal.aborted) setPages(old => mergeSearchPage(old, rows, kind));
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }, kind ? 0 : 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [project, query, request]);
 
-  const results = useMemo((): SearchResult[] => {
-    const needle = query.trim().toLowerCase();
-    const matches = (text: string) => text.toLowerCase().includes(needle);
-    const take = <T,>(items: T[], toResult: (item: T) => SearchResult, text: (item: T) => string) =>
-      items.filter((item) => matches(text(item))).slice(0, MAX_PER_GROUP).map(toResult);
-
-    // 아무것도 안 쳤으면 화면 바로가기만 보여 준다.
-    const pages: SearchResult[] = NAV_ITEMS.filter((item) => matches(item.label)).map(({ href, label, icon: Icon }) => ({
-      id: `page-${href}`,
-      group: "화면",
-      label,
-      href,
-      icon: <Icon className={iconClass} />,
-    }));
-    if (!needle) return pages;
-
-    return [
-      ...take(tasks, (task) => ({ id: `task-${task.id}`, group: "작업", label: task.title, hint: task.assignee.name, href: taskHref(task.id), icon: <SquareCheckBig className={iconClass} /> }), (task) => task.title),
-      ...take(bugs, (bug) => ({ id: `bug-${bug.id}`, group: "버그", label: bug.title, hint: bug.status, href: bugHref(bug.id), icon: <BugIcon className={iconClass} /> }), (bug) => bug.title),
-      ...take(channels, (channel) => ({ id: `channel-${channel.id}`, group: "채널", label: channel.name, href: channelHref(channel.id), icon: <Hash className={iconClass} /> }), (channel) => channel.name),
-      ...take(members, (member) => ({ id: `member-${member.name}`, group: "멤버", label: member.name, hint: member.role, href: "/members", icon: <User className={iconClass} /> }), (member) => member.name),
-      ...pages,
-    ];
-  }, [query, tasks, bugs, channels, members]);
+  const results = useMemo(() => {
+    const all: SearchResult[] = [];
+    for (const kind of searchKinds) {
+      const page = pages[kind];
+      if (!page) continue;
+      const [group, Icon, href] = types[kind];
+      for (const row of page.entries) {
+        all.push({id:kind + "-" + row.id, group, label:row.label, href:href(row.id),
+          hint:row.hint + (page.entries.some(r => r.label === row.label && r.id !== row.id) ? " · " + row.id.slice(-6) : ""),
+          icon:<Icon className={iconClass} />});
+      }
+      if (page.more) all.push({id:"more-" + kind, group, more:kind, label:group + " 더 보기", href:"", icon:null});
+    }
+    for (const {href, label, icon:Icon} of NAV_ITEMS) {
+      if (label.toLowerCase().includes(query)) all.push({id:"page-" + href, group:"화면", label, href, icon:<Icon className={iconClass} />});
+    }
+    return all;
+  }, [query, pages]);
 
   useLayoutEffect(() => {
     const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-result-key]") ?? []);
@@ -335,6 +356,10 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
   useEffect(() => setActiveIndex(0), [query]);
 
   function choose(result: SearchResult) {
+    if (result.more) {
+      if (!loading) setRequest({kind:result.more, offset:pages[result.more]?.offset ?? 0});
+      return;
+    }
     onClose();
     router.push(result.href);
   }
@@ -342,7 +367,7 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
   // 입력창에 포커스가 있는 채로 ↑↓·Enter를 받는다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return; // 한글 조합 중 Enter는 글자 확정이다.
+      if (!present || isImeComposing(event)) return; // 한글 조합 중 Enter는 글자 확정이다.
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -355,17 +380,17 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- choose는 매 렌더 같은 일을 한다.
-  }, [results, activeIndex]);
+  }, [results, activeIndex, present, loading, pages]);
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
   return (
-    <div
-      style={{ width: OPEN_WIDTH }}
-      className="absolute right-0 max-w-[calc(100vw-2rem)] top-full z-[70] mt-2 rounded-2xl border border-zinc-800 bg-surface-popover p-2 shadow-panel">
-      {results.length === 0 ? (
+    <>
+      {loading && <p role="status" className="p-2 text-xs text-zinc-400">검색 중…</p>}
+      {failed && <button className="p-2 text-sm text-cyan-400" onMouseDown={e => e.preventDefault()} onClick={() => setRequest({...request})}>검색 실패 · 다시 시도</button>}
+      {results.length === 0 && !loading && !failed ? (
         <p className="px-3 py-6 text-center text-sm text-zinc-500">&lsquo;{query.trim()}&rsquo;에 맞는 결과가 없습니다.</p>
       ) : (
         <ul ref={listRef} id="command-search-results" role="listbox" aria-label="검색 결과" className="relative max-h-[60vh] overflow-y-auto">
@@ -388,12 +413,12 @@ function SearchResults({ query, onClose }: { query: string; onClose: () => void 
               >
                 {result.icon}
                 <span className="min-w-0 flex-1 truncate">{result.label}</span>
-                {result.hint && <span className="shrink-0 text-xs text-zinc-500">{result.hint}</span>}
+                {result.hint && <span title={result.hint} className="max-w-[46%] truncate text-xs text-zinc-400">{result.hint}</span>}
               </button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }

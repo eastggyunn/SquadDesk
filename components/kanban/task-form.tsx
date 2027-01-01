@@ -1,27 +1,29 @@
 "use client";
+import { recoveryFiles, type WorkEntry } from "@/lib/recovery/store";
 
 import type { ChatWorkDraft } from "@/lib/chat-work-draft";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronDown, RefreshCw, Trash2, X } from "lucide-react";
 import type { Attachment, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { STATUS_LABELS, STATUS_ORDER } from "@/lib/task-status";
 import { DatePicker } from "./date-picker";
 import { AttachmentPicker } from "./attachment-picker";
 import { AttachmentSyncToggle, type PendingSync } from "./attachment-sync-toggle";
-import { findSyncedCategory, useSyncedAssetsStore, type SyncedAssetCategory } from "@/lib/store/synced-assets-store";
+import { useSyncedAssetsStore, type SyncedAssetCategory } from "@/lib/store/synced-assets-store";
 import { useWorkDomainsStore, type WorkDomain } from "@/lib/store/work-domains-store";
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
 import { useAttachmentUploadState } from "@/lib/hooks/use-attachment-upload-state";
 import { useSupabaseSyncedAssets } from "@/lib/supabase/hooks/use-supabase-synced-assets";
-import { getBrowserSupabaseClient } from "@/lib/supabase/client";
-import { syncExistingAttachment } from "@/lib/supabase/repositories/synced-assets";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { formatSprintRange } from "@/lib/sprint-utils";
+import { Combobox } from "@/components/ui/combobox";
+import { MOCK_TEAM_MEMBERS } from "@/components/chat/mention-popover";
 import { Select } from "@/components/ui/select";
 
 export interface TaskFormValues {
+  publications: { attachment: Attachment; categoryId: string; requestId: string }[];
   qaChecks: NonNullable<Task["qaChecks"]>;
   title: string;
   description: string;
@@ -53,6 +55,7 @@ const FIELD_CLASSNAME =
   "mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500 focus:outline-none";
 
 export interface TaskFormProps {
+  recovery?: WorkEntry;
   mode: "create" | "edit";
   task?: Task;
   source?: ChatWorkDraft;
@@ -71,6 +74,7 @@ export interface TaskFormProps {
 }
 
 export function TaskForm({
+  recovery,
   mode,
   task,
   source,
@@ -105,6 +109,7 @@ export function TaskForm({
     handleDownload,
     resolvePreviewUrl,
   } = useAttachmentUploadState(task?.attachments ?? [], {
+    recovered: recovery && recoveryFiles(recovery.key),
     stageProjectId: isSupabaseMode ? projectId : null,
   });
 
@@ -130,21 +135,26 @@ export function TaskForm({
     return map;
   }, [syncedAssets, categories]);
 
-  const [syncSelections, setSyncSelections] = useState<Record<string, PendingSync>>(() => {
-    const initial: Record<string, PendingSync> = {};
-    (task?.attachments ?? []).forEach((attachment) => {
-      const synced = findSyncedCategory(syncedAssets, categories, attachment.id);
-      if (synced) {
-        initial[attachment.id] = { enabled: true, categoryId: synced.id };
-      }
-    });
-    return initial;
-  });
+  const [syncSelections, setSyncSelections] = useState<Record<string, PendingSync>>(() =>
+    Object.fromEntries((recovery?.publications ?? []).map(p => [p.id, { enabled: true, categoryId: p.categoryId }])));
+  const [publicationIds] = useState(() => new Map((recovery?.publications ?? []).map(p => [p.id + ":" + p.categoryId, p.requestId])));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting || isUploading) return;
     const formData = new FormData(event.currentTarget);
-    const title = String(formData.get("title") ?? "");
+    const title = String(formData.get("title") ?? "").trim();
+    if (!title) return setSubmitError("작업 제목을 입력해 주세요.");
+    if (startDate && dueDate && dueDate < startDate) return setSubmitError("마감일은 시작일보다 빠를 수 없습니다.");
+    const publications = [];
+    for (const attachment of attachments) {
+      const selection = syncSelections[attachment.id];
+      if (!selection?.enabled) continue;
+      if (!selection.categoryId) return setSubmitError("게시할 파일 분류를 선택해 주세요.");
+      const key = attachment.id + ":" + selection.categoryId;
+      if (!publicationIds.has(key)) publicationIds.set(key, crypto.randomUUID());
+      publications.push({ attachment, categoryId: selection.categoryId, requestId: publicationIds.get(key)! });
+    }
     const description = String(formData.get("description") ?? "").trim();
     const status = (String(formData.get("status") ?? "") || "Todo") as TaskStatus;
 
@@ -165,6 +175,7 @@ export function TaskForm({
     }
 
     const values: TaskFormValues = {
+      publications,
       qaChecks: checks.map(item => ({ ...item, label: item.label.trim() })),
       title,
       description,
@@ -190,24 +201,11 @@ export function TaskForm({
       setIsSubmitting(false);
       return;
     }
-
-    // 저장(Supabase 모드면 pendingFiles 업로드까지)이 끝난 뒤에 동기화한다 — 이
-    // 시점엔 이 폼에서 방금 새로 첨부한 파일도 이미 attachments 테이블에 저장돼
-    // 있어 asset_syncs.attachment_id FK가 깨지지 않는다. 작업 저장과 무관한 부가
-    // 기능이라 실패해도 저장 자체는 이미 성공했으므로 조용히 넘어간다.
-    Object.entries(syncSelections).forEach(([attachmentId, selection]) => {
-      if (!selection.enabled || !selection.categoryId) return;
-      const attachment = attachments.find((item) => item.id === attachmentId);
-      if (!attachment) return;
-
-      if (isSupabaseMode) {
-        syncExistingAttachment(getBrowserSupabaseClient(), selection.categoryId, attachmentId, title).catch(() => {
-          // 실패하면 이 작업을 다시 열어 토글을 재시도할 수 있다.
-        });
-      } else {
-        mockSyncAsset(selection.categoryId, attachment, title);
+    if (!isSupabaseMode) {
+      for (const { attachment, categoryId } of publications) {
+        if (syncedAssets[categoryId]?.attachment.id !== attachment.id) mockSyncAsset(categoryId, attachment, title);
       }
-    });
+    }
   }
 
   const defaultAssigneeId = task?.assigneeId ?? "";
@@ -220,6 +218,8 @@ export function TaskForm({
         </h2>
         <button
           type="button"
+          data-initial-focus
+          aria-label="작업 편집창 닫기"
           onClick={onClose}
           disabled={isSubmitting}
           className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-icon-press disabled:cursor-not-allowed disabled:opacity-50"
@@ -228,7 +228,8 @@ export function TaskForm({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+      <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="mt-5">
+        <fieldset disabled={isSubmitting} className="min-w-0 space-y-5">
         <div>
           <label htmlFor="title" className="text-sm font-medium text-zinc-400">
             작업 제목
@@ -277,14 +278,19 @@ export function TaskForm({
                 className={FIELD_CLASSNAME}
               />
             ) : (
-              <input
-                id="assigneeName"
-                name="assigneeName"
-                required
-                defaultValue={task?.assignee.name}
-                placeholder="예: 김도윤"
-                className={FIELD_CLASSNAME}
-              />
+              <div className="relative mt-1.5">
+                <Combobox
+                  showAllOnOpen
+                  suggestions={MOCK_TEAM_MEMBERS}
+                  id="assigneeName"
+                  name="assigneeName"
+                  required
+                  defaultValue={task?.assignee.name}
+                  placeholder="담당자 선택"
+                  className={`peer ${FIELD_CLASSNAME} !mt-0 !pr-10`}
+                />
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 transition-transform peer-aria-expanded:rotate-180" />
+              </div>
             )}
           </div>
 
@@ -404,7 +410,7 @@ export function TaskForm({
                   return (
                     <span className="flex shrink-0 items-center gap-1 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-400">
                       <RefreshCw className="h-3 w-3" />
-                      {synced.label}
+                      게시됨 · {synced.label}
                     </span>
                   );
                 }}
@@ -482,6 +488,7 @@ export function TaskForm({
             </button>
           </div>
         </div>
+        </fieldset>
       </form>
     </div>
   );

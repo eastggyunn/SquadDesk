@@ -80,5 +80,6 @@ export function useFullMotion() {
     updateMotion();
   }
 
-  return { isEnabled, userEnabled, change };
+  const systemReduced = useSyncExternalStore(subscribe, () => window.matchMedia(reducedMotion).matches, () => false);
+  return { isEnabled, userEnabled, systemReduced, change };
 }

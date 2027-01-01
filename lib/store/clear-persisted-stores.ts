@@ -3,7 +3,8 @@ import { BUGS_STORE_KEY } from "./bugs-store";
 import { CHAT_STORE_KEY } from "./chat-store";
 import { WORK_DOMAINS_STORE_KEY } from "./work-domains-store";
 import { SYNCED_ASSETS_STORE_KEY } from "./synced-assets-store";
-import { ACTIVE_PROJECT_STORE_KEY } from "./active-project-store";
+import { useMobileNavStore } from "./mobile-nav-store";
+import { ACTIVE_PROJECT_STORE_KEY, useActiveProjectStore } from "./active-project-store";
 import { SPRINTS_STORE_KEY } from "./sprints-store";
 import { TASK_COMMENTS_STORE_KEY } from "./task-comments-store";
 import { DOCUMENTS_STORE_KEY } from "./documents-store";
@@ -28,6 +29,12 @@ const PERSISTED_STORE_KEYS = [
  */
 export function clearPersistedStores() {
   if (typeof window === "undefined") return;
-  PERSISTED_STORE_KEYS.forEach((key) => window.localStorage.removeItem(key));
-  clearProjectCaches(); // 실데이터 모드의 메모리 캐시(화면 전환용)도 함께 비운다.
+  clearProjectCaches();
+  useMobileNavStore.setState({ isDrawerOpen: false, bugBadge: null });
+  try {
+    useActiveProjectStore.setState({ activeProjectId: null, pendingProject: null });
+    PERSISTED_STORE_KEYS.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // 저장소가 차단된 브라우저도 연결 해제와 화면 전환은 계속한다.
+  }
 }

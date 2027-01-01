@@ -192,11 +192,13 @@ export async function sendMessage(
   senderAssignee: Assignee,
   content: string,
   mentionedUserIds: string[] = [],
-  threadId?: string
+  threadId?: string,
+  requestId: string = crypto.randomUUID()
 ): Promise<SavedChatMessage> {
-  const { data, error } = await supabase
+  const result = await supabase
     .from("chat_messages")
     .insert({
+      id: requestId,
       project_id: projectId,
       channel_id: channelId,
       sender_id: senderId,
@@ -207,7 +209,14 @@ export async function sendMessage(
     })
     .select("*")
     .single();
-  if (error) throw error;
+  // 응답 유실 뒤 같은 요청을 재전송한 경우 본인이 보낸 동일한 행만 복구한다.
+  if (result.error && result.error.code !== "23505") throw result.error;
+  const data = result.data ?? (await supabase.from("chat_messages").select("*")
+    .eq("project_id", projectId).eq("channel_id", channelId).eq("sender_id", senderId)
+    .eq("id", requestId).single()).data;
+  if (!data || data.content !== content || data.thread_id !== (threadId ?? null) ||
+      JSON.stringify(data.mentioned_user_ids ?? []) !== JSON.stringify(mentionedUserIds))
+    throw new Error("전송 결과를 확인하지 못했습니다. 다시 시도해 주세요.");
 
   return {
     id: data.id,

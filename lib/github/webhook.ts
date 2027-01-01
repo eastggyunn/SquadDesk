@@ -54,8 +54,8 @@ export type GitHubRelease = {
   assets: GitHubReleaseAsset[];
 };
 
-export type WorkflowRunEvent = { action: string; workflow_run: GitHubWorkflowRun; repository: GitHubRepositoryRef };
-export type ReleaseEvent = { action: string; release: GitHubRelease; repository: GitHubRepositoryRef };
+export type WorkflowRunEvent = { action: string; installation: { id: number }; workflow_run: GitHubWorkflowRun; repository: GitHubRepositoryRef };
+export type ReleaseEvent = { action: string; installation: { id: number }; release: GitHubRelease; repository: GitHubRepositoryRef };
 export type InstallationEvent = {
   action: "created" | "deleted" | "suspend" | "unsuspend" | "new_permissions_accepted";
   installation: { id: number; account: { login: string; type: "User" | "Organization" } };

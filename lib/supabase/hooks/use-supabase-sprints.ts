@@ -33,8 +33,9 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
       setSprints([]);
       return;
     }
+    setError(null);
     const cached = sprintsCache.get(projectId);
-    if (cached) setSprints(cached);
+    setSprints(cached ?? []);
     try {
       const rows = await sprintsRepo.listSprints(withAbortSignal(getBrowserSupabaseClient(), signal), projectId);
       if (!isCurrent()) return;
@@ -49,12 +50,20 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     refetch();
   }, [refetch]);
 
+  function commit(update: (prev: Sprint[]) => Sprint[]) {
+    if (!projectId) return;
+    beginRequest();
+    const next = update(sprintsCache.get(projectId) ?? sprints);
+    sprintsCache.set(projectId, next);
+    setSprints(next);
+  }
+
   async function addSprint(input: sprintsRepo.SprintWriteInput) {
     if (!projectId) return null;
     setError(null);
     try {
       const sprint = await sprintsRepo.createSprint(getBrowserSupabaseClient(), projectId, input);
-      setSprints((prev) => [...prev, sprint].sort(compareSprints));
+      commit((prev) => [...prev, sprint].sort(compareSprints));
       return sprint;
     } catch (err) {
       setError(err instanceof Error ? err.message : "스프린트를 만들지 못했습니다.");
@@ -67,7 +76,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     setError(null);
     try {
       const sprint = await sprintsRepo.updateSprint(getBrowserSupabaseClient(), projectId, sprintId, input);
-      setSprints((prev) =>
+      commit((prev) =>
         prev.map((item) => (item.id === sprintId ? sprint : item)).sort(compareSprints)
       );
       return true;
@@ -82,7 +91,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     setError(null);
     try {
       await sprintsRepo.deleteSprint(getBrowserSupabaseClient(), projectId, sprintId);
-      setSprints((prev) => prev.filter((item) => item.id !== sprintId));
+      commit((prev) => prev.filter((item) => item.id !== sprintId));
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "스프린트를 삭제하지 못했습니다.");
@@ -97,7 +106,7 @@ export function useSupabaseSprints(projectId: string | null): UseSupabaseSprints
     try {
       const shifted = await sprintsRepo.shiftSprints(getBrowserSupabaseClient(), fromSprintId, days, withTasks);
       const byId = new Map(shifted.map((sprint) => [sprint.id, sprint]));
-      setSprints((prev) => prev.map((item) => byId.get(item.id) ?? item).sort(compareSprints));
+      commit((prev) => prev.map((item) => byId.get(item.id) ?? item).sort(compareSprints));
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "일정을 옮기지 못했습니다.");

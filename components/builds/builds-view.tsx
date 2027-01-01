@@ -1,5 +1,7 @@
 "use client";
 
+import { GuestExit } from "@/components/auth/guest-exit";
+
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +25,7 @@ import { primaryButton } from "@/components/ui/button-styles";
 import { SPRING } from "@/lib/motion";
 import { ALL_FILTER, BuildList } from "./build-list";
 import { BuildsPanel } from "./builds-panel";
+import { DemoBuilds } from "./demo-builds";
 import { ConnectRepositoryModal } from "./connect-repository-modal";
 import { RepositorySettingsModal } from "./repository-settings-modal";
 
@@ -34,6 +37,7 @@ const BUILD_SOURCE_LABELS: Record<ProjectRepositoryRow["build_source"], string> 
 
 /** 다운로드 라우트(/api/builds/[id]/download)가 돌려보낼 때 붙이는 ?download= 사유. */
 const DOWNLOAD_ERRORS: Record<string, string> = {
+  timeout: "GitHub 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.",
   expired: "보관 기간이 지난 빌드라 다운로드할 수 없습니다.",
   disconnected: "저장소 연결이 해제되어 이 빌드를 다운로드할 수 없습니다.",
   verification: "비공개 저장소 권한을 확인할 수 없습니다. 접근 권한이 있는 계정으로 저장소를 다시 연결해주세요.",
@@ -51,8 +55,11 @@ export function BuildsView() {
   const members = useProjectMembers(projectId);
   const { links, error: linksError, link, unlink } = useBuildLinks(projectId);
   const { byBuild, error: bugError, loading: loadingBugs, refresh: refreshBugs } = useBuildBugs(projectId);
-  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, [...byBuild.keys(), ...links.map(row => row.build_id)]);
-  const tasks = useLinkableTasks(projectId);
+  const [highlightBuildId, setHighlightBuildId] = useState<string | null>(null);
+  const { builds, isLoading: isLoadingBuilds, error: buildsError } = useProjectBuilds(projectId, [
+    ...(highlightBuildId ? [highlightBuildId] : []), ...byBuild.keys(), ...links.map(row => row.build_id),
+  ]);
+  const { tasks, error: taskError } = useLinkableTasks(projectId);
   const { sprints } = useSprints(projectId);
 
   const router = useRouter();
@@ -62,7 +69,6 @@ export function BuildsView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [callbackError, setCallbackError] = useState<string | null>(null);
   const [connectedMessage, setConnectedMessage] = useState<string | null>(null);
-  const [highlightBuildId, setHighlightBuildId] = useState<string | null>(null);
   const [repositoryFilter, setRepositoryFilter] = useState(ALL_FILTER);
   const [branchFilter, setBranchFilter] = useState(ALL_FILTER);
   const [sprintFilter, setSprintFilter] = useState(ALL_FILTER);
@@ -71,6 +77,8 @@ export function BuildsView() {
   // 설치 콜백(?connect= / ?github=), 다운로드 실패(?download=), 빌드 알림(?build=),
   // 칸반의 "빌드 N개"(?sprint=)가 붙인 값을 한 번 읽고 주소에서 지운다.
   useEffect(() => {
+    // 프로젝트 전환이 끝난 화면에서 대상 ID를 소비한다.
+    if (!projectId || searchParams.get("project")) return;
     const connect = searchParams.get("connect");
     const githubError = searchParams.get("github");
     const downloadError = searchParams.get("download");
@@ -79,7 +87,14 @@ export function BuildsView() {
     if (!connect && !githubError && !downloadError && !buildId && !sprintId) return;
     if (sprintId) setSprintFilter(sprintId);
     if (downloadError) setCallbackError(DOWNLOAD_ERRORS[downloadError] ?? DOWNLOAD_ERRORS.error);
-    if (buildId) setHighlightBuildId(buildId);
+    if (buildId) {
+      if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(buildId)) {
+        setHighlightBuildId(buildId.toLowerCase());
+        setRepositoryFilter(ALL_FILTER);
+        setBranchFilter(ALL_FILTER);
+        setSprintFilter(ALL_FILTER);
+      } else setCallbackError(DOWNLOAD_ERRORS.not_found);
+    }
     if (connect && Number(connect) > 0) {
       setModalInstallationId(Number(connect));
       setIsModalOpen(true);
@@ -87,10 +102,10 @@ export function BuildsView() {
     }
     if (githubError) setCallbackError(GITHUB_CONNECT_ERRORS[githubError] ?? GITHUB_CONNECT_ERRORS.auth);
     router.replace(pathname);
-  }, [searchParams, router, pathname, reload]);
+  }, [searchParams, router, pathname, reload, projectId]);
 
   if (!supabaseMode) {
-    return <Notice>빌드 연동은 실제 Supabase 연결이 필요합니다.</Notice>;
+    return hasMounted ? <DemoBuilds target={searchParams.get("build")} /> : null;
   }
   // 활성 프로젝트는 localStorage에서 마운트 후에 정해진다 — 그 전에 "프로젝트 없음"이 번쩍이지 않게 기다린다.
   if (!hasMounted) return null;
@@ -100,7 +115,7 @@ export function BuildsView() {
 
   const activeRepositories = repositories.filter((repo) => !repo.disconnected_at);
   const memberName = (userId: string | null) => members.find((member) => member.id === userId)?.name ?? "알 수 없음";
-  // 설정 변경·해제는 연결한 본인과 owner만(RLS도 같은 규칙) — 나머지에겐 버튼을 보이지 않는다.
+  // 설정 변경·해제는 연결한 본인과 소유자만(RLS도 같은 규칙) — 나머지에겐 버튼을 보이지 않는다.
   const canManage = (repo: ProjectRepositoryRow) =>
     !repo.disconnected_at && !isGuest && (repo.connected_by === currentUserId || activeProject?.role === "owner");
   const describeRepository = (repo: ProjectRepositoryRow) =>
@@ -123,7 +138,7 @@ export function BuildsView() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="빌드"
+        panelLabel="필터" title="빌드"
         description="GitHub에 push하면 성공한 CI 빌드가 자동으로 올라옵니다"
         action={
           <button type="button" onClick={openModal} disabled={isGuest} className={primaryButton}>
@@ -135,8 +150,9 @@ export function BuildsView() {
 
       {projectId && <button type="button" className="self-start text-sm text-cyan-400 disabled:text-zinc-400"
         disabled={loadingBugs} onClick={refreshBugs}>{loadingBugs ? "연결된 버그 조회 중…" : "빌드별 버그 새로고침"}</button>}
-      {isGuest && <Notice>게스트 모드에서는 GitHub을 연결할 수 없습니다. 가입 후 이용해주세요.</Notice>}
-      <ErrorAlert message={callbackError ?? error ?? buildsError ?? linksError ?? bugError} />
+      {isGuest && <Notice>게스트 모드에서는 GitHub을 연결할 수 없습니다.</Notice>}
+      {isGuest && <GuestExit destination="/builds" />}
+      <ErrorAlert message={callbackError ?? error ?? buildsError ?? linksError ?? bugError ?? taskError ?? null} />
       <AnimatePresence initial={false}>
         {connectedMessage && (
           <motion.div
@@ -156,7 +172,7 @@ export function BuildsView() {
         )}
       </AnimatePresence>
 
-      {repositories.length === 0 && !isLoading && (
+      {repositories.length === 0 && !isLoading && !error && (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-800 px-6 py-14 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-800/60 text-zinc-400">
             <Package className="h-5 w-5" />
@@ -170,8 +186,11 @@ export function BuildsView() {
         </div>
       )}
 
-      {repositories.length > 0 && (
+      {highlightBuildId && !isLoadingBuilds && !buildsError && !builds.some(row => row.id === highlightBuildId) &&
+        <Notice>{DOWNLOAD_ERRORS.not_found}</Notice>}
+      {repositories.length > 0 && (!buildsError || builds.length > 0) && (
         <BuildList
+          members={members}
           byBuild={byBuild}
           builds={builds}
           repositories={repositories}

@@ -72,22 +72,23 @@ export async function enrichNotifications(supabase: Client, rows: NotificationRo
   });
 }
 
-/**
- * 최근 알림 한 페이지. `before`(마지막으로 받은 created_at)를 주면 그보다 오래된 것을 잇는다.
- * RLS가 본인 알림만 돌려주지만 user_id도 명시해 인덱스를 탄다.
- */
+/** 동일 시각 알림도 안정적으로 이어 받는다. */
 export async function listNotifications(
   supabase: Client,
   userId: string,
-  options: { before?: string; unreadOnly?: boolean } = {}
+  options: { before?: Pick<AppNotification, "createdAt" | "id">; unreadOnly?: boolean } = {}
 ): Promise<AppNotification[]> {
   let query = supabase
     .from("notifications")
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(NOTIFICATION_PAGE_SIZE);
-  if (options.before) query = query.lt("created_at", options.before);
+  if (options.before) {
+    const { createdAt, id } = options.before;
+    query = query.or("created_at.lt." + createdAt + ",and(created_at.eq." + createdAt + ",id.lt." + id + ")");
+  }
   if (options.unreadOnly) query = query.is("read_at", null);
   const { data, error } = await query;
   if (error) throw error;

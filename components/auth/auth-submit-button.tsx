@@ -8,21 +8,25 @@ export function AuthSubmitButton({
   label,
   pendingLabel,
   variant = "primary",
+  disabled = false,
 }: {
   label: string;
   pendingLabel: string;
   variant?: "primary" | "secondary";
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
 
   return (
     <button
       type="submit"
-      disabled={pending}
+      aria-label={pending ? pendingLabel : label}
+      disabled={pending || disabled}
+      aria-busy={pending}
       className={`w-full ${variant === "primary" ? primaryButton : secondaryButton}`}
     >
       {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-      {pending ? pendingLabel : label}
+      <span role="status">{pending ? pendingLabel : label}</span>
     </button>
   );
 }

@@ -47,7 +47,7 @@ export function MobileTabBar() {
   const isMenuActive = isDrawerOpen || !TABS.some((tab) => isNavItemActive(tab.href, pathname));
 
   return (
-    <nav
+    <nav data-mobile-tabs
       aria-label="빠른 이동"
       className="fixed inset-x-0 bottom-0 z-40 flex h-[var(--tabbar-h)] items-stretch border-t border-surface-hairline bg-zinc-950 px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
     >

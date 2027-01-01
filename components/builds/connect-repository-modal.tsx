@@ -18,7 +18,6 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { FADE, MODAL_MOTION, SPRING } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 import { ALL_WORKFLOWS, RepositoryFilterFields, type RepositoryFilterValues } from "./repository-filter-fields";
 
 interface ConnectRepositoryModalProps {
@@ -48,9 +47,8 @@ const stepVariants = {
 
 /** 저장소 연결 모달: GitHub 계정 → 저장소 → 받을 빌드 범위 + 공개 동의. */
 export function ConnectRepositoryModal({ open, ...props }: ConnectRepositoryModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>{open && <ConnectRepositoryModalContent {...props} />}</AnimatePresence>
     </ModalPortal>
   );

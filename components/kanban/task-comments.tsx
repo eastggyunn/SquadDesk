@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { memo, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AtSign, MessageSquare, Trash2 } from "lucide-react";
@@ -14,7 +15,7 @@ import { useTaskCommentsStore } from "@/lib/store/task-comments-store";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 import {
   buildMentionPattern,
-  extractMentionedIds,
+  extractMentionedIds, moveMentions, type PickedMention,
   MOCK_MENTION_MEMBERS,
   type MentionMember,
 } from "@/components/chat/mention-popover";
@@ -121,6 +122,7 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
   const nameById = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
 
   const [draft, setDraft] = useState("");
+  const mentions = useRef<PickedMention[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TaskComment | null>(null);
   const composerRef = useRef<MentionTextareaHandle>(null);
@@ -128,16 +130,17 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
   async function submit() {
     const content = draft.trim();
     if (!content || isSubmitting) return;
-    const mentionedIds = extractMentionedIds(content, members);
+    const mentionedIds = extractMentionedIds(draft, mentions.current);
     if (!supabaseMode) {
       mockAdd({ taskId, author: currentUser.assignee, content, mentionedUserIds: mentionedIds });
+      mentions.current = [];
       setDraft("");
       return;
     }
     setIsSubmitting(true);
     const ok = await remote.addComment(content, mentionedIds);
     setIsSubmitting(false);
-    if (ok) setDraft(""); // 실패하면 입력을 남겨 다시 보낼 수 있게 한다(오류는 훅이 보여준다).
+    if (ok) { mentions.current = []; setDraft(""); } // 실패하면 입력을 남겨 다시 보낼 수 있게 한다(오류는 훅이 보여준다).
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,7 +151,7 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey) return;
     // 한글 IME 조합을 확정하는 Enter는 전송하지 않는다(채팅 입력창과 같은 처리).
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isImeComposing(event)) return;
     event.preventDefault();
     submit();
   }
@@ -191,7 +194,7 @@ export function TaskComments({ taskId, projectId, projectMembers }: TaskComments
           <MentionTextarea
             ref={composerRef}
             value={draft}
-            onChange={setDraft}
+            onChange={(next, picked) => { mentions.current = moveMentions(draft, next, mentions.current, picked); setDraft(next); }}
             onKeyDown={handleKeyDown}
             members={members}
             placeholder="댓글 남기기 (Enter 전송, Shift+Enter 줄바꿈)"

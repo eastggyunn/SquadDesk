@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarClock, Pencil, Trash2, X } from "lucide-react";
 import type { Sprint } from "@/lib/types";
@@ -20,7 +20,6 @@ import { DatePicker } from "./date-picker";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { FADE, MODAL_MOTION, SPRING } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 const SPRINT_LENGTH_DAYS = 14;
 
@@ -44,9 +43,8 @@ interface SprintDraft {
 }
 
 export function SprintManagerModal({ open, ...props }: SprintManagerModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>{open && <SprintManagerContent {...props} />}</AnimatePresence>
     </ModalPortal>
   );
@@ -344,7 +342,6 @@ function SprintShiftPanel({
   const [direction, setDirection] = useState<"later" | "earlier">("later");
   const [withTasks, setWithTasks] = useState(true);
   const [isShifting, setIsShifting] = useState(false);
-  const indicatorId = useId();
   const count = Math.floor(Math.abs(Number(amount))) || 0;
   const days = direction === "later" ? count : -count;
   const targetCount = useMemo(() => sprintsFrom(sprints, fromSprint.id).length, [sprints, fromSprint.id]);
@@ -378,7 +375,8 @@ function SprintShiftPanel({
             className="w-16 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none"
           />
           <span>일</span>
-          <div className="flex rounded-md border border-zinc-800 p-0.5">
+          <div className="relative flex rounded-md border border-zinc-800 p-0.5">
+            <SegmentedIndicator value={direction} />
             {(["later", "earlier"] as const).map((option) => (
               <button
                 key={option}
@@ -389,7 +387,6 @@ function SprintShiftPanel({
                   direction === option ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
                 }`}
               >
-                {direction === option && <SegmentedIndicator layoutId={indicatorId} />}
                 <span className="relative">{option === "later" ? "뒤로" : "앞으로"}</span>
               </button>
             ))}

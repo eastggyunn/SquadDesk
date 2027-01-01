@@ -14,7 +14,7 @@ interface UseSupabaseWorkDomainsResult {
   isAddingDomain: boolean;
   isRemovingDomain: boolean;
   error: string | null;
-  addDomain: (label: string) => Promise<void>;
+  addDomain: (label: string) => Promise<boolean>;
   /** 삭제 성공 여부를 반환한다 — 호출부(확인 모달)가 성공 시에만 모달을 닫을 수 있도록. */
   removeDomain: (domainId: string) => Promise<boolean>;
   reorderDomains: (startIndex: number, endIndex: number) => Promise<void>;
@@ -55,8 +55,8 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
     }
     // 이미 읽은 프로젝트면 마지막 목록을 먼저 보여 주고 로딩 표시 없이 새로 읽는다.
     const cached = domainsCache.get(projectId);
-    if (cached) setDomains(cached);
-    else setIsLoading(true);
+    setDomains(cached ?? []);
+    setIsLoading(!cached);
     setError(null);
     try {
       const supabase = withAbortSignal(getBrowserSupabaseClient(), signal);
@@ -77,20 +77,21 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
   }, [refetch]);
 
   async function addDomain(label: string) {
-    if (!projectId) return;
-    if (isAddInFlightRef.current) return; // 이전 추가 요청이 아직 끝나지 않음 — 중복 제출 무시
+    if (!projectId || sorting.current || isRemoveInFlightRef.current) return false;
+    if (isAddInFlightRef.current) return false; // 이전 추가 요청이 아직 끝나지 않음 — 중복 제출 무시
     isAddInFlightRef.current = true;
     setIsAddingDomain(true);
     setError(null);
     const { isCurrent } = beginRequest();
     try {
       const supabase = getBrowserSupabaseClient();
+      let inserted: WorkDomain;
       try {
-        await workDomainsRepo.createWorkDomain(supabase, projectId, label, domains.length);
+        inserted = await workDomainsRepo.createWorkDomain(supabase, projectId, label, domains.length);
       } catch (err) {
         if (err instanceof workDomainsRepo.DuplicateWorkDomainLabelError) {
           if (isCurrent()) setError(err.message);
-          return;
+          return false;
         }
         // 네트워크 오류 등으로 INSERT 성공 여부가 애매한 경우: 같은 요청을 재시도하지 않고
         // 실제로 저장됐는지 조회해 확인한다.
@@ -104,16 +105,22 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
           if (isCurrent()) {
             setError(err instanceof Error ? err.message : "업무 영역을 저장하지 못했습니다.");
           }
-          return;
+          return false;
         }
-        // 실제로는 저장에 성공한 경우이므로 실패로 표시하지 않고 아래에서 목록을 갱신한다.
+        inserted = savedRow;
       }
       try {
         const rows = await workDomainsRepo.listWorkDomains(supabase, projectId);
-        if (isCurrent()) setDomains(rows);
+        if (isCurrent()) { domainsCache.set(projectId, rows); setDomains(rows); }
       } catch {
-        // 저장 자체는 성공했으므로 목록 재조회 실패를 저장 실패로 표시하지 않는다.
+        if (isCurrent()) {
+          const rows = [...domains.filter(row => row.id !== inserted.id), inserted];
+          domainsCache.set(projectId, rows);
+          setDomains(rows);
+          setError("저장했습니다. 나머지 목록은 새로고침 후 확인해 주세요.");
+        }
       }
+      return true;
     } finally {
       isAddInFlightRef.current = false;
       setIsAddingDomain(false);
@@ -121,7 +128,7 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
   }
 
   async function removeDomain(domainId: string): Promise<boolean> {
-    if (!projectId || isRemoveInFlightRef.current) return false;
+    if (!projectId || sorting.current || isAddInFlightRef.current || isRemoveInFlightRef.current) return false;
     isRemoveInFlightRef.current = true;
     setIsRemovingDomain(true);
     setError(null);
@@ -130,7 +137,10 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
       await workDomainsRepo.deleteWorkDomain(supabase, projectId, domainId);
       // reorderDomains와 동일하게 성공 시 로컬 상태만 갱신한다 — 전체 목록 재조회(및 그에 따른
       // isLoading 깜빡임으로 카드 그리드 전체가 "불러오는 중" 화면으로 바뀌는 현상)를 피한다.
-      setDomains((prev) => prev.filter((domain) => domain.id !== domainId));
+      beginRequest();
+      const remaining = domains.filter(domain => domain.id !== domainId);
+      domainsCache.set(projectId, remaining);
+      setDomains(remaining);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "업무 영역을 삭제하지 못했습니다.");
@@ -141,21 +151,28 @@ export function useSupabaseWorkDomains(projectId: string | null): UseSupabaseWor
     }
   }
 
+  const sorting = useRef(false);
   async function reorderDomains(startIndex: number, endIndex: number) {
-    if (!projectId) return;
+    if (!projectId || sorting.current || isAddingDomain || isRemovingDomain || startIndex === endIndex ||
+        !domains[startIndex] || !domains[endIndex]) return;
+    sorting.current = true;
+    const { isCurrent } = beginRequest();
     setError(null);
     const next = [...domains];
-    const [moved] = next.splice(startIndex, 1);
-    next.splice(endIndex, 0, moved);
+    next.splice(endIndex, 0, ...next.splice(startIndex, 1));
     setDomains(next);
     try {
-      const supabase = getBrowserSupabaseClient();
-      await workDomainsRepo.reorderWorkDomains(supabase, projectId, next.map((domain) => domain.id));
-      // 낙관적으로 반영한 next가 이미 서버에 저장한 순서와 같으므로 refetch로 다시
-      // 확인하지 않는다 — 실패 시에만 서버 상태로 되돌린다.
+      const rows = await workDomainsRepo.reorderWorkDomains(getBrowserSupabaseClient(), projectId, next);
+      if (!isCurrent()) return;
+      domainsCache.set(projectId, rows);
+      setDomains(rows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "업무 영역 순서를 저장하지 못했습니다.");
+      if (!isCurrent()) return;
+      setDomains(domains);
       await refetch();
+      setError(err instanceof Error ? err.message : "업무 영역 순서를 저장하지 못했습니다.");
+    } finally {
+      sorting.current = false;
     }
   }
 

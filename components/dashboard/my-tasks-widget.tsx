@@ -40,7 +40,7 @@ export function MyTasksWidget({ tasks: myTasks, isLoading, error }: MyTasksWidge
             myTasks.map((task) => (
               <li key={task.id}>
                 <Link href={taskHref(task.id)}
-                  className="flex items-start justify-between gap-3 rounded-lg hover:brightness-125 focus-visible:ring-2 bg-zinc-950/50 p-3"
+                  className="flex items-start justify-between gap-3 rounded-lg hover:ring-1 hover:ring-zinc-500 focus-visible:ring-2 bg-zinc-950/50 p-3"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm text-zinc-100">{task.title}</p>

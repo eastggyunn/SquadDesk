@@ -23,6 +23,7 @@ export interface SelectOption {
 
 interface SelectProps {
   options: SelectOption[];
+  icon?: ReactNode;
   /** 제어 모드 값. 주지 않으면 defaultValue로 시작하는 비제어 모드. */
   value?: string;
   defaultValue?: string;
@@ -49,6 +50,7 @@ interface SelectProps {
  */
 export function Select({
   options,
+  icon,
   value,
   defaultValue = "",
   onChange,
@@ -164,7 +166,8 @@ export function Select({
         onKeyDown={handleKeyDown}
         className={`flex w-full items-center justify-between gap-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
       >
-        <span className={`min-w-0 truncate ${selected && current !== "" ? "" : "text-zinc-500"}`}>
+        {icon && <span aria-hidden="true" className="shrink-0 text-zinc-400">{icon}</span>}
+        <span className={`min-w-0 flex-1 truncate ${selected && current !== "" ? "" : "text-zinc-500"}`}>
           {selected ? selected.triggerLabel ?? selected.label : placeholder}
         </span>
         <motion.span

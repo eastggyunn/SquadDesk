@@ -31,12 +31,12 @@ export interface UploadState {
  * 파일별 상태(올리는 중/완료/실패)를 uploadStates로 알려 준다 — 드롭존이 실제 진행률과 결과를 보여 준다.
  * 목록에서 빼거나 폼을 저장하지 않고 닫으면 먼저 올린 파일을 지운다. 저장하면 행만 추가된다.
  */
-export function useAttachmentUploadState(initial: Attachment[], options: { stageProjectId?: string | null } = {}) {
+export function useAttachmentUploadState(initial: Attachment[], options: { stageProjectId?: string | null; recovered?: Map<string, File> } = {}) {
   const { stageProjectId } = options;
   const [attachments, setAttachmentsState] = useState<Attachment[]>(initial);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadStates, setUploadStates] = useState<Record<string, UploadState>>({});
-  const pendingFilesRef = useRef<Map<string, File>>(new Map());
+  const pendingFilesRef = useRef<Map<string, File>>(options.recovered ?? new Map());
   /** 아직 목록에 남아 있는 첨부 id — 올리는 도중 빠진 파일은 끝나는 대로 지운다. */
   const liveIdsRef = useRef<Set<string>>(new Set(initial.map((attachment) => attachment.id)));
 

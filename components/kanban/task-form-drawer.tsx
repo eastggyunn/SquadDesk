@@ -15,6 +15,7 @@ import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-me
 export type { TaskFormValues } from "./task-form";
 
 interface TaskFormDrawerProps {
+  recovery?: import("@/lib/recovery/store").WorkEntry;
   open: boolean;
   mode: "create" | "edit";
   task?: Task;
@@ -24,12 +25,13 @@ interface TaskFormDrawerProps {
   projectMembers?: ProjectMemberOption[];
   domains?: WorkDomain[];
   projectId?: string | null;
-  onClose: () => void;
+  onClose: () => void | boolean;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
   onRequestDelete?: () => void;
 }
 
 export function TaskFormDrawer({
+  recovery,
   open,
   mode,
   task,
@@ -50,6 +52,7 @@ export function TaskFormDrawer({
       ariaLabel={mode === "create" ? "새 작업 추가" : "작업 수정"}
     >
       <TaskForm
+        recovery={recovery}
         mode={mode}
         task={task}
         source={source}

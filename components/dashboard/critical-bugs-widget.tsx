@@ -40,7 +40,7 @@ export function CriticalBugsWidget({ bugs: criticalBugs, isLoading, error }: Cri
             criticalBugs.map((bug) => (
               <li key={bug.id}>
                 <Link href={bugHref(bug.id)}
-                  className={`rounded-lg hover:brightness-125 focus-visible:ring-2 block border p-3 ${
+                  className={`rounded-lg hover:ring-1 hover:ring-zinc-500 focus-visible:ring-2 block border p-3 ${
                     bug.severity === "Blocker"
                       ? "border-red-500/30 bg-zinc-950/50"
                       : "border-zinc-800/60 bg-zinc-950/50"

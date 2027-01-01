@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { POPOVER_MOTION, SETTINGS_MOTION } from "@/lib/motion";
 
-interface Coords {
-  left?: number;
-  right?: number;
-  top?: number;
-  bottom?: number;
-}
+import { observePosition, placeFloating, viewportBounds } from "@/lib/floating-position";
+import { useEscapeKey } from "@/lib/hooks/use-escape-key";
+import { useFocusScope, isTopScope } from "@/lib/hooks/use-focus-scope";
 
 interface AnchoredPopoverProps {
   open: boolean;
@@ -27,10 +24,6 @@ interface AnchoredPopoverProps {
   children: ReactNode;
 }
 
-const GAP = 8;
-/** 화면 가장자리와 띄우는 최소 거리 — 좁은 화면(휴대폰)에서 팝업이 밖으로 잘리지 않게 이만큼 안으로 민다. */
-const VIEWPORT_INSET = 8;
-
 export function AnchoredPopover({
   open,
   onClose,
@@ -42,101 +35,52 @@ export function AnchoredPopover({
   settings = false,
   children,
 }: AnchoredPopoverProps) {
-  const [coords, setCoords] = useState<Coords | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
+  useLayoutEffect(() => {
+    const popup = popoverRef.current;
+    if (popup) popup.inert = !open;
+    const anchor = anchorRef.current;
+    const surface = popoverRef.current;
+    if (!open || !anchor || !surface) return;
+    return observePosition(anchor, surface, () => {
+      const pos = placeFloating(anchor.getBoundingClientRect(),
+        { width: surface.offsetWidth, height: surface.scrollHeight + 2 }, viewportBounds(), placement, align);
+      Object.assign(surface.style, {
+        left: pos.left + "px", top: pos.top + "px", maxWidth: pos.maxWidth + "px",
+        maxHeight: pos.maxHeight + "px", transformOrigin: pos.transformOrigin,
+      });
+    });
+  }, [open, placement, align, anchorRef]);
+  useFocusScope(popoverRef, open, "popover", anchorRef);
+  useEscapeKey(onClose, open);
   useEffect(() => {
     if (!open) return;
-
-    function updatePosition() {
-      const rect = anchorRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      if (placement === "right") {
-        const vertical = align === "end" ? { bottom: window.innerHeight - rect.bottom } : { top: rect.top };
-        setCoords({ left: rect.right + GAP, ...vertical });
-        return;
-      }
-      const horizontal = align === "end" ? { right: window.innerWidth - rect.right } : { left: rect.left };
-      if (placement === "top") {
-        setCoords({ ...horizontal, bottom: window.innerHeight - rect.top + GAP });
-      } else {
-        setCoords({ ...horizontal, top: rect.bottom + GAP });
-      }
-    }
-
-    updatePosition();
-
-    function handlePointerDown(event: MouseEvent) {
-      const target = event.target as Node;
-      if (anchorRef.current?.contains(target)) return;
-      if (popoverRef.current?.contains(target)) return;
+    function outside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Element) || !isTopScope(popoverRef.current)) return;
+      if (anchorRef.current?.contains(target) || popoverRef.current?.contains(target) || target.closest('[role="listbox"]')) return;
       onClose();
     }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      // 안쪽(StackPanel 뒤로 가기·Select 등)이 이미 Esc를 처리했으면 팝오버는 그대로 둔다.
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        event.preventDefault(); // 팝오버만 닫고, 바깥 서랍·모달은 남긴다(useEscapeKey가 확인한다).
-        onClose();
-      }
-    }
-
-    // 팝오버 안쪽 목록을 스크롤할 때는 닫지 않는다 — 바깥(페이지)이 스크롤될 때만 위치가 어긋난다.
-    function handleScroll(event: Event) {
-      if (popoverRef.current?.contains(event.target as Node)) return;
-      onClose();
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("resize", onClose);
-    window.addEventListener("scroll", handleScroll, true);
-
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("scroll", handleScroll, true);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, placement, align]);
-
-  // 그려진 폭을 재서 화면 밖으로 나가면 안으로 민다(휴대폰 서랍의 레일 팝업·오른쪽 끝 알림 등).
-  useLayoutEffect(() => {
-    const width = popoverRef.current?.offsetWidth;
-    if (!coords || !width) return;
-    const limit = window.innerWidth - VIEWPORT_INSET - width;
-    if (coords.left !== undefined && coords.left > limit) {
-      setCoords({ ...coords, left: Math.max(VIEWPORT_INSET, limit) });
-    } else if (coords.right !== undefined && coords.right > limit) {
-      setCoords({ ...coords, right: Math.max(VIEWPORT_INSET, limit) });
-    }
-  }, [coords]);
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open, onClose, anchorRef]);
 
   if (typeof document === "undefined") return null;
-
-  const transformOrigin = settings ? "bottom left" : "85% 0";
-
   return createPortal(
     <AnimatePresence>
-      {open && coords && (
+      {open && (
         <motion.div
           ref={popoverRef}
+          data-popover
+          tabIndex={-1}
           {...(settings ? SETTINGS_MOTION : POPOVER_MOTION)}
-          style={{
-            position: "fixed",
-            left: coords.left,
-            right: coords.right,
-            top: coords.top,
-            bottom: coords.bottom,
-            transformOrigin,
-          }}
-          className={`z-[80] ${widthClassName} max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-zinc-800 bg-surface-popover shadow-panel ${
+          style={{ position: "fixed" }}
+          className={`z-[80] ${widthClassName} max-w-[calc(100vw-1rem)] overflow-auto overscroll-contain rounded-2xl border border-zinc-800 bg-surface-popover shadow-panel ${
             padded ? "p-3" : ""
           }`}
         >
-          {children}
+          <AnimatePresence initial={false}><div key="content">{children}</div></AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>,

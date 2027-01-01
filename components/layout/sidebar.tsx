@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useCurrentUser } from "@/components/providers/current-user-provider";
+import { GuestExit } from "@/components/auth/guest-exit";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { recoverySnapshot, subscribeRecovery } from "@/lib/recovery/store";
+import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { ChevronsLeft, LogOut, UserRound } from "lucide-react";
-import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, PANEL_ROW_MS, motionActive, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER, SIDEBAR_SPRING } from "@/lib/motion";
+import { Inbox, LogOut, UserRound, X } from "lucide-react";
+import { DROPDOWN_SPRING, PANEL_CSS_EASE, PANEL_MS, PANEL_ROW_MS, motionActive, RAIL_ICON_HOVER, SIDEBAR_ROW_STAGGER } from "@/lib/motion";
 import { useFullMotion } from "@/lib/hooks/use-glass";
 import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight";
 import type { CurrentUser } from "@/lib/supabase/current-user";
 import { logout } from "@/lib/supabase/auth-actions";
-import { clearPersistedStores } from "@/lib/store/clear-persisted-stores";
+import { leaveSession, prepareLogout } from "@/lib/supabase/session-boundary";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -26,25 +31,71 @@ import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { useMobileNavStore } from "@/lib/store/mobile-nav-store";
-import { useOverlayStore } from "@/lib/store/overlay-store";
+import { useFocusScope } from "@/lib/hooks/use-focus-scope";
 
 const APP_VERSION_LABEL = "v0.1.0 · Dev Build";
 const PANEL_WIDTH = 240;
 const PANEL_GAP = 14;
 const NARROW_SCREEN_MAX = 1099;
 
+// 로컬 데모의 webpack은 메뉴를 처음 열 때마다 컴파일한다. 첫 화면을 그린 뒤
+// 한 번에 한 경로만 준비한다. 실서비스에는 이 요청을 보내지 않는다.
+function useDemoWarmup() {
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || process.env.NEXT_PUBLIC_DEMO_MODE !== "1") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const queue = new Set<string>(["/kanban", "/docs", ...NAV_ITEMS.map(item => item.href)]).values();
+    let timer: number;
+    let idleAfter = 0;
+    const defer = () => { idleAfter = performance.now() + 1400; };
+    async function warmNext() {
+      if (signal.aborted) return;
+      const delay = idleAfter - performance.now();
+      if (delay > 0) {
+        timer = window.setTimeout(warmNext, delay);
+        return;
+      }
+      const href = queue.next().value;
+      if (!href) return;
+      if (href !== window.location.pathname) {
+        try {
+          await fetch(href, { method: "HEAD", priority: "low", signal });
+        } catch {
+          return; // 서버 재시작·연결 종료 시 실제 메뉴를 열 때 다시 요청한다.
+        }
+      }
+      if (!signal.aborted) timer = window.setTimeout(warmNext, 150);
+    }
+    timer = window.setTimeout(warmNext, 450);
+    window.addEventListener("pointerdown", defer, true);
+    window.addEventListener("keydown", defer, true);
+    return () => {
+      window.removeEventListener("pointerdown", defer, true);
+      window.removeEventListener("keydown", defer, true);
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
+}
+
+function PendingNavigation() {
+  const { pending } = useLinkStatus();
+  return pending ? <span role="status" aria-label="화면 여는 중"
+    className="sr-only" /> : null;
+}
+
 /**
  * 왼쪽 내비게이션.
- * - 어두운 레일: 마크 · 프로젝트 전환 · 화면 메뉴 · (패널 접기) · 내 프로필. 앱 어디서나 같다.
+ * - 글래스 레일: 마크 · 프로젝트 전환 · 화면 메뉴 · 내 프로필. 앱 어디서나 같다.
  * - 글래스 패널: 지금 화면의 하위 항목(채널·스프린트·버그 상태 등). 화면이 <ContextPanel>로
  *   채울 때만 열리고, 대시보드·멤버처럼 하위 항목이 없는 화면에서는 접혀 사라진다.
  * - 휴대폰(md 아래)에서는 둘 다 왼쪽 서랍에 담긴다(globals.css의 [data-nav-drawer]). 하단 탭 바의 「메뉴」로 열고,
  *   화면을 옮기거나 패널 항목을 고르면 닫힌다. 서랍 안 패널은 접기 없이 늘 펼쳐 둔다.
  */
-export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
+export function Sidebar({ currentUser, operator }: { currentUser: CurrentUser | null; operator:boolean }) {
   const pathname = usePathname();
-  const { slotRef, hasPanel } = useContextPanelHost();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const { slotRef, hasPanel, isCollapsed, setIsCollapsed } = useContextPanelHost();
   const openBugCount = useOpenBugCount();
   const hasMounted = useHasMounted();
   const bugBadge = hasMounted && openBugCount > 0 ? openBugCount : null;
@@ -67,14 +118,15 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   );
   const wasPanelOpen = useRef(isPanelOpen);
   const slides = useRef<Animation[]>([]);
+  const interruptedX = useRef(0);
   // 출발 장면을 붙잡아 둔 인라인 스타일을 푸는 함수 — 애니메이션이 실제로 돌기 시작하거나 다음 전환이 시작될 때 부른다.
   const releaseHold = useRef(() => {});
   // 접기 버튼으로 바뀐 것인지(화면 이동이 아니라) — 패널 줄 시차 등장은 이때만 한다.
-  const toggledByUser = useRef(false);
+  const previousCollapsed = useRef(isCollapsed);
   // 처음 그릴 때(새로고침 직후 패널 등록·좁은 화면에서 접힌 채로 시작)는 움직이지 않는다.
   const canAnimate = useRef(false);
 
-  // 좁은 화면(노트북 분할 등)에서는 패널이 본문을 너무 눌러 접힌 채로 시작한다 — 레일 버튼으로 펼칠 수 있다.
+  // 좁은 화면(노트북 분할 등)에서는 패널이 본문을 너무 눌러 접힌 채로 시작한다 — 상단 버튼으로 펼칠 수 있다.
   useEffect(() => {
     if (window.matchMedia(`(max-width: ${NARROW_SCREEN_MAX}px)`).matches) setIsCollapsed(true);
     const frame = requestAnimationFrame(() => {
@@ -96,21 +148,25 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
   // 시작하면(ready) 붙잡은 스타일을 푼다. 그리기 전에 시간이 흐르면 앞부분이 통째로 건너뛰어져 뚝 튀고, Safari는 만들자마자
   // 멈춘 애니메이션을 첫 그림에 바로 입히지 않아 도착 자리가 한 프레임 보였다가 출발 자리로 튀었다(그래서 인라인으로 잡는다).
   useLayoutEffect(() => {
-    if (wasPanelOpen.current === isPanelOpen) return;
+    const byUser = previousCollapsed.current !== isCollapsed;
+    previousCollapsed.current = isCollapsed;
+    if (wasPanelOpen.current === isPanelOpen) {
+      interruptedX.current = 0;
+      return;
+    }
     wasPanelOpen.current = isPanelOpen;
-    const byUser = toggledByUser.current;
-    toggledByUser.current = false;
     const main = document.getElementById("app-main");
     const panel = panelRef.current;
     const panelWindow = panelWindowRef.current;
     // 휴대폰 서랍 안에서는 본문이 패널 옆에 있지 않으므로 미끄러지지 않는다.
-    if (!main || !panel || !panelWindow || !canAnimate.current || isMobile) return;
+    if (!main || !panel || !panelWindow || !canAnimate.current || isMobile || !fullMotion) {
+      interruptedX.current = 0;
+      return;
+    }
 
     // 움직이는 도중에 다시 바뀌면 지금 보이는 자리(붙잡아 둔 스타일이든 도는 애니메이션이든)에서 이어 간다.
-    const mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1) + new DOMMatrix(getComputedStyle(main).transform).m41;
-    slides.current.forEach((slide) => slide.cancel());
-    slides.current = [];
-    releaseHold.current();
+    const mainFrom = (PANEL_WIDTH + PANEL_GAP) * (isPanelOpen ? -1 : 1) + interruptedX.current;
+    interruptedX.current = 0;
 
     const slideFrom = `translateX(${mainFrom}px)`;
     // 펼칠 때 본문 판은 좁아진 채로 왼쪽에서 출발한다 — 판을 그대로 옮기면 오른쪽 모서리가 화면 가운데를 쓸고 지나가므로,
@@ -179,29 +235,22 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
             fill: "backwards",
           })
         );
+        slides.current.push(...rowSlides);
         const release = releaseHold.current;
-        Promise.all([...slides.current, ...rowSlides].map((animation) => animation.ready)).then(release, () => {});
+        Promise.all(slides.current.map((animation) => animation.ready)).then(release, release);
       });
     });
-    return () => cancelAnimationFrame(frame);
-    // fullMotion은 일부러 뺀다 — 열고 닫는 순간의 값만 쓴다.
-  }, [isPanelOpen]);
+    return () => {
+      interruptedX.current = new DOMMatrix(getComputedStyle(main).transform).m41;
+      cancelAnimationFrame(frame);
+      slides.current.forEach(slide => slide.cancel());
+      slides.current = [];
+      releaseHold.current();
+    };
+  }, [isPanelOpen, isCollapsed, isMobile, fullMotion]);
 
-  // 사이드바가 사라질 때(로그아웃 등) 붙잡아 둔 출발 장면이 남지 않게 한다.
-  useEffect(() => () => releaseHold.current(), []);
-
-  // 휴대폰 서랍: 화면을 옮기거나 모달·서랍이 뜨면 닫는다(모달이 열리면 DepthContainer가 transform을 걸어 fixed 서랍이 어긋난다).
-  const isOverlayOpen = useOverlayStore((state) => state.openCount > 0);
-  useEffect(() => setDrawerOpen(false), [pathname, isOverlayOpen, isMobile, setDrawerOpen]);
-  // 서랍은 휴대폰에서만 열린다(폭이 바뀌면 위에서 닫는다). 닫힌 서랍은 포커스·스크린 리더에서 빼고,
-  // 열린 동안은 뒤 페이지가 스크롤되지 않게 한다.
-  useEffect(() => {
-    if (drawerRef.current) drawerRef.current.inert = isMobile && !isDrawerOpen;
-    if (!isDrawerOpen) return;
-    const root = document.documentElement;
-    root.style.overflow = "hidden";
-    return () => void root.style.removeProperty("overflow");
-  }, [isMobile, isDrawerOpen]);
+  useEffect(() => setDrawerOpen(false), [pathname, isMobile, setDrawerOpen]);
+  useFocusScope(drawerRef, isMobile && isDrawerOpen, "drawer");
 
   // 서랍 안에서 링크(같은 화면 포함)나 패널 항목을 누르면 그 화면을 볼 수 있게 닫는다. 패널 항목은 화면이 포털로 넣어
   // React 트리에서는 서랍 밖이라 onClickCapture로는 받지 못한다 — 실제 DOM에서 듣는다.
@@ -232,13 +281,18 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
     {isDrawerOpen && <DrawerEscape onClose={() => setDrawerOpen(false)} />}
     <div
       ref={drawerRef}
-      data-nav-drawer
+        data-nav-drawer
+        data-has-panel={hasPanel || undefined}
+        role={isMobile ? "dialog" : undefined}
+        aria-modal={isMobile && isDrawerOpen || undefined}
+        aria-label={isMobile ? "프로젝트 메뉴" : undefined}
+        inert={isMobile && !isDrawerOpen}
       data-open={isDrawerOpen || undefined}
       className="sticky top-3 m-3 mr-0 flex h-[calc(100vh-1.5rem)] flex-shrink-0"
     >
       <nav
         aria-label="주 메뉴"
-        className="flex w-16 shrink-0 flex-col items-center gap-2 glass-dark glass-flat rounded-[22px] bg-rail px-2.5 py-3 shadow-rail"
+        className="glass glass-flat flex w-16 shrink-0 flex-col items-center gap-2 rounded-[22px] bg-surface-panel px-2.5 py-3 shadow-rail"
       >
         {/* 맨 위는 지금 프로젝트의 아이콘 — 누르면 워크스페이스 홈·설정·전환이 열린다. 로그인 전(데모)에는 툴 마크. */}
         {currentUser ? (
@@ -258,32 +312,12 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         <RailNav pathname={pathname} bugBadge={bugBadge} />
 
         <div data-rail-footer className="mt-auto flex flex-col items-center gap-2">
-          {hasPanel && !isMobile && (
-            <Tooltip label={isCollapsed ? "패널 펼치기" : "패널 접기"}>
-              <button
-                type="button"
-                onClick={() => {
-                  toggledByUser.current = true;
-                  setIsCollapsed((prev) => !prev);
-                }}
-                aria-label={isCollapsed ? "패널 펼치기" : "패널 접기"}
-                aria-expanded={!isCollapsed}
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-rail-icon transition-[color,transform] duration-150 hover:text-rail-fg motion-control-press"
-              >
-                {/* 화살표 하나가 접힘·펼침에 따라 뒤집힌다(← 접기, → 펼치기). */}
-                <motion.span
-                  className="flex"
-                  initial={false}
-                  animate={{ rotate: isCollapsed ? 180 : 0 }}
-                  transition={SIDEBAR_SPRING.arrow}
-                >
-                  <ChevronsLeft className="h-5 w-5" />
-                </motion.span>
-              </button>
-            </Tooltip>
-          )}
           <SettingsButton isSignedIn={Boolean(currentUser)} />
-          <ProfileButton currentUser={currentUser} />
+          <ProfileButton currentUser={currentUser} operator={operator} />
+          <button type="button" onClick={() => setDrawerOpen(false)} aria-label="메뉴 닫기"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-rail-fg md:hidden">
+            <X className="h-5 w-5" />
+          </button>
         </div>
       </nav>
 
@@ -300,6 +334,7 @@ export function Sidebar({ currentUser }: { currentUser: CurrentUser | null }) {
         }}
       >
         <aside
+          id="context-panel"
           aria-hidden={!isPanelOpen || undefined}
           ref={panelRef}
           // 투명도는 인라인 대신 클래스로 둔다 — 전환 중에 sidebar가 인라인 opacity를 잠깐 붙잡았다 지운다.
@@ -324,6 +359,7 @@ function DrawerEscape({ onClose }: { onClose: () => void }) {
 
 /** 레일의 화면 메뉴 — 마우스가 지나가는 메뉴만 다시 그리도록 호버 상태를 이 안에 둔다(사이드바 전체가 다시 그려지지 않게). */
 function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | null }) {
+  useDemoWarmup();
   const railHover = useHoverTarget();
   const { isEnabled: fullMotion } = useFullMotion();
   return (
@@ -337,6 +373,7 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
           <Tooltip key={href} label={fullLabel}>
             <Link
               href={href}
+              prefetch={railHover.hovered === href && !isActive ? true : null}
               {...railHover.itemProps(href)}
               aria-label={fullLabel}
               aria-current={isActive ? "page" : undefined}
@@ -346,6 +383,7 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
             >
               {/* 지금 화면의 메뉴와 마우스가 올라간 메뉴 뒤 배경. */}
               {isActive && <HoverHighlight layoutId="rail-highlight" className="rounded-xl bg-rail-active" />}
+              <PendingNavigation />
               {railHover.hovered === href && !isActive && (
                 <HoverHighlight layoutId="rail-hover" className="rounded-xl bg-rail-active opacity-60" />
               )}
@@ -369,11 +407,13 @@ function RailNav({ pathname, bugBadge }: { pathname: string; bugBadge: number | 
 }
 
 /** 레일 맨 아래 내 아바타 — 누르면 옆으로 프로필 카드(사진·이름·직군·상태 메시지)와 로그아웃이 열린다. */
-function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
+function ProfileButton({ currentUser, operator }: { currentUser: CurrentUser | null; operator:boolean }) {
+  const count = useSyncExternalStore(subscribeRecovery, () => recoverySnapshot().length, () => 0);
+  const [warn, setWarn] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const displayName = currentUser?.assignee.name ?? "게스트";
-  const profile = currentUser?.profile;
+  const profile = useCurrentUser().profile;
   const roleLabels = profile?.jobRoles.map((role) => JOB_ROLE_LABELS[role]) ?? [];
   const displayRole = currentUser?.isGuest
     ? "게스트 체험 중"
@@ -381,9 +421,25 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
       ? roleLabels.join(" · ")
       : (currentUser?.assignee.role ?? "로그인하지 않음");
 
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
   async function handleLogout() {
-    clearPersistedStores();
-    await logout();
+    if (signingOut) return;
+    const finish = prepareLogout();
+    setSigningOut(true);
+    setLogoutError(null);
+    try {
+      const result = await logout();
+      if (result.error) setLogoutError(result.error);
+      else leaveSession("/login", true);
+    } catch {
+      setLogoutError("로그아웃 결과를 확인하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      finish();
+      setWarn(false);
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -399,7 +455,7 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
         >
           <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} className="h-10 w-10 text-sm" />
           {/* 지금 앱을 쓰고 있다는 표시 — 채팅 채널 정보의 접속 점과 같은 색. */}
-          <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-rail" />
+          <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[var(--surface-popover)]" />
         </button>
       </Tooltip>
 
@@ -431,17 +487,33 @@ function ProfileButton({ currentUser }: { currentUser: CurrentUser | null }) {
             </Link>
           )}
         </div>
+        {operator && <Link href="/operations" onClick={() => setIsOpen(false)}
+          className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-200 hover:bg-surface-hover">
+          서비스 운영 상태
+        </Link>}
+        <Link href="/recovery" onClick={() => setIsOpen(false)}
+          className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-200 hover:bg-surface-hover">
+          <Inbox className="h-4 w-4" />저장 복구함
+          <span className="ml-auto rounded-md bg-zinc-800 px-2 py-0.5 text-xs tabular-nums">{count}</span>
+        </Link>
         {currentUser && (
           <button
             type="button"
-            onClick={handleLogout}
+            disabled={signingOut}
+            onClick={() => count ? setWarn(true) : void handleLogout()}
             className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-300 transition-colors hover:bg-surface-hover hover:text-red-400"
           >
             <LogOut className="h-4 w-4" />
-            로그아웃
+            {signingOut ? "로그아웃 중…" : "로그아웃"}
           </button>
         )}
+        {currentUser?.isGuest && <GuestExit />}
+        {logoutError && <p role="alert" className="px-2 text-xs text-red-400">{logoutError}</p>}
       </AnchoredPopover>
+      <DeleteConfirmModal open={warn} description={"복구 대기 " + count + "건을 버리고 로그아웃할까요?"}
+        helperText="이 탭에서 아직 저장하지 못한 내용과 파일 정보가 삭제됩니다."
+        confirmLabel="버리고 로그아웃" isConfirming={signingOut}
+        onCancel={() => setWarn(false)} onConfirm={() => void handleLogout()} />
     </>
   );
 }

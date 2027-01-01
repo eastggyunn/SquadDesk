@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import type { LinkableTask } from "@/lib/supabase/repositories/builds";
 import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
 import {
   useSupabaseDocumentTaskLinks,
@@ -55,10 +54,10 @@ export function useDocumentTaskLinks(projectId: string | null, userId: string | 
 }
 
 /** 연결 선택지·배지용 작업(id·제목·상태, 모드 무관). */
-export function useTaskOptions(projectId: string | null): LinkableTask[] {
+export function useTaskOptions(projectId: string | null) {
   const supabaseMode = isSupabaseConfigured();
   const remote = useLinkableTasks(supabaseMode ? projectId : null);
   const mockTasks = useTasksStore((state) => state.tasks);
   const mock = useMemo(() => mockTasks.map(({ id, title, status }) => ({ id, title, status })), [mockTasks]);
-  return supabaseMode ? remote : mock;
+  return supabaseMode ? remote : { tasks: mock, error: undefined };
 }

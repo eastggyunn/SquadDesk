@@ -60,9 +60,11 @@ export function PasswordField({ id, label, showStrength = false, ...inputProps }
                 <b
                   className="absolute inset-y-0 left-0 rounded-[3px]"
                   style={{
-                    width: score > index ? "100%" : "0%",
+                    width: "100%",
+                    transformOrigin: "left",
+                    transform: score > index ? "scaleX(1)" : "scaleX(0)",
                     backgroundColor: BAR_COLORS[score - 1],
-                    transition: "width calc(.45s * var(--motion)) var(--spring)",
+                    transition: "transform calc(.45s * var(--motion)) var(--spring)",
                     transitionDelay: `calc(${index * 45}ms * var(--motion))`,
                   }}
                 />

@@ -22,6 +22,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      transitionDuration: { DEFAULT: "220ms" },
+      transitionTimingFunction: { DEFAULT: "var(--ease-ui)" },
       colors: {
         zinc: tokenScale("neutral"),
         cyan: tokenScale("accent"),

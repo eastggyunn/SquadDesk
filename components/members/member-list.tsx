@@ -6,8 +6,8 @@ import { getAvatarColor } from "@/lib/avatar-color";
 import { Select } from "@/components/ui/select";
 
 export const ROLE_OPTIONS: { value: ProjectMemberRole; label: string }[] = [
-  { value: "member", label: "member" },
-  { value: "owner", label: "owner" },
+  { value: "member", label: "멤버" },
+  { value: "owner", label: "소유자" },
 ];
 
 interface MemberListProps {
@@ -19,7 +19,7 @@ interface MemberListProps {
 }
 
 export function MemberList({ members, isOwner, currentUserId, onChangeRole, onRemove }: MemberListProps) {
-  // 마지막 owner는 강등/제거할 수 없다(DB 트리거가 최종 방어선이고, 여기서는 미리 비활성화한다).
+  // 마지막 소유자는 강등/제거할 수 없다(DB 트리거가 최종 방어선이고, 여기서는 미리 비활성화한다).
   const ownerCount = members.filter((member) => member.role === "owner").length;
 
   if (members.length === 0) {
@@ -55,7 +55,7 @@ export function MemberList({ members, isOwner, currentUserId, onChangeRole, onRe
                   {isMe && <span className="shrink-0 text-xs font-normal text-zinc-500">나</span>}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-zinc-500" title={member.email ?? undefined}>
-                  {member.email ?? "이메일은 owner만 볼 수 있습니다"}
+                  {member.email ?? "이메일은 소유자만 볼 수 있습니다"}
                 </p>
               </div>
 
@@ -64,7 +64,7 @@ export function MemberList({ members, isOwner, currentUserId, onChangeRole, onRe
                   type="button"
                   onClick={() => onRemove(member)}
                   disabled={isLastOwner}
-                  title={isLastOwner ? "마지막 owner는 제거할 수 없습니다" : "프로젝트에서 제거"}
+                  title={isLastOwner ? "마지막 소유자는 제거할 수 없습니다" : "프로젝트에서 제거"}
                   className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -84,13 +84,13 @@ export function MemberList({ members, isOwner, currentUserId, onChangeRole, onRe
                   value={member.role}
                   disabled={isLastOwner}
                   onChange={(next) => onChangeRole(member.user_id, next as ProjectMemberRole)}
-                  title={isLastOwner ? "마지막 owner의 역할은 변경할 수 없습니다" : undefined}
+                  title={isLastOwner ? "마지막 소유자의 역할은 변경할 수 없습니다" : undefined}
                   options={ROLE_OPTIONS}
                   wrapperClassName="shrink-0"
                   className="min-w-[6.5rem] rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
                 />
               ) : (
-                <span className="rounded-full bg-zinc-800/60 px-2.5 py-1 text-xs text-zinc-400">{member.role}</span>
+                <span className="rounded-full bg-zinc-800/60 px-2.5 py-1 text-xs text-zinc-400">{member.role === "owner" ? "소유자" : "멤버"}</span>
               )}
             </div>
           </li>

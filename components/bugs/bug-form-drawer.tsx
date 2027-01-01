@@ -9,17 +9,19 @@ import { BugForm, type BugFormValues } from "./bug-form";
 export type { BugFormValues } from "./bug-form";
 
 interface BugFormDrawerProps {
+  recovery?: import("@/lib/recovery/store").WorkEntry;
   open: boolean;
   mode: "create" | "edit";
   bug?: Bug;
   source?: ChatWorkDraft;
   projectId?: string | null;
-  onClose: () => void;
+  onClose: () => void | boolean;
   onSubmit: (values: BugFormValues) => void | Promise<void>;
   onRequestDelete?: () => void;
 }
 
 export function BugFormDrawer({
+  recovery,
   open,
   mode,
   bug,
@@ -36,6 +38,7 @@ export function BugFormDrawer({
       ariaLabel={mode === "create" ? "새 버그 리포트 작성" : "버그 리포트 수정"}
     >
       <BugForm
+        recovery={recovery}
         mode={mode}
         bug={bug}
         source={source}

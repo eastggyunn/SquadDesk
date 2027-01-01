@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus } from "lucide-react";
@@ -62,7 +63,7 @@ export function AttachmentSyncToggle({ pending, onChange, categories: categories
           onChange={handleToggle}
           className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-950 text-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:ring-offset-0"
         />
-        대시보드 통합 파일로 갱신
+        저장할 때 새 버전으로 게시
       </label>
 
       <AnimatePresence initial={false}>
@@ -76,10 +77,10 @@ export function AttachmentSyncToggle({ pending, onChange, categories: categories
           >
             <div className="mt-2 flex items-center gap-2">
               <Select
-                aria-label="덮어쓸 대상"
+                aria-label="게시할 분류"
                 value={pending.categoryId ?? ""}
                 onChange={(next) => onChange({ enabled: true, categoryId: next })}
-                placeholder="덮어쓸 대상 선택"
+                placeholder="게시할 분류 선택"
                 options={categories.map((category) => ({ value: category.id, label: category.label }))}
                 wrapperClassName="flex-1"
                 className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
@@ -110,6 +111,7 @@ export function AttachmentSyncToggle({ pending, onChange, categories: categories
                       value={newCategoryName}
                       onChange={(event) => setNewCategoryName(event.target.value)}
                       onKeyDown={(event) => {
+                        if (isImeComposing(event)) return;
                         if (event.key === "Enter") {
                           event.preventDefault();
                           handleCreateCategory();

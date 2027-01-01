@@ -26,7 +26,7 @@ export interface UseDocumentsResult {
     expectedUpdatedAt: string,
     force?: boolean
   ) => Promise<DocumentSaveResult>;
-  removeDocument: (documentId: string) => Promise<boolean>;
+  removeDocument: (documentId: string, updatedAt: string) => Promise<boolean>;
 }
 
 const documentsCache = createProjectCache<DocumentListItem[]>();
@@ -105,8 +105,7 @@ export function useSupabaseDocuments(projectId: string | null, userId: string | 
   async function saveDocument(
     documentId: string,
     input: documentsRepo.DocumentContentInput,
-    expectedUpdatedAt: string,
-    force = false
+    expectedUpdatedAt: string
   ): Promise<DocumentSaveResult> {
     if (!projectId) return { status: "error", message: "활성 프로젝트를 확인해주세요." };
     try {
@@ -115,8 +114,7 @@ export function useSupabaseDocuments(projectId: string | null, userId: string | 
         projectId,
         documentId,
         input,
-        expectedUpdatedAt,
-        force
+        expectedUpdatedAt
       );
       commit((prev) => prev.map((doc) => (doc.id === documentId ? { ...doc, title: document.title } : doc)));
       return { status: "saved", document };
@@ -130,11 +128,11 @@ export function useSupabaseDocuments(projectId: string | null, userId: string | 
     }
   }
 
-  async function removeDocument(documentId: string) {
+  async function removeDocument(documentId: string, updatedAt: string) {
     if (!projectId) return false;
     setError(null);
     try {
-      await documentsRepo.deleteDocument(getBrowserSupabaseClient(), projectId, documentId);
+      await documentsRepo.deleteDocument(getBrowserSupabaseClient(), projectId, documentId, updatedAt);
       commit((prev) => withoutDocument(prev, documentId));
       return true;
     } catch (err) {

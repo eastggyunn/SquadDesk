@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { recordRun } from "@/lib/operations";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { cleanGuestAttachments } from "@/lib/supabase/attachment-cleanup";
 import { NextResponse, type NextRequest } from "next/server";
 import type { NotificationDigestBatchRow, NotificationDigestRow } from "@/lib/supabase/schema";
@@ -8,7 +9,7 @@ import { describeNotification, notificationHref } from "@/lib/notifications";
 // 매일 Vercel Cron(vercel.json, 00:00 UTC = 오전 9시 KST)이 부른다.
 // 1) 내일 마감인 작업의 담당자에게 task_due_soon 알림을 만들고
 // 2) 아직 안 읽고 메일로도 안 보낸 최근 알림을 받는 사람별로 한 통씩 묶어 Resend 배치로 보낸 뒤
-// 3) 보낸 알림만 emailed_at을 찍는다 — 실패한 배치의 것은 다음 날 다시 실린다.
+// 3) 보낸 알림만 emailed_at을 찍는다 — 전송 결과가 불확실한 배치는 재시도 조건을 확인한다.
 export const dynamic = "force-dynamic";
 
 const MAX_ITEMS_PER_EMAIL = 20;
@@ -33,6 +34,7 @@ function renderDigest(rows: NotificationDigestRow[], siteUrl: string): { subject
         actorName: row.actor_name,
         taskTitle: row.task_title,
         bugTitle: row.bug_title,
+        buildName: row.build_name,
         channelName: row.channel_name,
         detail: row.detail,
       });
@@ -40,6 +42,7 @@ function renderDigest(rows: NotificationDigestRow[], siteUrl: string): { subject
         projectId: row.project_id,
         taskId: row.task_id,
         bugId: row.bug_id,
+        buildId: row.build_id,
         channelId: row.channel_id,
       });
       const url = href ? `${siteUrl}${href}` : siteUrl;
@@ -69,7 +72,9 @@ function respond(body: Record<string, unknown>, status = 200) {
 
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  const expected = Buffer.from("Bearer " + cronSecret);
+  const supplied = Buffer.from(request.headers.get("authorization") ?? "");
+  if (!cronSecret || expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
     return respond({ error: "unauthorized" }, 401);
   }
 
@@ -78,34 +83,51 @@ export async function GET(request: NextRequest) {
     return respond({ error: "SUPABASE_SERVICE_ROLE_KEY가 설정되지 않았습니다." }, 500);
   }
 
-  const dueSoon = await supabase.rpc("generate_due_soon_notifications");
-  const purged = await supabase.rpc("purge_stale_guests");
+  const [dueSoon, purged] = await Promise.all([
+    Promise.resolve(supabase.rpc("generate_due_soon_notifications")).catch(() => ({error:true, data:null})),
+    Promise.resolve(supabase.rpc("purge_stale_guests")).catch(() => ({error:true, data:null})),
+  ]);
   let guestFiles: Awaited<ReturnType<typeof cleanGuestAttachments>> | undefined;
   try {
     guestFiles = await cleanGuestAttachments(supabase);
-  } catch (error) {
-    console.error("[notification-digest] Guest attachment cleanup will retry", error);
+  } catch {
+    console.error("[notification-digest] Guest attachment cleanup will retry");
   }
   const results = {
-    dueSoon: dueSoon.error?.message ?? dueSoon.data,
-    guestPurge: purged.error?.message ?? purged.data,
+    dueSoon: dueSoon.error ? "failed" : dueSoon.data,
+    guestPurge: purged.error ? "failed" : purged.data,
     guestFiles: guestFiles ?? { error: "첨부 정리 실패. 다음 실행에서 재시도합니다." },
   };
-  const otherFailures = Boolean(dueSoon.error || purged.error || !guestFiles || guestFiles.remaining);
+  if (guestFiles?.remaining || guestFiles?.quarantined) {
+    console.warn("[notification-digest] Attachment queue", guestFiles);
+  }
+  const otherFailures = Boolean(dueSoon.error || purged.error || !guestFiles || guestFiles.failed);
 
+  await recordRun(supabase, "cleanup", guestFiles?.processed ?? 0, (guestFiles?.failed ?? 1) + Number(!!purged.error));
+  try {
+    return await runMail(supabase, request, results, otherFailures, Number(!!dueSoon.error));
+  } catch {
+    await recordRun(supabase, "mail", 0, 1);
+    return respond({...results, email:{error:"processing"}}, 500);
+  }
+}
+
+async function runMail(supabase: NonNullable<ReturnType<typeof tryCreateServiceSupabaseClient>>,
+  request: NextRequest, results: Record<string, unknown>, otherFailures:boolean, dueFailures:number) {
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.NOTIFICATION_EMAIL_FROM;
   if (!resendKey || !from) {
-    console.warn("[notification-digest] Email disabled: configure RESEND_API_KEY and NOTIFICATION_EMAIL_FROM");
+    await recordRun(supabase, "mail", 0, dueFailures, "disabled");
     return respond({ ...results, email: { skipped: "메일 환경 변수 미설정" } }, otherFailures ? 500 : 200);
   }
 
-  const [digest, queued] = await Promise.all([
+  const [digest, queued, held] = await Promise.all([
     supabase.rpc("list_notification_digest"),
-    supabase.from("notification_digest_batches").select("*").order("created_at"),
+    supabase.from("notification_digest_batches").select("*").is("review_at", null).order("created_at"),
+    supabase.from("notification_digest_batches").select("id", { count: "exact", head: true }).not("review_at", "is", null),
   ]);
-  if (digest.error || queued.error) {
-    return respond({ ...results, email: { error: digest.error?.message ?? queued.error?.message } }, 500);
+  if (digest.error || queued.error || held.error) {
+    throw Error("digest lookup");
   }
 
   const rows = digest.data ?? [];
@@ -120,39 +142,48 @@ export async function GET(request: NextRequest) {
     else userIds.set(row.user_id, [row.notification_id]);
   }
 
-  const failures: string[] = [];
+  let failures = 0;
+  let unconfirmed = 0;
+  let sentCount = 0;
   const groups = Array.from(userIds.values());
   for (let start = 0; start < groups.length; start += RESEND_BATCH_SIZE) {
     const { data, error } = await supabase.rpc("claim_notification_digest_batch", {
       p_ids: groups.slice(start, start + RESEND_BATCH_SIZE).flat(),
     });
-    if (error) failures.push(`발송 배치 생성 실패: ${error.message}`);
+    if (error) failures++;
     else batchQueue.push(...(data ?? []));
   }
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin).replace(/\/$/, "");
   let emailed = 0;
+  let reviewPending = held.count ?? 0;
   for (const batch of batchQueue) {
     try {
-      emailed += await sendDigestBatch(supabase, batch, byId, { resendKey, from, siteUrl });
-    } catch (error) {
-      failures.push(`${batch.id}: ${error instanceof Error ? error.message : "배치 처리 실패"}`);
+      const sent = await sendDigestBatch(supabase, batch, byId, { resendKey, from, siteUrl, onSent: count => { sentCount += count; } });
+      if (sent === "review") reviewPending++;
+      else if (sent === "uncertain") unconfirmed++;
+      else emailed += sent;
+    } catch {
+      failures++;
     }
   }
 
-  return respond({ ...results, email: { emailed, failures } }, otherFailures || failures.length ? 500 : 200);
+  const failed = failures + dueFailures;
+  await recordRun(supabase, "mail", emailed, failed, failed ? "processing" : unconfirmed ? "uncertain" : null, sentCount);
+  return respond({ ...results, email: { emailed, sentCount, reviewPending, unconfirmed, failures } },
+    otherFailures || failures || unconfirmed ? 500 : 200);
 }
 
 async function sendDigestBatch(
   supabase: NonNullable<ReturnType<typeof tryCreateServiceSupabaseClient>>,
   batch: NotificationDigestBatchRow,
   byId: Map<string, NotificationDigestRow>,
-  options: { resendKey: string; from: string; siteUrl: string }
-): Promise<number> {
+  options: { resendKey: string; from: string; siteUrl: string; onSent:(count:number) => void }
+): Promise<number | "review" | "uncertain"> {
   const now = new Date().toISOString();
   const leaseUntil = new Date(Date.now() + BATCH_LEASE_MS).toISOString();
   const lease = await supabase.from("notification_digest_batches").update({ lease_until: leaseUntil })
-    .eq("id", batch.id).or(`lease_until.is.null,lease_until.lt.${now}`).select("*").maybeSingle();
+    .eq("id", batch.id).is("review_at", null).or(`lease_until.is.null,lease_until.lt.${now}`).select("*").maybeSingle();
   if (lease.error) throw new Error(lease.error.message);
   if (!lease.data) return 0;
   const current = lease.data;
@@ -188,9 +219,19 @@ async function sendDigestBatch(
       from: options.from, to: group[0].email, ...renderDigest(group, options.siteUrl),
     })));
     const hash = createHash("sha256").update(payload).digest("hex");
-    if (current.attempted_at && (current.payload_hash !== hash ||
-      Date.now() - Date.parse(current.attempted_at) >= RESEND_KEY_LIFETIME_MS - BATCH_LEASE_MS)) {
-      throw new Error("이전 발송 결과 확인 필요. Resend에서 배치 발송 상태를 확인해주세요.");
+    if (current.attempted_at) {
+      const age = Date.now() - Date.parse(current.attempted_at);
+      const reason = !eligible.length ? "ineligible"
+        : current.payload_hash !== hash ? "payload_changed"
+        : !Number.isFinite(age) || age < 0 || age >= RESEND_KEY_LIFETIME_MS - BATCH_LEASE_MS ? "expired" : null;
+      if (reason) {
+        const review = await supabase.from("notification_digest_batches")
+          .update({ review_at: now, review_reason: reason })
+          .eq("id", batch.id).eq("lease_until", leaseUntil).select("id").single();
+        if (review.error) throw new Error(review.error.message);
+        console.warn("[notification-digest] Review required", batch.id, reason);
+        return "review";
+      }
     }
 
     const attempt = await supabase.from("notification_digest_batches")
@@ -207,7 +248,8 @@ async function sendDigestBatch(
       },
       body: payload,
       signal: AbortSignal.timeout(15_000),
-    });
+    }).catch(() => null);
+    if (!response) return "uncertain";
     if (!response.ok) {
       // A rejected first request is safe to retry after settings or rate limits are fixed.
       if (!current.attempted_at && response.status >= 400 && response.status < 500 &&
@@ -215,10 +257,14 @@ async function sendDigestBatch(
         const reset = await supabase.from("notification_digest_batches")
           .update({ attempted_at: null, payload_hash: null }).eq("id", batch.id).eq("lease_until", leaseUntil);
         if (reset.error) throw new Error(reset.error.message);
+        throw new Error("rejected");
       }
-      throw new Error(`Resend ${response.status}`);
+      return "uncertain";
     }
-    return await finish(eligible.flat().map((row) => row.notification_id));
+    const confirmed = await finish(eligible.flat().map((row) => row.notification_id)).catch(() => null);
+    if (confirmed === null) return "uncertain";
+    options.onSent(eligible.length);
+    return confirmed;
   } finally {
     const release = await supabase.from("notification_digest_batches")
       .update({ lease_until: null }).eq("id", batch.id).eq("lease_until", leaseUntil);

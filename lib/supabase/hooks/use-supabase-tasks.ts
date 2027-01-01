@@ -171,14 +171,16 @@ export function useSupabaseTasks(projectId: string | null, reporterId: string | 
   }
 
   async function deleteTask(taskId: string, updatedAt?: string) {
-    if (!projectId) return;
+    if (!projectId) throw new Error("활성 프로젝트를 확인해 주세요.");
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
       await tasksRepo.deleteTask(supabase, projectId, taskId, updatedAt);
       await refetch({ taskId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "작업을 삭제하지 못했습니다.");
+      const error = err instanceof Error ? err : new Error("작업을 삭제하지 못했습니다.");
+      setError(error.message);
+      throw error;
     }
   }
 

@@ -72,9 +72,16 @@ export async function linkBuild(supabase: Client, projectId: string, buildId: st
   if (error && error.code !== UNIQUE_VIOLATION_CODE) throw error;
 }
 
-export async function unlinkBuild(supabase: Client, linkId: string): Promise<void> {
-  const { error } = await supabase.from("build_links").delete().eq("id", linkId);
-  if (error) throw error;
+export async function unlinkBuild(supabase: Client, projectId: string, linkId: string): Promise<void> {
+  const result = await supabase.from("build_links").delete().eq("project_id", projectId)
+    .eq("id", linkId).select("id").maybeSingle();
+  if (result.error) throw result.error;
+  if (result.data) return;
+  const permission = await supabase.rpc("is_project_writable", { p_project_id: projectId });
+  if (permission.error || !permission.data) throw new Error("프로젝트를 수정할 권한이 없습니다.");
+  const remaining = await supabase.from("build_links").select("project_id").eq("project_id", projectId)
+    .eq("id", linkId).maybeSingle();
+  if (remaining.error || remaining.data) throw new Error("연결 해제를 확인할 수 없습니다.");
 }
 
 /** 연결 팝오버의 태스크 선택지(최근 수정 순). 칸반 훅 전체를 띄우지 않으려고 제목만 읽는다. */
@@ -98,7 +105,9 @@ export async function listLinkableTasks(
     .order("updated_at", { ascending: false })
     .order("id")
     .limit(300);
-  if (search) query = query.ilike("title", `%${search}%`);
+  // PostgREST는 *도 와일드카드로 처리한다. 제목에서 실제 별표는 정규식으로 찾는다.
+  if (search.includes("*")) query = query.filter("title", "imatch", search.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&"));
+  else if (search) query = query.ilike("title", "%" + search.replace(/[\\%_]/g, "\\$&") + "%");
   const { data, error } = await query;
   if (error) throw error;
   if (!selectedId || data.some(({ id }) => id === selectedId)) return data;

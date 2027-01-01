@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useFocusScope } from "@/lib/hooks/use-focus-scope";
+import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 
@@ -10,9 +11,14 @@ import { useHasMounted } from "@/lib/hooks/use-has-mounted";
  * 전체 화면 오버레이가 그 안에 갇힌다. 마운트 전에는 아무 것도 렌더링하지 않아
  * 서버 렌더와 첫 클라이언트 렌더가 어긋나지 않는다.
  */
-export function ModalPortal({ children }: { children: ReactNode }) {
+export function ModalPortal({ children, open }: { children: ReactNode; open: boolean }) {
   const hasMounted = useHasMounted();
+  const root = useRef<HTMLDivElement>(null);
+  useFocusScope(root, hasMounted && open, "modal");
   if (!hasMounted) return null;
 
-  return createPortal(children, document.body);
+  return createPortal(
+    <div ref={root} data-modal-root data-modal-open={open || undefined} className="contents" inert={!open}>{children}</div>,
+    document.body
+  );
 }

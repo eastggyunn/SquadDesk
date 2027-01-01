@@ -1,4 +1,5 @@
 "use client";
+import { discardRecovery, fileInfo, putRecovery } from "@/lib/recovery/store";
 
 import { useEffect, useRef, useState } from "react";
 import type { Attachment, ChatMessage } from "@/lib/types";
@@ -102,6 +103,7 @@ export function useChatAttachmentUploads(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "attachments", filter: `project_id=eq.${projectId}` },
         (payload) => {
+          if (!active) return;
           const row = payload.new as AttachmentRow;
           if (row.target_type !== "chat_message") return;
           if (seenAttachmentIds.current.has(row.id)) return;
@@ -124,6 +126,7 @@ export function useChatAttachmentUploads(
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "attachments" },
         (payload) => {
+          if (!active) return;
           const { id } = payload.old as Partial<AttachmentRow>;
           if (id && (seenAttachmentIds.current.has(id) || messagesRef.current.some(
             (message) => message.attachments?.some((attachment) => attachment.id === id)
@@ -131,6 +134,8 @@ export function useChatAttachmentUploads(
         }
       )
       .subscribe((status) => {
+        if (!active) return;
+        if (process.env.NODE_ENV === "development") performance.mark("chat-attachments-" + status);
         if (status !== "SUBSCRIBED") return;
         if (subscribed) void reconcileLiveAttachments().catch(console.error);
         subscribed = true;
@@ -173,7 +178,11 @@ export function useChatAttachmentUploads(
    * 이 첨부만 error 상태로 남아 재시도할 수 있다.
    */
   async function runUpload(messageId: string, attachment: Attachment, file: File) {
-    if (!projectId || !currentUserId) return;
+    if (!projectId || !currentUserId || !channelId) return;
+    const key = "upload:" + attachment.id;
+    putRecovery({ key, kind: "upload", user: currentUserId, project: projectId,
+      target: channelId, message: messageId, modified: Date.now(), stage: "attachment",
+      files: [fileInfo(attachment, file)] }, new Map([[attachment.id, file]]));
     try {
       await attachmentsRepo.uploadAttachment(getBrowserSupabaseClient(), {
         projectId,
@@ -185,6 +194,7 @@ export function useChatAttachmentUploads(
       });
       seenAttachmentIds.current.add(attachment.id);
       uploadFilesRef.current.delete(attachment.id);
+      discardRecovery(key);
       setAttachmentsByMessageId((prev) => {
         const existing = prev.get(messageId) ?? [];
         const next = new Map(prev);

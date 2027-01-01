@@ -26,7 +26,7 @@ export function Switch({ checked, onChange, label, disabled, size = "md" }: Swit
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`group relative inline-flex ${sizes.track} shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${
-        checked ? "bg-cyan-500" : "bg-zinc-700"
+        checked ? "bg-cyan-500" : "bg-[#717680]"
       }`}
     >
       <span

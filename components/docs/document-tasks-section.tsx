@@ -11,7 +11,7 @@ import { LinkSection } from "./link-section";
 export function DocumentTasksSection({ documentId, projectId }: { documentId: string; projectId: string | null }) {
   const router = useRouter();
   const { id: userId } = useCurrentUser();
-  const tasks = useTaskOptions(projectId);
+  const { tasks, error: taskError } = useTaskOptions(projectId);
   const { links, error, link, unlink } = useDocumentTaskLinks(projectId, userId);
 
   const linkedIds = new Set(links.filter((item) => item.documentId === documentId).map((item) => item.taskId));
@@ -29,7 +29,7 @@ export function DocumentTasksSection({ documentId, projectId }: { documentId: st
       emptyText="이 문서와 관련된 작업을 연결하면 진행 상태를 여기서 볼 수 있습니다."
       linked={tasks.filter((task) => linkedIds.has(task.id)).map(toItem)}
       candidates={tasks.filter((task) => !linkedIds.has(task.id)).map(toItem)}
-      error={error}
+      error={error ?? taskError ?? null}
       onOpen={(taskId) => router.push(`/kanban?task=${taskId}`)}
       onLink={(taskId) => void link({ documentId, taskId })}
       onUnlink={(taskId) => void unlink({ documentId, taskId })}

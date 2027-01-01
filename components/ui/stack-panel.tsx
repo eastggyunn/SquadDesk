@@ -103,14 +103,16 @@ function Title({
   }, [scope, run, origin, direction, panel]);
 
   return (
-    <motion.span
-      ref={scope}
-      className="absolute inset-x-0 top-1/2 mx-auto w-fit max-w-[55%] -translate-y-1/2 truncate text-sm font-semibold text-zinc-100"
-      exit={{ opacity: 0, x: direction * -40, transition: { duration: 0.18, ease: EASE_OUT } }}
-      style={{ transformOrigin: "left center" }}
-    >
-      {text}
-    </motion.span>
+    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <motion.span
+        ref={scope}
+        className="w-fit max-w-[55%] truncate text-sm font-semibold text-zinc-100"
+        exit={{ opacity: 0, x: direction * -40, transition: { duration: 0.18, ease: EASE_OUT } }}
+        style={{ transformOrigin: "left center" }}
+      >
+        {text}
+      </motion.span>
+    </span>
   );
 }
 
@@ -323,7 +325,7 @@ export function StackPanel({ pages, root, className = "" }: StackPanelProps) {
         {under && pages[under] && (
           <motion.div
             key={`${under}-${stack.length - 1}`}
-            aria-hidden="true"
+            aria-hidden="true" inert
             className="pointer-events-none absolute inset-x-0 top-0"
             style={{ x: underX }}
           >
@@ -355,7 +357,7 @@ function Toggle({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`relative h-[22px] w-9 shrink-0 rounded-full transition-colors duration-200 ${on ? "bg-cyan-500" : "bg-zinc-700"}`}
+      className={`relative h-[22px] w-9 shrink-0 rounded-full transition-colors duration-200 ${on ? "bg-cyan-500" : "bg-[#717680]"}`}
     >
       <span
         // 강조색이 모노톤이라 켜진 트랙이 다크에선 흰색이다 — 손잡이를 바탕색으로 뒤집는다(Switch와 같다).

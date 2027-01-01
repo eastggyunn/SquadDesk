@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,6 +16,7 @@ import { HoverHighlight } from "./hover-highlight";
 interface ComboboxProps {
   /** 추천 목록. 입력한 글자가 들어간 항목만 보여준다. */
   suggestions: string[];
+  showAllOnOpen?: boolean;
   defaultValue?: string;
   /** <form>의 FormData로 그대로 제출되는 이름. */
   name?: string;
@@ -31,6 +33,7 @@ interface ComboboxProps {
  */
 export function Combobox({
   suggestions,
+  showAllOnOpen = false,
   defaultValue = "",
   name,
   id,
@@ -38,6 +41,7 @@ export function Combobox({
   placeholder,
   className = "",
 }: ComboboxProps) {
+  const [filtering, setFiltering] = useState(false);
   const [value, setValue] = useState(defaultValue);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -48,7 +52,8 @@ export function Combobox({
   const query = value.trim().toLowerCase();
   // 입력값과 똑같은 항목 하나만 남으면 더 고를 게 없으므로 목록을 보여주지 않는다.
   const matches = suggestions.filter((item) => item.toLowerCase().includes(query));
-  const visible = matches.length === 1 && matches[0].toLowerCase() === query ? [] : matches;
+  const exactMatch = matches.length === 1 && matches[0].toLowerCase() === query;
+  const visible = showAllOnOpen && !filtering ? suggestions : exactMatch ? [] : matches;
   const showList = isOpen && visible.length > 0;
 
   const { listRef, motionProps } = useFloatingList({
@@ -67,11 +72,12 @@ export function Combobox({
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     // 한글 조합 중(예: "인"을 치는 도중)에 누른 Enter·방향키는 글자 조합을 끝내는 용도라 무시한다.
-    if (event.nativeEvent.isComposing) return;
+    if (isImeComposing(event)) return;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
         if (!showList) {
+          setFiltering(false);
           setIsOpen(true);
           setActiveIndex(0);
         } else {
@@ -119,11 +125,12 @@ export function Combobox({
         aria-controls={showList ? listId : undefined}
         aria-activedescendant={showList && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         onChange={(event) => {
+          setFiltering(true);
           setValue(event.target.value);
           setIsOpen(true);
           setActiveIndex(-1);
         }}
-        onClick={() => setIsOpen(true)}
+        onClick={() => { setFiltering(false); setActiveIndex(-1); setIsOpen(true); }}
         onKeyDown={handleKeyDown}
         className={className}
       />

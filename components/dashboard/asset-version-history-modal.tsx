@@ -1,5 +1,6 @@
 "use client";
 
+import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
 import { useEffect, useState } from "react";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,7 +16,6 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import { formatRelativeTime } from "@/lib/format";
 import { primaryButtonSm } from "@/components/ui/button-styles";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 interface AssetVersionHistoryModalProps {
   open: boolean;
@@ -44,9 +44,8 @@ export function AssetVersionHistoryModal({
   onRestored,
   onCompare,
 }: AssetVersionHistoryModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>
         {open && (
           <AssetVersionHistoryModalContent
@@ -74,9 +73,11 @@ function AssetVersionHistoryModalContent({
   const [previewingEntry, setPreviewingEntry] = useState<AssetSyncHistoryEntry | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [restored, setRestored] = useState("");
+  const [pending, setPending] = useState<AssetSyncHistoryEntry | null>(null);
   async function restore(entry: AssetSyncHistoryEntry) {
     const file = entry.attachment;
-    if (!file || restoring || !window.confirm(file.name + " 버전을 최신으로 복원할까요? 기존 이력은 유지됩니다.")) return;
+    if (!file || restoring) return;
+    setPending(null);
     setRestoring(true);
     setDownloadError(null);
     setRestored("");
@@ -247,7 +248,7 @@ function AssetVersionHistoryModalContent({
                         )}
                         {index > 0 && entry.attachment && entries[0].attachment?.id !== entry.attachment.id && (
                           <button type="button" disabled={restoring} className="rounded p-1.5 text-xs text-cyan-400 disabled:opacity-50"
-                            onClick={() => void restore(entry)}>복원</button>
+                      onClick={() => setPending(entry)}>복원</button>
                         )}
                         {entry.attachment?.storagePath && (
                           <button
@@ -284,6 +285,10 @@ function AssetVersionHistoryModalContent({
         </div>
       </motion.div>
 
+      <DeleteConfirmModal open={!!pending} tone="neutral" confirmLabel="복원"
+        description={(pending?.attachment?.name ?? "선택한 파일") + " 버전을 최신으로 복원할까요?"}
+        helperText="기존 버전 이력은 유지됩니다."
+        onCancel={() => setPending(null)} onConfirm={() => { if (pending) void restore(pending); }} />
       <AttachmentPreviewModal
         open={previewingEntry !== null}
         fileName={previewingEntry?.attachment?.name ?? ""}

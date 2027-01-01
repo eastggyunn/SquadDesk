@@ -29,7 +29,7 @@ interface UseSupabaseChatMessagesResult {
   error: string | null;
   realtimeError: string | null;
   /** 채널/프로젝트/로그인 사용자 중 하나라도 없으면 아무 것도 하지 않고 null을 반환한다. */
-  sendMessage: (content: string, mentionedUserIds?: string[], threadId?: string) => Promise<ChatMessage | null>;
+  sendMessage: (content: string, mentionedUserIds?: string[], threadId?: string, requestId?: string) => Promise<ChatMessage | null>;
   /** 이전 전송이 아직 서버 응답을 기다리는 중이면 true — 호출부는 이 동안 새 전송을 막아야 한다. */
   isSending: boolean;
   retryRealtime: () => void;
@@ -228,6 +228,7 @@ export function useSupabaseChatMessages(
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "chat_messages" },
         (payload) => {
+          if (ignore) return;
           const deletedId = (payload.old as Partial<ChatMessageRow>).id;
           if (!deletedId) return;
           deletedIds.current.add(deletedId);
@@ -235,6 +236,8 @@ export function useSupabaseChatMessages(
         }
       )
       .subscribe((status) => {
+        if (ignore) return;
+        if (process.env.NODE_ENV === "development") performance.mark("chat-messages-" + status);
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           setRealtimeError("실시간 연결에 문제가 발생했습니다.");
         }
@@ -252,7 +255,7 @@ export function useSupabaseChatMessages(
     };
   }, [channelId, retryToken]);
 
-  async function sendMessage(content: string, mentionedUserIds: string[] = [], threadId?: string): Promise<ChatMessage | null> {
+  async function sendMessage(content: string, mentionedUserIds: string[] = [], threadId?: string, requestId?: string): Promise<ChatMessage | null> {
     if (!channelId || !projectId || !currentUserId) return null;
     if (isSendingRef.current) return null;
 
@@ -269,7 +272,8 @@ export function useSupabaseChatMessages(
         currentUserAssignee,
         content,
         mentionedUserIds,
-        threadId
+        threadId,
+        requestId
       );
       setMessages((prev) => mergeMessages([message], prev, deletedIds.current));
       return message;

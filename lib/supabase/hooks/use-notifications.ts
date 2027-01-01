@@ -8,7 +8,9 @@ import * as notificationsRepo from "@/lib/supabase/repositories/notifications";
 
 export type NotificationFilter = "all" | "unread";
 
+type Change = (rows: AppNotification[]) => AppNotification[];
 interface UseNotificationsResult {
+  error: string | null;
   notifications: AppNotification[];
   unreadCount: number;
   filter: NotificationFilter;
@@ -37,6 +39,12 @@ export function useNotifications(
   onArrive?: (notification: AppNotification) => void
 ): UseNotificationsResult {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Change[]>([]);
+  const reloading = useRef(false);
+  const rowsRef = useRef(notifications);
+  rowsRef.current = notifications;
+  const countVersion = useRef(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [hasMore, setHasMore] = useState(false);
@@ -49,17 +57,17 @@ export function useNotifications(
 
   const refreshUnreadCount = useCallback(() => {
     clearTimeout(refreshTimerRef.current);
+    const version = ++countVersion.current;
     refreshTimerRef.current = setTimeout(() => {
       notificationsRepo
         .countUnreadNotifications(getBrowserSupabaseClient(), userId)
-        .then(setUnreadCount)
+        .then(n => { if (version === countVersion.current) setUnreadCount(n); })
         .catch(() => {});
     }, COUNT_REFRESH_DELAY_MS);
   }, [userId]);
 
   const refresh = useCallback(() => {
-    setNotifications([]);
-    setHasMore(false);
+    setIsLoadingMore(false);
     setRefreshVersion(++refreshVersionRef.current);
     refreshUnreadCount();
   }, [refreshUnreadCount]);
@@ -70,31 +78,39 @@ export function useNotifications(
   }, [refresh]);
 
   const fetchPage = useCallback(
-    (before?: string) => {
-      const version = refreshVersionRef.current;
-      return notificationsRepo
-        .listNotifications(getBrowserSupabaseClient(), userId, { before, unreadOnly: filter === "unread" })
-        .then((rows) => {
-          if (version === refreshVersionRef.current) setHasMore(rows.length === notificationsRepo.NOTIFICATION_PAGE_SIZE);
-          return rows;
-        });
+    (before?: AppNotification) => {
+      return notificationsRepo.listNotifications(getBrowserSupabaseClient(), userId,
+        { before, unreadOnly: filter === "unread" });
     },
     [userId, filter]
   );
 
-  // 첫 페이지 — 필터를 바꾸면 다시 부른다.
+  // 기존 꼬리까지 다시 읽은 뒤 한 번에 교체한다. 실패하거나 더 최신 요청이 오면 기존 목록을 유지한다.
   useEffect(() => {
     let ignore = false;
-    fetchPage()
-      .then((rows) => {
-        if (!ignore) setNotifications(rows);
-      })
-      .catch(() => {
-        // 알림은 부가 기능이라 실패해도 화면을 막지 않는다 — 종 아이콘이 비어 보일 뿐이다.
-      });
-    return () => {
-      ignore = true;
-    };
+    reloading.current = true;
+    const version = refreshVersionRef.current;
+    const tail = rowsRef.current.at(-1);
+    async function reload() {
+      const next = new Map<string, AppNotification>();
+      let last: AppNotification | undefined;
+      let more: boolean;
+      do {
+        const page = await fetchPage(last);
+        if (ignore || version !== refreshVersionRef.current) return;
+        page.forEach(n => next.set(n.id, n));
+        last = page.at(-1);
+        more = page.length === notificationsRepo.NOTIFICATION_PAGE_SIZE;
+      } while (more && last && tail && (last.createdAt > tail.createdAt ||
+        (last.createdAt === tail.createdAt && last.id > tail.id)));
+      setNotifications([...next.values()]);
+      setHasMore(more);
+      setError(null);
+    }
+    void reload().catch(() => {
+      if (!ignore && version === refreshVersionRef.current) setError("알림을 불러오지 못했습니다.");
+    }).finally(() => { if (!ignore) reloading.current = false; });
+    return () => { ignore = true; };
   }, [fetchPage, refreshVersion]);
 
   useEffect(() => {
@@ -117,16 +133,19 @@ export function useNotifications(
             prev.some((item) => item.id === notification.id) ? prev : [notification, ...prev]
           );
           onArriveRef.current?.(notification);
+          if (reloading.current) refresh();
         } catch {
           // 다음 새로고침에서 알림함을 동기화한다.
         }
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: realtimeFilter }, (payload) => {
+        if (ignore) return;
         const row = payload.new as NotificationRow;
         setNotifications((prev) =>
           prev.map((item) => (item.id === row.id ? { ...item, isRead: row.read_at !== null } : item))
         );
-        refreshUnreadCount();
+        if (reloading.current) refresh();
+        else refreshUnreadCount();
       })
       .subscribe();
 
@@ -135,33 +154,36 @@ export function useNotifications(
       clearTimeout(refreshTimerRef.current);
       supabase.removeChannel(realtimeChannel);
     };
-  }, [userId, refreshUnreadCount]);
+  }, [userId, refreshUnreadCount, refresh]);
 
   const loadMore = useCallback(() => {
     const last = notifications[notifications.length - 1];
     if (!last || isLoadingMore) return;
-    const version = refreshVersionRef.current;
+    // 이전 페이지 추가를 누른 뒤 늦게 끝난 포커스 갱신이 그 페이지를 지우지 않게 한다.
+    const version = ++refreshVersionRef.current;
     setIsLoadingMore(true);
-    fetchPage(last.createdAt)
+    fetchPage(last)
       .then((rows) => {
         if (version !== refreshVersionRef.current) return;
+        setHasMore(rows.length === notificationsRepo.NOTIFICATION_PAGE_SIZE);
+        setError(null);
         setNotifications((prev) => [...prev, ...rows.filter((row) => !prev.some((item) => item.id === row.id))]);
       })
-      .catch(() => {})
-      .finally(() => setIsLoadingMore(false));
+      .catch(() => { if (version === refreshVersionRef.current) setError("이전 알림을 불러오지 못했습니다."); })
+      .finally(() => { if (version === refreshVersionRef.current) setIsLoadingMore(false); });
   }, [notifications, isLoadingMore, fetchPage]);
 
-  /**
-   * 화면에 먼저 반영하고(낙관적) 서버에 보낸다. 실패하면 다음 조회 때 서버 상태로 돌아올 뿐이다.
-   * 읽음 처리는 Realtime UPDATE가 개수를 다시 세지만, 삭제는 DELETE를 구독하지 않으므로 여기서 센다.
-   */
-  const mutate = useCallback(
-    (optimistic: (prev: AppNotification[]) => AppNotification[], request: Promise<void>) => {
-      setNotifications(optimistic);
-      request.catch(() => {}).finally(refreshUnreadCount);
-    },
-    [refreshUnreadCount]
-  );
+  // 조회 결과 위에 진행 중인 변경만 투영해 실패한 요청만 되돌린다.
+  const mutate = useCallback((change: Change, request: Promise<void>) => {
+    setPending(prev => [...prev, change]);
+    request.then(() => {
+      setNotifications(change);
+      refresh();
+    }, () => {
+      setError("변경 사항을 저장하지 못했습니다.");
+      refreshUnreadCount();
+    }).finally(() => setPending(prev => prev.filter(item => item !== change)));
+  }, [refresh, refreshUnreadCount]);
 
   const markRead = useCallback(
     (ids: string[]) => {
@@ -176,7 +198,6 @@ export function useNotifications(
   );
 
   const markAllRead = useCallback(() => {
-    setUnreadCount(0);
     mutate(
       (prev) => prev.map((item) => ({ ...item, isRead: true })),
       notificationsRepo.markAllNotificationsRead(getBrowserSupabaseClient(), userId)
@@ -202,11 +223,21 @@ export function useNotifications(
     );
   }, [mutate, userId]);
 
+  const projected = pending.reduce((rows, change) => change(rows), notifications);
+  const unread = projected.filter(row => !row.isRead);
+  const delta = notifications.filter(row => !row.isRead).length - unread.length;
   return {
-    notifications,
-    unreadCount,
+    error,
+    notifications: filter === "unread" ? unread : projected,
+    unreadCount: Math.max(0, unreadCount - delta),
     filter,
-    setFilter,
+    setFilter(next) {
+      if (next === filter) return;
+      setNotifications([]);
+      setHasMore(false);
+      setFilter(next);
+      refresh();
+    },
     hasMore,
     isLoadingMore,
     refresh,

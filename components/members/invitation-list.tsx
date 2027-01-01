@@ -39,7 +39,7 @@ export function InvitationList({ invitations, onRevoke }: InvitationListProps) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-zinc-100">{invitation.email}</p>
               <p className="truncate text-xs text-zinc-500">
-                {invitation.role} · {invitation.invited_by_name ?? "알 수 없음"} 초대 ·{" "}
+                {invitation.role === "owner" ? "소유자" : "멤버"} · {invitation.invited_by_name ?? "알 수 없음"} 초대 ·{" "}
                 {status === "accepted" && invitation.accepted_at
                   ? `${formatKoreanDate(invitation.accepted_at)} 수락`
                   : `${formatKoreanDate(invitation.expires_at)} 만료`}

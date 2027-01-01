@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { OVERLAY_EXIT, SPRING } from "@/lib/motion";
+import { SPRING } from "@/lib/motion";
 
 /** 스쳐 지나갈 때는 뜨지 않도록 첫 표시 전에 기다리는 시간. */
 const SHOW_DELAY_MS = 500;
@@ -87,9 +87,9 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
                       : { opacity: 1, x: 0, y: position.fromY, scale: 1 }
                   }
                   animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -4, scale: 0.96, transition: OVERLAY_EXIT }}
+                  exit={{ opacity: 0, transition: { duration: 0 } }}
                   transition={SPRING.popover}
-                  className="glass-dark origin-left whitespace-nowrap rounded-lg bg-rail px-2.5 py-1.5 text-xs font-medium text-rail-fg shadow-rail"
+                  className="glass-dark origin-left whitespace-nowrap rounded-lg bg-rail px-2.5 py-1.5 text-xs font-medium text-white shadow-rail"
                 >
                   {label}
                 </motion.div>

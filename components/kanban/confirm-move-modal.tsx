@@ -1,10 +1,11 @@
 "use client";
 
+import { useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
+import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { ModalPortal } from "@/components/ui/modal-portal";
 
 interface ConfirmMoveModalProps {
@@ -15,9 +16,8 @@ interface ConfirmMoveModalProps {
 }
 
 export function ConfirmMoveModal({ open, targetLabel, onCancel, onConfirm }: ConfirmMoveModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>
         {open && <ConfirmMoveModalContent targetLabel={targetLabel} onCancel={onCancel} onConfirm={onConfirm} />}
       </AnimatePresence>
@@ -30,6 +30,9 @@ function ConfirmMoveModalContent({
   onCancel,
   onConfirm,
 }: Omit<ConfirmMoveModalProps, "open">) {
+  const background = useRef<number | null>(null);
+  const outside = useRef(false);
+  useEscapeKey(onCancel);
   return (
     <>
       <motion.div
@@ -39,16 +42,29 @@ function ConfirmMoveModalContent({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={FADE}
-        onClick={onCancel}
       />
 
       <motion.div
         key="confirm-panel"
+        onPointerDown={(event) => {
+          outside.current = false;
+          background.current = event.target === event.currentTarget && event.button === 0 ? event.pointerId : null;
+        }}
+        onPointerCancel={() => { background.current = null; }}
+        onPointerUp={(event) => {
+          outside.current = background.current === event.pointerId && event.target === event.currentTarget;
+          background.current = null;
+        }}
+        onClick={(event) => {
+          if (outside.current && event.target === event.currentTarget) onCancel();
+          outside.current = false;
+        }}
         className="fixed inset-0 z-[60] flex items-center justify-center p-4"
         {...MODAL_MOTION}
       >
         <div
           role="alertdialog"
+          aria-label="작업 이동 확인"
           aria-modal="true"
           className="w-full max-w-xs rounded-xl border border-zinc-800 bg-zinc-900 p-5 text-center shadow-2xl"
         >

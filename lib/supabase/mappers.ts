@@ -70,6 +70,7 @@ export function mapTaskRowToTask(row: TaskRowWithRelations): Task {
 
 export interface BugRowWithRelations extends BugRow {
   reporter: DisplayUser | null;
+  assignee: DisplayUser | null;
   attachments: AttachmentRow[];
 }
 
@@ -82,6 +83,9 @@ export function mapBugRowToBug(row: BugRowWithRelations): Bug {
     location: row.location,
     reproductionSteps: row.reproduction_steps ?? "",
     consoleLog: row.console_log ?? undefined,
+    assigneeId: row.assignee_id ?? undefined,
+    assignee: row.assignee_id ? mapUserRowToAssignee(row.assignee, UNKNOWN_USER) : undefined,
+    reporterId: row.reporter_id ?? undefined,
     reporter: mapUserRowToAssignee(row.reporter, UNKNOWN_USER),
     status: row.status,
     createdAt: row.created_at.slice(0, 10),
@@ -123,7 +127,7 @@ export function mapTaskCommentRowToTaskComment(row: TaskCommentRow & { author: D
 }
 
 export function mapWorkDomainRowToWorkDomain(row: WorkDomainRow): WorkDomain {
-  return { id: row.id, label: row.label };
+  return { id: row.id, label: row.label, updatedAt: row.updated_at };
 }
 
 export function mapSprintRowToSprint(row: SprintRow): Sprint {

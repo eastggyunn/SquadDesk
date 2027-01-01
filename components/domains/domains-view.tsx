@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useWorkEditor } from "@/lib/hooks/use-work-editor";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import type { Task } from "@/lib/types";
 import { useTasksStore } from "@/lib/store/tasks-store";
@@ -67,13 +68,12 @@ export function DomainsView() {
     [supabaseMode, supabaseBugs.bugs, mockBugs]
   );
 
-  const [formState, setFormState] = useState<FormState | null>(null);
+  const { discardDialog, formState, setFormState, submit, isDeleteConfirmOpen, setIsDeleteConfirmOpen, deleting, deleteError } = useWorkEditor<FormState>();
   const handleSelectTask = useCallback((task: Task) => setFormState({ mode: "edit", task }), []);
   const handleAddTask = useCallback(
     (domainId: string) => setFormState({ mode: "create", defaultDomainId: domainId }),
     []
   );
-  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   // 업무 영역 삭제 확인은 작업 삭제 확인(isDeleteConfirmOpen)과 별도 상태로 다룬다.
   // id만 들고 있다가 렌더 시점에 find()로 이름을 구해, 모달이 열려 있는 동안 목록이 갱신돼도
   // 항상 최신 라벨을 보여준다(SyncedAssetsWidget의 pendingDeleteCategoryId와 동일한 관례).
@@ -84,11 +84,45 @@ export function DomainsView() {
     domains
   );
 
+  // 작업 편집창을 열 때 드래그 목록 전체의 DOM을 다시 계산하지 않는다.
+  const sortableDomains = useMemo(() => (
+    <Droppable droppableId="work-domains">
+      {(provided) => (
+        <div
+          ref={provided.innerRef}
+          {...provided.droppableProps}
+          className="grid w-full grid-cols-1 gap-4"
+        >
+          {domains.map((domain, index) => (
+            <Draggable key={domain.id} draggableId={domain.id} index={index}>
+              {(dragProvided, dragSnapshot) => (
+                <div
+                  ref={dragProvided.innerRef}
+                  {...dragProvided.draggableProps}
+                  className={dragSnapshot.isDragging ? "opacity-90" : ""}
+                >
+                  <DomainCard
+                    domain={domain}
+                    tasks={tasksByDomain.get(domain.id) ?? NO_TASKS}
+                    bugCountsByTask={bugCountsByTask}
+                    dragHandleProps={dragProvided.dragHandleProps}
+                    onRemoveDomain={setPendingDomainDeleteId}
+                    onSelectTask={handleSelectTask}
+                    onAddTask={handleAddTask}
+                  />
+                </div>
+              )}
+            </Draggable>
+          ))}
+          {provided.placeholder}
+        </div>
+      )}
+    </Droppable>
+  ), [domains, tasksByDomain, bugCountsByTask, handleSelectTask, handleAddTask]);
+
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
     supabaseMode,
     formState,
-    setFormState,
-    setIsDeleteConfirmOpen,
     supabaseSaveTask: supabaseTasks.saveTask,
     supabaseDeleteTask: supabaseTasks.deleteTask,
     mockAddTask,
@@ -130,12 +164,17 @@ export function DomainsView() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={DOMAINS_TITLE}
+        panelLabel="영역 목록" title={DOMAINS_TITLE}
         description={DOMAINS_DESCRIPTION}
         action={
           <AddDomainControl
-            onCreate={(label) => (supabaseMode ? supabaseDomains.addDomain(label) : mockAddDomain(label))}
-            isSubmitting={supabaseMode ? supabaseDomains.isAddingDomain : false}
+            names={domains.map(domain => domain.label)}
+            error={supabaseDomains.error}
+            onCreate={label => {
+              if (supabaseMode) return supabaseDomains.addDomain(label);
+              mockAddDomain(label);
+              return true;
+            }}
           />
         }
       />
@@ -167,38 +206,7 @@ export function DomainsView() {
         </div>
       ) : (
         <DragDropContext onDragEnd={handleDragEnd}>
-          <Droppable droppableId="work-domains">
-            {(provided) => (
-              <div
-                ref={provided.innerRef}
-                {...provided.droppableProps}
-                className="grid w-full grid-cols-1 gap-4"
-              >
-                {domains.map((domain, index) => (
-                  <Draggable key={domain.id} draggableId={domain.id} index={index}>
-                    {(dragProvided, dragSnapshot) => (
-                      <div
-                        ref={dragProvided.innerRef}
-                        {...dragProvided.draggableProps}
-                        className={dragSnapshot.isDragging ? "opacity-90" : ""}
-                      >
-                        <DomainCard
-                          domain={domain}
-                          tasks={tasksByDomain.get(domain.id) ?? NO_TASKS}
-                          bugCountsByTask={bugCountsByTask}
-                          dragHandleProps={dragProvided.dragHandleProps}
-                          onRemoveDomain={setPendingDomainDeleteId}
-                          onSelectTask={handleSelectTask}
-                          onAddTask={handleAddTask}
-                        />
-                      </div>
-                    )}
-                  </Draggable>
-                ))}
-                {provided.placeholder}
-              </div>
-            )}
-          </Droppable>
+          {sortableDomains}
         </DragDropContext>
       )}
 
@@ -233,14 +241,17 @@ export function DomainsView() {
         domains={supabaseMode ? domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}
         onClose={() => setFormState(null)}
-        onSubmit={handleFormSubmit}
+        onSubmit={(values) => submit(() => handleFormSubmit(values))}
         onRequestDelete={formState?.mode === "edit" ? () => setIsDeleteConfirmOpen(true) : undefined}
       />
 
+      <DeleteConfirmModal {...discardDialog} />
       <DeleteConfirmModal
         open={isDeleteConfirmOpen}
         onCancel={() => setIsDeleteConfirmOpen(false)}
-        onConfirm={handleDeleteConfirmed}
+        isConfirming={deleting}
+        error={deleteError}
+        onConfirm={() => void submit(handleDeleteConfirmed, true)}
       />
 
       <DeleteConfirmModal

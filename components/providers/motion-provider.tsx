@@ -1,10 +1,14 @@
 "use client";
 
 import { MotionConfig, MotionGlobalConfig } from "framer-motion";
-import { useLayoutEffect, type ReactNode } from "react";
-import { observeSystemMotion } from "@/lib/hooks/use-glass";
+import { useInsertionEffect, useLayoutEffect, type ReactNode } from "react";
+import { observeSystemMotion, useFullMotion } from "@/lib/hooks/use-glass";
 
 export function MotionProvider({ children }: { children: ReactNode }) {
+  const { isEnabled } = useFullMotion();
+  useInsertionEffect(() => {
+    MotionGlobalConfig.skipAnimations = document.documentElement.dataset.motion === "off";
+  }, [isEnabled]);
   useLayoutEffect(() => {
     const sync = () => {
       const disabled = document.documentElement.dataset.motion === "off";
@@ -27,5 +31,5 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return <MotionConfig reducedMotion={isEnabled ? "never" : "always"}>{children}</MotionConfig>;
 }

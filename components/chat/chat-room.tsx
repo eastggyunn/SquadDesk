@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { findMessages } from "@/lib/supabase/repositories/chat";
 import { useRouter } from "next/navigation";
@@ -15,28 +16,35 @@ import {
   type KeyboardEvent,
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, AtSign, ChevronDown, Hash, PanelRight, Paperclip, Plus, Send, X } from "lucide-react";
+import { AlertTriangle, AtSign, ChevronDown, Hash, PanelRight, Paperclip, Send, X } from "lucide-react";
+import { SlideOverPanel } from "@/components/ui/slide-over-panel";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { formatChatTimestamp } from "@/lib/format";
 import { AttachmentIcon, inferAttachmentKind } from "@/components/kanban/attachment-icon";
-import { useAttachmentUploadState } from "@/lib/hooks/use-attachment-upload-state";
+import { useChatStore } from "@/lib/store/chat-store";
+import { editDraft, finishSend, getDraft, subscribeDraft } from "@/lib/chat-composer";
+import { useSyncExternalStore } from "react";
+import { validateAttachmentFile } from "@/lib/supabase/repositories/attachments";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { useSupabaseChatMessages } from "@/lib/supabase/hooks/use-supabase-chat-messages";
-import { useChatAttachmentUploads, type FileToSend } from "@/lib/supabase/hooks/use-chat-attachment-uploads";
+import { useChatAttachmentUploads } from "@/lib/supabase/hooks/use-chat-attachment-uploads";
 import type { ProjectMemberOption } from "@/lib/supabase/repositories/project-members";
 import { useChatPresence } from "@/lib/supabase/hooks/use-chat-presence";
-import { FADE, SPRING } from "@/lib/motion";
+import { FADE } from "@/lib/motion";
 import { useMobileNavStore } from "@/lib/store/mobile-nav-store";
 import { MessageRow } from "./message-row";
 import { ChannelInfoPanel } from "./channel-info-panel";
 import { EmojiPopover } from "./emoji-popover";
-import { extractMentionedIds, MOCK_MENTION_MEMBERS, MOCK_TEAM_MEMBERS, type MentionMember } from "./mention-popover";
+import { extractMentionedIds, moveMentions, MOCK_MENTION_MEMBERS, MOCK_TEAM_MEMBERS, type MentionMember } from "./mention-popover";
 import { MentionTextarea, type MentionTextareaHandle } from "./mention-textarea";
 
 interface ChatRoomProps {
   channelName: string;
+  isInfoOpen: boolean;
+  setIsInfoOpen: (open: boolean) => void;
   sourceChannelId: string;
   sourceMessageId?: string;
+  initialThread?: string;
   initialMessages: ChatMessage[];
   /** true면 Supabase 실데이터 + Realtime 모드, false면 기존 목업 동작을 그대로 유지한다. */
   supabaseMode: boolean;
@@ -45,6 +53,7 @@ interface ChatRoomProps {
   /** Supabase 모드에서 ChatWorkspace가 내려주는 활성 프로젝트의 실제 멤버 목록. */
   projectMembers: ProjectMemberOption[];
   projectMembersLoading: boolean;
+  membersError?: string;
 }
 
 /** 데모 모드의 접속 표시 — 실시간 접속 정보가 없어 앞의 세 명을 접속 중으로 둔다. */
@@ -58,14 +67,18 @@ function toAttachment(file: File): Attachment {
 
 export function ChatRoom({
   channelName,
+  isInfoOpen,
+  setIsInfoOpen,
   sourceChannelId,
   sourceMessageId,
+  initialThread,
   initialMessages,
   supabaseMode,
   channelId,
   projectId,
   projectMembers,
   projectMembersLoading,
+  membersError,
 }: ChatRoomProps) {
   const currentUser = useCurrentUser();
   const router = useRouter();
@@ -88,11 +101,11 @@ export function ChatRoom({
   const supabaseChat = useSupabaseChatMessages(channelId, projectId, currentUser.id, currentUser.assignee);
   const uploads = useChatAttachmentUploads(channelId, projectId, currentUser.id, supabaseChat.messages);
 
-  const [mockMessages, setMockMessages] = useState<ChatMessage[]>(initialMessages);
+  const mockMessages = useChatStore(state => state.messages[sourceChannelId]) ?? initialMessages;
   const messages = supabaseMode ? supabaseChat.messages : mockMessages;
 
   const [search, setSearch] = useState("");
-  const [thread, setThread] = useState<string | null>(null);
+  const [thread, setThread] = useState<string | null>(initialThread ?? null);
   const [limit, setLimit] = useState(50);
   const [result, setResult] = useState<{ messages: ChatMessage[]; more: boolean; total: number }>();
   const [searchError, setSearchError] = useState(false);
@@ -125,7 +138,7 @@ export function ChatRoom({
     if (!sourceMessageId) return;
     const unavailable = "원본 메시지를 찾을 수 없습니다.";
     if (!supabaseMode) {
-      const row = initialMessages.find(m => m.id === sourceMessageId);
+      const row = mockMessages.find(m => m.id === sourceMessageId);
       setOriginal(row ? row.content || "첨부 메시지" : unavailable);
       return;
     }
@@ -137,10 +150,26 @@ export function ChatRoom({
         if (active) setOriginal(data ? data.content || "첨부 메시지" : unavailable);
       });
     return () => { active = false; };
-  }, [sourceMessageId, initialMessages, supabaseMode, channelId, projectId]);
+  }, [sourceMessageId, mockMessages, supabaseMode, channelId, projectId]);
 
-  const [draft, setDraft] = useState("");
-  const [isInfoOpen, setIsInfoOpen] = useState(true);
+  const composerKey = JSON.stringify([currentUser.id, projectId, sourceChannelId, thread]);
+  const composer = useSyncExternalStore(subscribeDraft, () => getDraft(composerKey), () => getDraft(composerKey));
+  const draft = composer.text;
+  const composerAttachments = composer.files.map(item => item.attachment);
+  const infoButton = useRef<HTMLButtonElement>(null);
+  const [compactInfo, setCompactInfo] = useState(false);
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1280px)");
+    function update() {
+      setWide(query.matches);
+      if (query.matches) setCompactInfo(false);
+    }
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const showingInfo = wide ? isInfoOpen : compactInfo;
   const presence = useChatPresence(
     supabaseMode ? projectId : null,
     channelId,
@@ -161,26 +190,13 @@ export function ChatRoom({
     return () => clearTimeout(timer);
   }, [draft, setTyping]);
   // 목업 모드의 전송 전 첨부 목록. Supabase 모드는 같은 목적을 useAttachmentUploadState
-  // (task/bug 폼과 동일한 훅)로 처리한다 — 파일 선택·검증·재시도용 File 보관 로직을
-  // 새로 만들지 않고 그대로 재사용한다.
-  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const attachmentUpload = useAttachmentUploadState([]);
-  const composerAttachments = supabaseMode ? attachmentUpload.attachments : pendingAttachments;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const messageListRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<MentionTextareaHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // sendMessage 호출 시점의 draft/첨부와, 응답이 돌아온 시점의 "현재" draft/첨부를
-  // 비교하기 위한 ref. 클로저로 캡처된 draft는 await 도중 사용자가 새로 입력해도
-  // 갱신되지 않으므로, 최신 값을 읽으려면 렌더마다 갱신되는 ref가 필요하다.
-  const draftRef = useRef(draft);
-  const composerAttachmentsRef = useRef(composerAttachments);
   // 같은 렌더 틱에서 연타된 두 번째 호출도 setState 반영 전에 즉시 걸러내기 위한 동기 가드.
   const sendGuardRef = useRef(false);
-
-  draftRef.current = draft;
-  composerAttachmentsRef.current = composerAttachments;
 
   // 처음 불러온 기록에 있던 메시지 id — 이 밖의 메시지만 "새로 온" 것으로 보고 말풍선을 움직인다.
   // ChatRoom은 채널마다 key로 새로 만들어지므로 채널을 바꾸면 다시 채워진다.
@@ -226,70 +242,44 @@ export function ChatRoom({
   }
 
   async function sendMessage() {
+    if (composer.missing?.length) return;
     const content = draft.trim();
     if (thread && (searchError || !shown.length)) return;
     if (!content && composerAttachments.length === 0) return;
     if (sendGuardRef.current) return;
     if (query) setSearch("");
 
-    const draftSnapshot = draft;
-    const attachmentsSnapshot = composerAttachments;
 
     sendGuardRef.current = true;
     isPinnedRef.current = true;
     setIsSubmitting(true);
     try {
       if (supabaseMode) {
-        const filesToSend: FileToSend[] = [];
-        for (const attachment of attachmentUpload.attachments) {
-          const file = attachmentUpload.pendingFiles.get(attachment.id);
-          if (file) filesToSend.push({ attachment, file });
+        const message = await supabaseChat.sendMessage(content, extractMentionedIds(draft, composer.mentions),
+          thread ?? undefined, composer.requestId);
+        // 전송 실패 — 오류는 훅이 이미 세팅했다. draft/첨부를 지우지 않아 재시도할 수 있게 한다.
+        if (!message) {
+          if (getDraft(composerKey).requestId === composer.requestId) editDraft(composerKey, { error: "보내지 못한 메시지가 저장 복구함에 있습니다." });
+          return;
         }
 
-        const message = await supabaseChat.sendMessage(content, extractMentionedIds(content, mentionMembers), thread ?? undefined);
-        // 전송 실패 — 오류는 훅이 이미 세팅했다. draft/첨부를 지우지 않아 재시도할 수 있게 한다.
-        if (!message) return;
-
-        clearComposerAfterSend(draftSnapshot, attachmentsSnapshot, attachmentUpload.setAttachments);
-        await uploads.uploadFiles(message.id, filesToSend);
+        finishSend(composerKey, composer);
+        await uploads.uploadFiles(message.id, composer.files);
         return;
       }
 
-      setMockMessages((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          author: currentUser.assignee,
-          threadId: thread ?? undefined,
-          content,
-          timestamp: formatChatTimestamp(new Date()),
-          attachments: pendingAttachments.length > 0 ? pendingAttachments : undefined,
-        },
-      ]);
-      clearComposerAfterSend(draftSnapshot, attachmentsSnapshot, setPendingAttachments);
+      useChatStore.getState().appendMessage(sourceChannelId, {
+        id: composer.requestId,
+        author: currentUser.assignee,
+        threadId: thread ?? undefined,
+        content,
+        timestamp: formatChatTimestamp(new Date()),
+        attachments: composerAttachments.length ? composerAttachments : undefined,
+      }, initialMessages);
+      finishSend(composerKey, composer);
     } finally {
       sendGuardRef.current = false;
       setIsSubmitting(false);
-    }
-  }
-
-  /**
-   * 전송 성공 후 draft/첨부를 비운다. 단, 전송 중 사용자가 이미 새 내용을 입력했다면
-   * (draftRef/composerAttachmentsRef가 스냅샷과 달라졌다면) 그 값을 보존한다 — 첨부는
-   * 스냅샷에 없던 항목만 남기고 방금 보낸 것만 제거한다.
-   */
-  function clearComposerAfterSend(
-    draftSnapshot: string,
-    attachmentsSnapshot: Attachment[],
-    setAttachments: (next: Attachment[]) => void
-  ) {
-    if (draftRef.current === draftSnapshot) setDraft("");
-
-    if (composerAttachmentsRef.current === attachmentsSnapshot) {
-      setAttachments([]);
-    } else {
-      const sentIds = new Set(attachmentsSnapshot.map((attachment) => attachment.id));
-      setAttachments(composerAttachmentsRef.current.filter((attachment) => !sentIds.has(attachment.id)));
     }
   }
 
@@ -302,25 +292,21 @@ export function ChatRoom({
     if (event.key !== "Enter" || event.shiftKey) return;
     // 한글/일본어 등 IME 조합 중 확정용 Enter는 조합만 확정하고 전송하지 않는다.
     // isComposing이 브라우저마다 일관되지 않을 수 있어 legacy keyCode 229도 함께 확인한다.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isImeComposing(event)) return;
     event.preventDefault();
     sendMessage();
   }
 
   function addFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
-    const newAttachments = files.map(toAttachment);
-
-    if (supabaseMode) {
-      attachmentUpload.setAttachments([...attachmentUpload.attachments, ...newAttachments]);
-      attachmentUpload.handleFilesAdded(
-        newAttachments.map((attachment, index) => ({ attachment, file: files[index] }))
-      );
-      return;
+    const files = [...getDraft(composerKey).files];
+    let error: string | undefined;
+    for (const file of Array.from(fileList)) {
+      const issue = supabaseMode ? validateAttachmentFile(file) : null;
+      if (issue) error = issue;
+      else files.push({ attachment: toAttachment(file), file });
     }
-
-    setPendingAttachments((prev) => [...prev, ...newAttachments]);
+    editDraft(composerKey, { files: files.length === composer.files.length ? composer.files : files, error });
   }
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
@@ -329,11 +315,7 @@ export function ChatRoom({
   }
 
   function removeComposerAttachment(id: string) {
-    if (supabaseMode) {
-      attachmentUpload.setAttachments(attachmentUpload.attachments.filter((attachment) => attachment.id !== id));
-      return;
-    }
-    setPendingAttachments((prev) => prev.filter((attachment) => attachment.id !== id));
+    editDraft(composerKey, { files: composer.files.filter(item => item.attachment.id !== id), error: undefined });
   }
 
   return (
@@ -352,9 +334,9 @@ export function ChatRoom({
           <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500" />
         </button>
         <Hash className="h-4 w-4 text-zinc-500 max-md:hidden" />
-        <h1 className="flex-1 text-sm font-medium text-zinc-50 max-md:hidden">{channelName}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-50 max-md:hidden">{channelName}</h1>
         {!thread && <input type="search" aria-label="채널 메시지 검색" placeholder="채널 메시지 검색"
-          className="w-40 rounded-lg border border-zinc-700 bg-zinc-950/50 px-3 py-2 text-sm md:w-52"
+          className="min-w-0 w-[42%] rounded-lg border border-zinc-700 bg-zinc-950/50 px-3 py-2 text-sm md:w-52"
           value={search} maxLength={120} onChange={event => {
             const value = event.target.value;
             setSearch(value);
@@ -367,17 +349,20 @@ export function ChatRoom({
           }} />}
         <button
           type="button"
-          onClick={() => setIsInfoOpen((open) => !open)}
-          aria-pressed={isInfoOpen}
-          title={isInfoOpen ? "채널 정보 닫기" : "채널 정보 열기"}
-          className={`hidden rounded-full p-1.5 transition-[transform,background-color,color] duration-150 motion-control-press xl:inline-flex ${
-            isInfoOpen ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+          ref={infoButton}
+          onClick={() => wide ? setIsInfoOpen(!isInfoOpen) : setCompactInfo(!compactInfo)}
+          aria-expanded={showingInfo}
+          aria-label={showingInfo ? "채널 정보 닫기" : "채널 정보 열기"}
+          title={showingInfo ? "채널 정보 닫기" : "채널 정보 열기"}
+          className={`inline-flex shrink-0 items-center justify-center rounded-full p-2.5 transition-[transform,background-color,color] duration-150 motion-control-press ${
+            showingInfo ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
           }`}
         >
           <PanelRight className="h-4 w-4" />
         </button>
       </div>
 
+      {membersError && <p role="alert" className="mx-4 text-xs text-rose-400">{membersError}</p>}
       {supabaseMode && supabaseChat.error && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
           <span>{supabaseChat.error}</span>
@@ -514,6 +499,7 @@ export function ChatRoom({
           {typingNames.length > 0 && (
             <motion.p
               key="typing"
+              role="status"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -529,6 +515,11 @@ export function ChatRoom({
 
       <form onSubmit={handleSubmit} className="px-3 pb-3 md:px-4 md:pb-4">
         <div className="rounded-[22px] border border-zinc-800 bg-zinc-950/70 transition-colors focus-within:border-zinc-600">
+          {Boolean(composer.missing?.length) && (
+            <p role="status" className="mb-2 text-sm text-amber-400">
+              원본 파일 {composer.missing?.length}개를 <a className="underline" href="/recovery">저장 복구함</a>에서 다시 선택해 주세요.
+            </p>
+          )}
           {composerAttachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-4 pb-2 pt-3">
               {composerAttachments.map((attachment) => (
@@ -540,6 +531,7 @@ export function ChatRoom({
                   <span className="max-w-[160px] truncate">{attachment.name}</span>
                   <button
                     type="button"
+                    aria-label={attachment.name + " 첨부 취소"}
                     onClick={() => removeComposerAttachment(attachment.id)}
                     className="rounded p-0.5 text-zinc-500 transition-colors hover:text-red-400"
                   >
@@ -550,16 +542,19 @@ export function ChatRoom({
             </div>
           )}
 
-          {supabaseMode && attachmentUpload.uploadError && (
+          {supabaseMode && composer.error && (
             <p className="border-b border-zinc-800 px-3 pb-2 pt-3 text-xs text-red-400">
-              {attachmentUpload.uploadError}
+              {composer.error}
             </p>
           )}
 
           <MentionTextarea
             ref={composerRef}
             value={draft}
-            onChange={setDraft}
+            key={composerKey}
+            onChange={(text, picked) => editDraft(composerKey, {
+              text, mentions: moveMentions(draft, text, composer.mentions, picked),
+            })}
             onKeyDown={handleKeyDown}
             members={mentionMembers}
             isLoading={projectMembersLoading}
@@ -577,17 +572,14 @@ export function ChatRoom({
 
           <div className="flex items-center justify-between px-2 pb-2">
             <div className="flex items-center gap-0.5">
-              {[Plus, Paperclip].map((AttachIcon, index) => (
                 <button
-                  key={index}
                   type="button"
-                  title="파일 첨부"
+                  title="파일 첨부" aria-label="파일 첨부"
                   onClick={() => fileInputRef.current?.click()}
                   className="rounded-full p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                 >
-                  <AttachIcon className="h-4 w-4" />
+                  <Paperclip className="h-4 w-4" />
                 </button>
-              ))}
               <EmojiPopover onSelect={(emoji) => composerRef.current?.insert(emoji)} />
               <button
                 type="button"
@@ -600,8 +592,8 @@ export function ChatRoom({
             </div>
 
             <button
-              type="submit"
-              disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting || Boolean(thread && (searchError || !shown.length))}
+                type="submit" aria-label="메시지 보내기"
+              disabled={(!draft.trim() && composerAttachments.length === 0) || isSubmitting || Boolean(composer.missing?.length) || Boolean(thread && (searchError || !shown.length))}
               aria-busy={isSubmitting}
               className="flex items-center justify-center rounded-full bg-zinc-100 p-2 text-zinc-950 transition-[transform,opacity] duration-150 hover:opacity-90 motion-control-press disabled:cursor-not-allowed disabled:opacity-30"
             >
@@ -612,26 +604,26 @@ export function ChatRoom({
       </form>
     </div>
 
-    <AnimatePresence initial={false}>
-      {isInfoOpen && (
-        <motion.aside
-          key="channel-info"
-          initial={{ width: 0 }}
-          animate={{ width: 272 }}
-          exit={{ width: 0 }}
-          transition={SPRING.collapse}
-          className="hidden shrink-0 overflow-hidden border-l border-zinc-800/60 xl:block"
-        >
-          <ChannelInfoPanel
-            channelName={channelName}
-            members={mentionMembers}
-            onlineIds={onlineIds}
-            messages={messages}
-            onClose={() => setIsInfoOpen(false)}
-          />
-        </motion.aside>
+      <SlideOverPanel open={!wide && compactInfo} onClose={() => setCompactInfo(false)}
+        ariaLabel="채널 정보" widthClassName="max-w-[420px]">
+        <ChannelInfoPanel channelName={channelName} members={mentionMembers}
+          onlineIds={onlineIds} messages={messages} onClose={() => setCompactInfo(false)} />
+      </SlideOverPanel>
+      {wide && (
+        // 바깥 칸과 본문이 같은 프레임에 폭을 나눠 갖고, 안쪽 내용은 고정 폭으로 유지한다.
+        <aside aria-label="채널 정보" inert={!isInfoOpen} aria-hidden={!isInfoOpen}
+          className={`hidden min-w-0 shrink-0 overflow-hidden transition-[flex-basis,opacity] duration-300 ease-[var(--ease-ui)] xl:block ${
+            isInfoOpen ? "basis-[272px] opacity-100" : "basis-0 opacity-0"
+          }`}>
+          <div className="h-full w-[272px] border-l border-zinc-800/60">
+            <ChannelInfoPanel channelName={channelName} members={mentionMembers} onlineIds={onlineIds}
+              messages={messages} onClose={() => {
+                setIsInfoOpen(false);
+                infoButton.current?.focus({ preventScroll: true });
+              }} />
+          </div>
+        </aside>
       )}
-    </AnimatePresence>
     </div>
   );
 }

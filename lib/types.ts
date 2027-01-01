@@ -89,6 +89,9 @@ export interface Bug {
   location: string;
   reproductionSteps: string;
   consoleLog?: string;
+  assignee?: Assignee;
+  assigneeId?: string;
+  reporterId?: string;
   reporter: Assignee;
   status: BugStatus;
   createdAt: string;

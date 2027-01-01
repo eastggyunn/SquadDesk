@@ -17,7 +17,6 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
 
 export const NOTIFICATION_KINDS = Object.keys(NOTIFICATION_KIND_LABELS) as NotificationKind[];
 
-// 메일 요약 행에는 빌드 정보가 없어 buildName은 선택 값이다(없으면 "빌드"로 쓴다).
 type DescribableNotification = Pick<
   AppNotification,
   "kind" | "actorName" | "taskTitle" | "bugTitle" | "channelName" | "detail"

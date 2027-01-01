@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getBrowserSupabaseClient } from "@/lib/supabase/client";
+import { withAbortSignal } from "@/lib/supabase/abortable-client";
 import { countOpenBugs } from "@/lib/supabase/repositories/bugs";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useBugsStore } from "@/lib/store/bugs-store";
@@ -21,25 +22,21 @@ export function useOpenBugCount(): number {
   const mockCount = useBugsStore(
     (state) => state.bugs.filter((bug) => bug.status === "Open" || bug.status === "In Progress").length
   );
-  const [remoteCount, setRemoteCount] = useState(0);
+  const [remote, setRemote] = useState<{ projectId: string; count: number }>();
 
   useEffect(() => {
-    if (!supabaseMode || !projectId) {
-      setRemoteCount(0);
-      return;
-    }
-    let cancelled = false;
-    countOpenBugs(getBrowserSupabaseClient(), projectId)
-      .then((count) => {
-        if (!cancelled) setRemoteCount(count);
+    if (!supabaseMode || !projectId) return;
+    const controller = new AbortController();
+    countOpenBugs(withAbortSignal(getBrowserSupabaseClient(), controller.signal), projectId)
+      .then(count => {
+        if (!controller.signal.aborted) setRemote({ projectId, count });
       })
       .catch(() => {
-        // 뱃지는 보조 정보라 실패하면 조용히 이전 값을 유지한다.
+        if (!controller.signal.aborted) setRemote(undefined);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [supabaseMode, projectId, pathname]);
 
-  return supabaseMode ? remoteCount : mockCount;
+  if (!supabaseMode) return mockCount;
+  return remote?.projectId === projectId ? remote.count : 0;
 }

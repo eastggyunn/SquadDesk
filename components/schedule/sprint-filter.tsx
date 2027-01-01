@@ -1,6 +1,5 @@
 "use client";
 
-import { useId } from "react";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { segmentedGroup, segmentedItem, toggleChip } from "@/components/ui/button-styles";
 import type { ScheduleGroup } from "./schedule-groups";
@@ -24,21 +23,21 @@ interface SprintFilterProps {
 
 /** 일정 화면에 보일 스프린트를 고른다 — 전체 / 진행 중 / 직접 고르기(스프린트 칩). */
 export function SprintFilter({ mode, onChangeMode, groups, pickedKeys, onTogglePicked }: SprintFilterProps) {
-  const indicatorId = useId();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className={segmentedGroup}>
+        <SegmentedIndicator value={mode} />
         {MODE_OPTIONS.map((option) => (
           <button
             key={option.value}
             type="button"
+            aria-pressed={mode === option.value}
             onClick={() => onChangeMode(option.value)}
             className={`relative ${segmentedItem} border-transparent ${
               mode === option.value ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            {mode === option.value && <SegmentedIndicator layoutId={indicatorId} />}
             <span className="relative">{option.label}</span>
           </button>
         ))}

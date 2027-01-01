@@ -68,10 +68,11 @@ export function useSupabaseDocumentTaskLinks(projectId: string | null, userId: s
   }
 
   async function unlink(target: DocumentTaskLink) {
+    if (!projectId) return;
     setError(null);
     commit((prev) => prev.filter((item) => !sameLink(item, target)));
     try {
-      await documentsRepo.unlinkDocumentTask(getBrowserSupabaseClient(), target);
+      await documentsRepo.unlinkDocumentTask(getBrowserSupabaseClient(), projectId, target);
     } catch {
       setError("문서 연결을 해제하지 못했습니다.");
       await refetch();

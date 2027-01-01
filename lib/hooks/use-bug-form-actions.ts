@@ -1,4 +1,8 @@
 import { useRef } from "react";
+import { useCurrentUser } from "@/components/providers/current-user-provider";
+import { useActiveProject } from "@/lib/supabase/use-active-project";
+import { savedTarget, trackSave } from "@/lib/recovery/work";
+import type { WorkEntry } from "@/lib/recovery/store";
 import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { Assignee, Bug } from "@/lib/types";
 import type { BugDraft } from "@/lib/store/bugs-store";
@@ -6,6 +10,7 @@ import type { BugFormValues } from "@/components/bugs/bug-form-drawer";
 import type { BugWriteInput } from "@/lib/supabase/repositories/bugs";
 
 interface BugFormState {
+  recovery?: WorkEntry;
   mode: "create" | "edit";
   bug?: Bug;
 }
@@ -13,11 +18,9 @@ interface BugFormState {
 interface UseBugFormActionsArgs<T extends BugFormState> {
   supabaseMode: boolean;
   formState: T | null;
-  setFormState: (state: T | null) => void;
-  setIsDeleteConfirmOpen: (open: boolean) => void;
   currentUserAssignee: Assignee;
   supabaseSaveBug: (input: BugWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  supabaseDeleteBug: (bugId: string, updatedAt?: string) => void;
+  supabaseDeleteBug: (bugId: string, updatedAt?: string) => Promise<void>;
   mockAddBug: (draft: BugDraft, reporter: Assignee) => void;
   mockUpdateBug: (bugId: string, draft: BugDraft) => void;
   mockDeleteBug: (bugId: string) => void;
@@ -31,8 +34,6 @@ interface UseBugFormActionsArgs<T extends BugFormState> {
 export function useBugFormActions<T extends BugFormState>({
   supabaseMode,
   formState,
-  setFormState,
-  setIsDeleteConfirmOpen,
   currentUserAssignee,
   supabaseSaveBug,
   supabaseDeleteBug,
@@ -41,12 +42,15 @@ export function useBugFormActions<T extends BugFormState>({
   mockDeleteBug,
 }: UseBugFormActionsArgs<T>) {
   const savedRecords = useRef(new WeakMap<T, SavedAttachmentTarget>());
+  const { id: user } = useCurrentUser();
+  const { activeProject } = useActiveProject();
 
   async function handleFormSubmit(values: BugFormValues) {
     if (supabaseMode) {
       const input: BugWriteInput = {
         title: values.title,
         severity: values.severity,
+        assigneeId: values.assigneeId,
         location: values.location,
         status: values.status,
         reproductionSteps: values.reproductionSteps,
@@ -57,14 +61,20 @@ export function useBugFormActions<T extends BugFormState>({
         attachments: values.attachments,
       };
       if (!formState) return;
-      const saved = savedRecords.current.get(formState) ?? {
-        id: formState.bug?.id,
-        updatedAt: formState.bug?.updatedAt,
-        knownAttachments: new Set(formState.bug?.attachments?.map((attachment) => attachment.id)),
-      };
+      const saved = savedRecords.current.get(formState) ?? savedTarget(formState.bug, formState.recovery);
       savedRecords.current.set(formState, saved);
-      await supabaseSaveBug(input, values.pendingFiles, saved);
-      setFormState(null);
+      const recovery = trackSave(user, activeProject?.id, saved, { kind: "bug", input }, values.pendingFiles);
+      try {
+        await supabaseSaveBug(input, values.pendingFiles, saved);
+        recovery.success();
+      } catch (error) {
+        recovery.failed();
+        if (saved.body && saved.id) {
+          const detail = error instanceof Error ? error.message : "첨부 상태를 확인해 주세요.";
+          throw new Error("저장된 본문이 있습니다. 변경 사항과 첨부를 확인하고 다시 시도해 주세요. " + detail);
+        }
+        throw error;
+      }
       return;
     }
 
@@ -73,16 +83,12 @@ export function useBugFormActions<T extends BugFormState>({
     } else {
       mockAddBug(values, currentUserAssignee);
     }
-
-    setFormState(null);
   }
 
-  function handleDeleteConfirmed() {
+  async function handleDeleteConfirmed() {
     if (!formState?.bug) return;
-    if (supabaseMode) supabaseDeleteBug(formState.bug.id, savedRecords.current.get(formState)?.updatedAt ?? formState.bug.updatedAt);
+    if (supabaseMode) await supabaseDeleteBug(formState.bug.id, savedRecords.current.get(formState)?.updatedAt ?? formState.bug.updatedAt);
     else mockDeleteBug(formState.bug.id);
-    setIsDeleteConfirmOpen(false);
-    setFormState(null);
   }
 
   return { handleFormSubmit, handleDeleteConfirmed };

@@ -31,7 +31,6 @@ export const RAIL_ICON_HOVER = { on: { y: -1, scale: 1.08 }, off: { y: 0, scale:
 
 export const COMMAND_SPRING = {
   press: { stiffness: 520, damping: 34, mass: 0.6 },
-  open: { type: "spring", stiffness: 300, damping: 28, mass: 1 },
   swap: { duration: 0.22, ease: EASE_UI },
 } as const;
 
@@ -59,7 +58,7 @@ export function dropdownRow(index: number) {
   return {
     initial: { opacity: 0, y: -4 },
     animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.28, delay: 0.019 + index * 0.022, ease: [0.2, 0.72, 0.25, 1] },
+    transition: { duration: 0.28, delay: 0.019 + Math.min(index, 6) * 0.022, ease: [0.2, 0.72, 0.25, 1] },
   } as const;
 }
 
@@ -102,25 +101,24 @@ export const STACK_SPRING = {
 } as const satisfies Record<string, Transition>;
 export const STACK_PARALLAX = 0.3;
 
-export const LIST_MOTION = { duration: 0.215, ease: [0.22, 0.77, 0.26, 1] } as const;
+export const LIST_MOTION = {
+  layout: { duration: 0.35, ease: [0.27, 0.08, 0.22, 1] },
+  opacity: { duration: 0.15, ease: EASE_UI },
+} as const;
 export const MONTH_MOTION = { duration: 0.21, ease: [0.2, 0.75, 0.3, 1] } as const;
 
 export const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const tween = (from: number, to: number, t: number) => from + (to - from) * t;
 
-export function spring(t: number, damping: number, frequency: number) {
-  if (t >= 1) return 1;
-  return 1 - Math.exp(-damping * t) *
-    (Math.cos(frequency * t) + (damping / frequency) * Math.sin(frequency * t));
-}
-
-export function animateFrames(duration: number, render: (progress: number) => void) {
+export function animateFrames(duration: number, render: (progress: number) => void, maxStep = Infinity) {
   let frame = 0;
-  let start: number | undefined;
+  let last: number | undefined;
+  let elapsed = 0;
 
   function tick(now: number) {
-    start ??= now;
-    const progress = motionActive() && duration ? Math.min((now - start) / duration, 1) : 1;
+    elapsed += Math.min(now - (last ?? now), maxStep);
+    last = now;
+    const progress = motionActive() && duration ? Math.min(elapsed / duration, 1) : 1;
     render(progress);
     if (progress < 1) frame = requestAnimationFrame(tick);
   }

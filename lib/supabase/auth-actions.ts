@@ -52,7 +52,10 @@ export async function signup(_prevState: AuthFormState, formData: FormData): Pro
   const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return SUPABASE_NOT_CONFIGURED_ERROR;
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL!;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!siteUrl || !URL.canParse(siteUrl) || !/^https?:\/\//i.test(siteUrl)) {
+    return { error: "가입 확인 주소가 설정되지 않았습니다. 관리자에게 문의해 주세요.", message: null };
+  }
 
   // 초대 링크로 들어온 가입은 인증 메일을 거쳐도 원래 초대 화면으로 돌아와야 하므로,
   // redirectTo를 콜백 URL의 쿼리로 실어 보낸다(/auth/callback이 이어서 처리한다).
@@ -103,12 +106,9 @@ export async function loginAsGuest(): Promise<AuthFormState> {
   redirect("/");
 }
 
-export async function logout(): Promise<void> {
+export async function logout(): Promise<{ error: string | null }> {
   const supabase = await tryCreateServerSupabaseClient();
-  if (!supabase) {
-    redirect("/login");
-  }
-
-  await supabase.auth.signOut();
-  redirect("/login");
+  if (!supabase) return { error: "로그아웃할 수 없습니다. 연결 설정을 확인해 주세요." };
+  const { error } = await supabase.auth.signOut();
+  return { error: error ? "로그아웃하지 못했습니다. 다시 시도해 주세요." : null };
 }

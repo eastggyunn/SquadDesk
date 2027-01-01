@@ -40,7 +40,6 @@ interface RepositoryFilterFieldsProps {
 
 /** 받을 빌드 종류 + (artifact일 때) 워크플로·브랜치. 저장소 연결 모달과 설정 모달이 같이 쓴다. */
 export function RepositoryFilterFields({ values, onChange, workflows }: RepositoryFilterFieldsProps) {
-  const indicatorId = useId();
   const branchId = useId();
   const usesArtifacts = values.buildSource !== "release";
   // 목록이 오기 전(또는 저장된 워크플로가 목록에서 사라진 경우)에도 지금 값을 파일 이름으로 바로 보여준다 —
@@ -60,16 +59,17 @@ export function RepositoryFilterFields({ values, onChange, workflows }: Reposito
       <div>
         <span className="block text-xs font-medium text-zinc-400">받을 빌드</span>
         <div className={`${segmentedGroup} mt-1.5`}>
+          <SegmentedIndicator value={values.buildSource} />
           {SOURCE_OPTIONS.map((option) => (
             <button
               key={option.value}
               type="button"
+              aria-pressed={values.buildSource === option.value}
               onClick={() => onChange({ ...values, buildSource: option.value })}
               className={`relative ${segmentedItem} border-transparent ${
                 values.buildSource === option.value ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
               }`}
             >
-              {values.buildSource === option.value && <SegmentedIndicator layoutId={indicatorId} />}
               <span className="relative">{option.label}</span>
             </button>
           ))}
@@ -90,7 +90,8 @@ export function RepositoryFilterFields({ values, onChange, workflows }: Reposito
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <span className="block text-xs font-medium text-zinc-400">워크플로</span>
-                {workflows === "unavailable" ? (
+                <p className="my-1 text-xs text-zinc-400">워크플로 목록과 실행별 파일은 각각 최대 100개입니다. 처음 연결할 때는 최근 성공한 실행 30개에서 찾습니다.</p>
+            {workflows === "unavailable" ? (
                   <input
                     aria-label="워크플로 파일 경로"
                     value={values.workflowPath}

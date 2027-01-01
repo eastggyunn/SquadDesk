@@ -13,8 +13,8 @@ const UNIQUE_VIOLATION_CODE = "23505";
 export async function insertBuilds(service: SupabaseClient<Database>, builds: BuildInsert[]): Promise<number> {
   let inserted = 0;
   for (const build of builds) {
-    const { error } = await service.from("builds").insert(build);
-    if (!error) inserted += 1;
+    const { data, error } = await service.from("builds").insert(build).select("id");
+    if (!error) inserted += data.length;
     else if (error.code !== UNIQUE_VIOLATION_CODE) throw error;
   }
   return inserted;

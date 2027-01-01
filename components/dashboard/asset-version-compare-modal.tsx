@@ -10,7 +10,6 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import { formatRelativeTime } from "@/lib/format";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 interface AssetVersionCompareModalProps {
   open: boolean;
@@ -26,9 +25,8 @@ interface AssetVersionCompareModalProps {
  * 한쪽이 실패해도 다른 쪽은 그대로 보인다.
  */
 export function AssetVersionCompareModal({ open, entries, onBack, onClose }: AssetVersionCompareModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>
         {open && entries && <AssetVersionCompareModalContent entries={entries} onBack={onBack} onClose={onClose} />}
       </AnimatePresence>

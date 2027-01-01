@@ -76,7 +76,7 @@ export function useProjectMutations(): UseProjectMutationsResult {
       run(async () => {
         const project = await projectsRepo.renameProject(getBrowserSupabaseClient(), projectId, name);
         // 실패하면 여기까지 오지 않으므로 화면에 남는 optimistic 이름도 없다.
-        claimProject(toOwnerSummary(project));
+        overlayProject(toOwnerSummary(project));
       }, "프로젝트 이름을 변경하지 못했습니다."),
     archive: (projectId) =>
       run(async () => {

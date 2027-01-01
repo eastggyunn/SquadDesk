@@ -83,14 +83,16 @@ export function useSupabaseBugs(projectId: string | null, reporterId: string | n
   }
 
   async function deleteBug(bugId: string, updatedAt?: string) {
-    if (!projectId) return;
+    if (!projectId) throw new Error("활성 프로젝트를 확인해 주세요.");
     setError(null);
     try {
       const supabase = getBrowserSupabaseClient();
       await bugsRepo.deleteBug(supabase, projectId, bugId, updatedAt);
       await refetch();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "버그를 삭제하지 못했습니다.");
+      const error = err instanceof Error ? err : new Error("버그를 삭제하지 못했습니다.");
+      setError(error.message);
+      throw error;
     }
   }
 

@@ -34,7 +34,9 @@ export default function nextConfig(phase) {
     throw new Error("데모 모드는 npm run dev:demo에서만 사용할 수 있습니다.");
   }
 
-  if (!demo && [PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD].includes(phase)) {
+  // next typegen도 빌드 단계로 설정을 읽지만 라우트 타입 생성에는 서버 키가 필요 없다.
+  const localTypegen = process.argv[2] === "typegen" && process.env.VERCEL !== "1";
+  if (!demo && !localTypegen && [PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD].includes(phase)) {
     const value = (name) => process.env[name]?.trim() ?? "";
     const invalid = new Set();
     const deployed = process.env.VERCEL === "1";
@@ -63,6 +65,11 @@ export default function nextConfig(phase) {
 
   return {
     distDir: demo ? ".next-demo" : ".next",
+    devIndicators: false, // 개발 배지가 프로필·복구함 버튼과 모바일 하단 메뉴를 가리지 않게 한다.
+    // 데모 메뉴를 오갈 때 준비해 둔 페이지가 기본 버퍼에서 바로 밀려나지 않게 한다.
+    ...(demo && {
+      onDemandEntries: { pagesBufferLength: 12, maxInactiveAge: 10 * 60_000 },
+    }),
     agentRules: false,
     experimental: { agentUpgrade: false },
   };

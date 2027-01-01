@@ -1,5 +1,6 @@
 import { CenteredBrandShell } from "@/components/layout/centered-brand-shell";
 import { CurrentUserProvider } from "@/components/providers/current-user-provider";
+import { WorkspaceError } from "@/components/layout/workspace-error";
 import { getCurrentUser } from "@/lib/supabase/current-user";
 
 /**
@@ -8,7 +9,9 @@ import { getCurrentUser } from "@/lib/supabase/current-user";
  * 카드(테두리/배경)는 상태별로 아이콘이 달라 InviteAcceptView의 Panel이 직접 그린다.
  */
 export default async function InviteLayout({ children }: { children: React.ReactNode }) {
-  const currentUser = await getCurrentUser();
+  const currentUser = await getCurrentUser().catch((error: unknown) =>
+    error instanceof Error && error.message === "session" ? "session" as const : "load" as const);
+  if (typeof currentUser === "string") return <WorkspaceError expired={currentUser === "session"} />;
 
   return (
     <CurrentUserProvider value={currentUser}>

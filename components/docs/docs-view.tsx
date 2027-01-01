@@ -37,6 +37,7 @@ export function DocsView() {
   // 새 문서 모달: undefined = 닫힘, null = 최상위, 문자열 = 그 문서 아래.
   const [createParentId, setCreateParentId] = useState<string | null | undefined>(undefined);
   const [isCreating, setIsCreating] = useState(false);
+  const [deleteVersion, setDeleteVersion] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -47,7 +48,7 @@ export function DocsView() {
   const requestedId = searchParams.get("doc");
   const selected = documents.find((doc) => doc.id === requestedId) ?? null;
   const selectedId = selected?.id;
-  const contentKey = `${projectId ?? "demo"}:${selectedId ?? ""}:${retry}`;
+  const contentKey = `${userId ?? "demo"}:${projectId ?? "demo"}:${selectedId ?? ""}:${retry}`;
   const selectedContent = content?.key === contentKey ? content : undefined;
   const currentDocument = selectedContent?.document;
   useEffect(() => {
@@ -81,7 +82,7 @@ export function DocsView() {
 
   async function handleDeleteConfirmed() {
     if (!pendingDeleteId) return;
-    const removed = await removeDocument(pendingDeleteId);
+    const removed = await removeDocument(pendingDeleteId, deleteVersion);
     setPendingDeleteId(null);
     if (removed) {
       discardDocumentDraft(draftKey(pendingDeleteId));
@@ -115,18 +116,18 @@ export function DocsView() {
       {currentDocument ? (
         <div className="grid flex-1 gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
           <DocumentEditor
-            key={currentDocument.id}
+            key={draftKey(currentDocument.id)}
             document={currentDocument}
             draftKey={draftKey(currentDocument.id)}
             onSave={(input, expectedUpdatedAt, force) => saveDocument(currentDocument.id, input, expectedUpdatedAt, force)}
-            onRequestDelete={() => setPendingDeleteId(currentDocument.id)}
+            onRequestDelete={version => { setDeleteVersion(version); setPendingDeleteId(currentDocument.id); }}
             startInEdit={currentDocument.id === createdId}
           />
           <DocumentTasksSection documentId={currentDocument.id} projectId={projectId} />
         </div>
       ) : (
         <>
-          <PageHeader title={DOCS_TITLE} description={DOCS_DESCRIPTION} action={newDocumentButton} />
+          <PageHeader title={DOCS_TITLE} description={DOCS_DESCRIPTION} panelLabel="문서 목록" action={newDocumentButton} />
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-10 text-center text-sm text-zinc-500">
             {selectedContent?.error ? (
               <>

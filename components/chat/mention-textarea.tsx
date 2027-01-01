@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import {
   forwardRef,
   useCallback,
@@ -19,7 +20,7 @@ import { getAvatarColor } from "@/lib/avatar-color";
 import { revealFrom, dropdownRow } from "@/lib/motion";
 import { HoverHighlight } from "@/components/ui/hover-highlight";
 import { FLOATING_LIST_CLASSNAME, floatingOptionClassName } from "@/components/ui/floating-list";
-import { buildMentionPattern, type MentionMember } from "./mention-popover";
+import { buildMentionPattern, type MentionMember, type PickedMention } from "./mention-popover";
 
 const MAX_RESULTS = 6;
 const PICKER_WIDTH = 240;
@@ -42,7 +43,7 @@ export interface MentionTextareaHandle {
 
 interface MentionTextareaProps {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, picked?: PickedMention) => void;
   /** 멘션 목록이 열려 있는 동안의 ↑↓·Enter·Tab·Esc는 목록이 먼저 쓰고, 나머지만 넘긴다. */
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   members: MentionMember[];
@@ -125,10 +126,10 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trigger?.start]);
 
-  function replaceRange(start: number, end: number, text: string) {
+  function replaceRange(start: number, end: number, text: string, picked?: PickedMention) {
     const el = textareaRef.current;
     const next = value.slice(0, start) + text + value.slice(end);
-    onChange(next);
+    onChange(next, picked);
     requestAnimationFrame(() => {
       if (!el) return;
       el.focus();
@@ -155,11 +156,11 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
     const caret = trigger.start + 1 + trigger.query.length;
     setPopAt(trigger.start);
     setTrigger(null);
-    replaceRange(trigger.start, caret, `@${member.name} `);
+    replaceRange(trigger.start, caret, "@" + member.name + " ", { ...member, start: trigger.start });
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    const isComposing = event.nativeEvent.isComposing || event.keyCode === 229;
+    const isComposing = isImeComposing(event);
     if (trigger && !isComposing) {
       if (event.key === "Escape") {
         // 목록만 닫고, 입력칸을 품은 서랍은 남긴다(useEscapeKey가 defaultPrevented를 본다).
@@ -303,7 +304,7 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, MentionTextarea
                         >
                           {member.name.slice(0, 1)}
                         </span>
-                        <span className="relative truncate">{member.name}</span>
+                        <span className="relative truncate">{member.name}{members.some(m => m.name === member.name && m.id !== member.id) && " · " + member.id.slice(-6)}</span>
                       </motion.li>
                     ))}
                   </ul>

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { GitHubApiError } from "@/lib/github/app-auth";
 import { getDownloadUrl, getInstalledRepository, hasRepositoryReadAccess } from "@/lib/github/api";
 import { tryCreateServerSupabaseClient } from "@/lib/supabase/server";
 import { tryCreateServiceSupabaseClient } from "@/lib/supabase/service";
@@ -17,20 +18,30 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await tryCreateServerSupabaseClient();
   if (!supabase) return back("error");
 
-  const { data: build } = await supabase
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError && authError.name !== "AuthSessionMissingError") return back("error");
+  if (!user) {
+    const login = new URL("/login", request.nextUrl.origin);
+    login.searchParams.set("redirectTo", request.nextUrl.pathname);
+    return NextResponse.redirect(login);
+  }
+
+  const { data: build, error: buildError } = await supabase
     .from("builds")
     .select("id, project_id, repository_id, source, github_artifact_id, github_asset_id, expired_at")
     .eq("id", (await params).id)
     .maybeSingle();
+  if (buildError) return back("error");
   if (!build) return back("not_found");
   if (build.expired_at) return back("expired");
 
-  const { data: repository } = await supabase
+  const { data: repository, error: repoError } = await supabase
     .from("project_repositories")
     .select("installation_id, repo_id, connected_by, verified_github_user_id, disconnected_at")
     .eq("id", build.repository_id)
     .eq("project_id", build.project_id)
     .maybeSingle();
+  if (repoError) return back("error");
   if (!repository || repository.disconnected_at) return back("disconnected");
 
   try {
@@ -57,7 +68,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .eq("id", build.id);
     return back("expired");
   } catch (error) {
-    console.error("[build-download]", error);
+    if (error instanceof GitHubApiError && [401, 403, 404].includes(error.status)) return back("verification");
+    if (error instanceof Error && error.name === "TimeoutError") return back("timeout");
+    console.error("[build-download]", error instanceof Error ? error.name : "unknown");
     return back("error");
   }
 }

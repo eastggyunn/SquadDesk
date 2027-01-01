@@ -16,13 +16,18 @@ export async function enrichTaskComments(supabase: Client, rows: TaskCommentRow[
 }
 
 export async function listTaskComments(supabase: Client, taskId: string): Promise<TaskComment[]> {
-  const { data, error } = await supabase
-    .from("task_comments")
-    .select("*")
-    .eq("task_id", taskId)
-    .order("created_at", { ascending: true });
-  if (error) throw error;
-  return enrichTaskComments(supabase, data ?? []);
+  const rows: TaskCommentRow[] = [];
+  for (;;) {
+    const last = rows.at(-1);
+    let query = supabase.from("task_comments").select("*").eq("task_id", taskId)
+      .order("created_at").order("id").limit(500);
+    if (last) query = query.or("created_at.gt." + last.created_at +
+      ",and(created_at.eq." + last.created_at + ",id.gt." + last.id + ")");
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500) return enrichTaskComments(supabase, rows);
+  }
 }
 
 /**

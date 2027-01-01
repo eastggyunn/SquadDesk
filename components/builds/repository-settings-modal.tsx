@@ -16,7 +16,6 @@ import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 import { ALL_WORKFLOWS, RepositoryFilterFields, type RepositoryFilterValues } from "./repository-filter-fields";
 
 interface RepositorySettingsModalProps {
@@ -28,11 +27,10 @@ interface RepositorySettingsModalProps {
   onChanged: (message: string) => void;
 }
 
-/** 연결된 저장소의 받을 빌드 범위 변경 + 연결 해제. 연결한 본인과 owner에게만 열린다. */
+/** 연결된 저장소의 받을 빌드 범위 변경 + 연결 해제. 연결한 본인과 소유자에게만 열린다. */
 export function RepositorySettingsModal({ repository, ...props }: RepositorySettingsModalProps) {
-  useOverlayDepth(repository !== null);
   return (
-    <ModalPortal>
+    <ModalPortal open={repository !== null}>
       <AnimatePresence>
         {repository && <RepositorySettingsContent key={repository.id} repository={repository} {...props} />}
       </AnimatePresence>
@@ -83,7 +81,7 @@ function RepositorySettingsContent({
       });
       onChanged("저장소 설정을 저장했습니다. 다음 빌드부터 적용됩니다.");
     } catch {
-      setError("설정을 저장하지 못했습니다. 연결한 사람이나 프로젝트 owner만 바꿀 수 있습니다.");
+      setError("설정을 저장하지 못했습니다. 연결한 사람이나 프로젝트 소유자만 바꿀 수 있습니다.");
       setIsSaving(false);
     }
   }
@@ -94,7 +92,7 @@ function RepositorySettingsContent({
       await disconnectProjectRepository(getBrowserSupabaseClient(), repository.id);
       onChanged(`${repository.repo_full_name} 연결을 해제했습니다. 받은 빌드 기록은 남아 있습니다.`);
     } catch {
-      setError("연결을 해제하지 못했습니다. 연결한 사람이나 프로젝트 owner만 해제할 수 있습니다.");
+      setError("연결을 해제하지 못했습니다. 연결한 사람이나 프로젝트 소유자만 해제할 수 있습니다.");
       setIsDisconnecting(false);
       setIsConfirmingDisconnect(false);
     }

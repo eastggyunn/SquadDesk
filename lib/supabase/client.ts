@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./schema";
 import { getSupabaseEnv } from "./env";
 
+const sessionRequests = new AbortController();
+export const browserSessionSignal = sessionRequests.signal;
 let client: SupabaseClient<Database> | null = null;
 
 /**
@@ -15,6 +17,24 @@ export function getBrowserSupabaseClient(): SupabaseClient<Database> {
   if (client) return client;
 
   const { url, anonKey } = getSupabaseEnv();
-  client = createBrowserClient<Database>(url, anonKey);
+  client = createBrowserClient<Database>(url, anonKey, {
+    global: {
+      fetch: (input, init) => {
+        const signal = init?.signal
+          ? AbortSignal.any([init.signal, sessionRequests.signal])
+          : sessionRequests.signal;
+        return fetch(input, { ...init, signal });
+      },
+    },
+  });
   return client;
+}
+
+// 이 문서를 떠나는 경우에만 호출한다. 이후 시작하는 후속 요청도 차단한다.
+export function stopBrowserSession() {
+  sessionRequests.abort();
+  if (!client) return;
+  client.realtime.disconnect();
+  void client.removeAllChannels().catch(() => {});
+  void client.auth.stopAutoRefresh().catch(() => {});
 }

@@ -79,7 +79,7 @@ export function ProfileView() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!currentUser.id || !trimmedName || isSaving) return;
+    if (!currentUser.id || !trimmedName || isUploading || isSaving) return;
     setIsSaving(true);
     setMessage(null);
     try {
@@ -88,6 +88,7 @@ export function ProfileView() {
         jobRoles,
         statusMessage: statusMessage.trim() || null,
         avatarPath,
+        previousAvatarPath: currentUser.profile.avatarPath,
       });
       setMessage({ tone: "ok", text: "저장했어요." });
       // 이름·사진은 서버 레이아웃이 내려 주는 값이라 새로 받아 와야 레일·멤버 화면에 반영된다.
@@ -110,12 +111,12 @@ export function ProfileView() {
           )}
 
           <div className="flex items-center gap-4">
-            <UserAvatar name={trimmedName || "?"} avatarUrl={avatarUrl} className="h-20 w-20 text-2xl" />
+            <UserAvatar name={trimmedName || "?"} avatarUrl={avatarPath === currentUser.profile.avatarPath ? currentUser.profile.avatarUrl : avatarUrl} className="h-20 w-20 text-2xl" />
             <div className="flex flex-col gap-1.5">
               <div className="flex gap-1.5">
                 <button
                   type="button"
-                  disabled={!canEdit || isUploading}
+                  disabled={!canEdit || isUploading || isSaving}
                   onClick={() => fileInputRef.current?.click()}
                   className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-[transform,background-color] duration-150 hover:bg-zinc-800 motion-control-press disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -125,7 +126,7 @@ export function ProfileView() {
                 {avatarPath && (
                   <button
                     type="button"
-                    disabled={!canEdit}
+                    disabled={!canEdit || isUploading || isSaving}
                     onClick={() => { setAvatarPath(null); setAvatarUrl(null); }}
                     title="사진 지우기"
                     className="rounded-lg border border-zinc-800 px-2 text-zinc-500 transition-[transform,color] duration-150 hover:text-red-400 motion-control-press"
@@ -198,7 +199,7 @@ export function ProfileView() {
                 {message.text}
               </span>
             )}
-            <button type="submit" disabled={!canEdit || !trimmedName || !isDirty || isSaving} className={primaryButton}>
+            <button type="submit" disabled={!canEdit || !trimmedName || !isDirty || isUploading || isSaving} className={primaryButton}>
               {isSaving ? "저장 중..." : "저장"}
             </button>
           </div>

@@ -8,7 +8,6 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import { secondaryButton } from "@/components/ui/button-styles";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 const TEMPLATE_ICONS: Record<DocumentKind, LucideIcon> = {
   page: FileText,
@@ -29,9 +28,8 @@ interface NewDocumentModalProps {
 
 /** 새 문서 — 템플릿을 고르면 바로 만들어진다. */
 export function NewDocumentModal({ open, ...props }: NewDocumentModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>{open && <NewDocumentModalContent {...props} />}</AnimatePresence>
     </ModalPortal>
   );

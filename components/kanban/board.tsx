@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useWorkEditor } from "@/lib/hooks/use-work-editor";
 import { chatWorkDrafts, type ChatWorkDraft } from "@/lib/chat-work-draft";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AnimatePresence, LayoutGroup } from "framer-motion";
-import { Plus } from "lucide-react";
+import { readyWork } from "@/lib/recovery/work";
+import { getRecovery, type WorkEntry } from "@/lib/recovery/store";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { CalendarDays, Plus, UserRound } from "lucide-react";
 import type { Sprint, Task, TaskPriority, TaskStatus } from "@/lib/types";
 import { dueGroup } from "@/lib/work-dates";
 import { todayString } from "@/lib/sprint-utils";
@@ -15,18 +18,22 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useSupabaseTasks } from "@/lib/supabase/hooks/use-supabase-tasks";
 import { useSupabaseWorkDomains } from "@/lib/supabase/hooks/use-supabase-work-domains";
-import { useProjectMembers } from "@/lib/supabase/hooks/use-project-members";
+import { useProjectMembersWithStatus } from "@/lib/supabase/hooks/use-project-members";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { useTaskFormActions } from "@/lib/hooks/use-task-form-actions";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { TaskCard } from "./task-card";
 import { StatusIcon } from "./status-icon";
 import { PriorityFilter } from "./priority-filter";
+import { PersonalFilters } from "@/components/ui/personal-filters";
+import { Switch } from "@/components/ui/switch";
+import { boardPresets, type BoardFilter } from "@/lib/personal-filters";
 import { PRIORITY_ORDER } from "./priority-badge";
 import { TaskFormDrawer, type TaskFormValues } from "./task-form-drawer";
 import { ConfirmMoveModal } from "./confirm-move-modal";
 import { DeleteConfirmModal } from "./delete-confirm-modal";
-import { primaryButton } from "@/components/ui/button-styles";
+import { Select } from "@/components/ui/select";
+import { primaryButton, toolbarSelect } from "@/components/ui/button-styles";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
@@ -39,6 +46,7 @@ import { SprintPanel } from "./sprint-panel";
 import { PageHeader } from "@/components/layout/page-header";
 
 interface FormState {
+  recovery?: WorkEntry;
   source?: ChatWorkDraft;
   mode: "create" | "edit";
   task?: Task;
@@ -77,7 +85,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   const mockDomains = useWorkDomainsStore((state) => state.domains);
   const domains = supabaseMode ? supabaseDomains.domains : mockDomains;
   const domainLabels = useMemo(() => new Map(domains.map((domain) => [domain.id, domain.label])), [domains]);
-  const projectMembers = useProjectMembers(activeProjectId);
+  const { members: projectMembers, error: membersError } = useProjectMembersWithStatus(activeProjectId);
 
   const tasks = supabaseMode ? supabaseTasks.tasks : mockTasks;
 
@@ -93,11 +101,9 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   const currentSprint = hasMounted ? findCurrentSprint(sprints) : null;
   // 자동 선택은 곧 시작할 스프린트일 수도 있다 — 「진행 중」 표시는 오늘이 기간 안일 때만 붙인다.
   const runningSprintId = currentSprint && getSprintPhase(currentSprint) === "running" ? currentSprint.id : null;
-  // 고른 스프린트가 삭제됐으면 자동 선택으로 돌아간다.
-  const selection =
-    sprintSelection && (sprintSelection === "all" || sprintSelection === "backlog" || knownSprintIds.has(sprintSelection))
-      ? sprintSelection
-      : currentSprint?.id ?? "all";
+  // 삭제된 조건이 전체 작업으로 넓어지지 않도록 선택값은 유지한다.
+  const selection = sprintSelection === "current" ? runningSprintId ?? "missing"
+    : sprintSelection ?? currentSprint?.id ?? "all";
   const selectedSprint = sprints.find((sprint) => sprint.id === selection) ?? null;
 
   const sprintTasks = useMemo(() => {
@@ -109,22 +115,33 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   const doneCount = sprintTasks.filter((task) => task.status === "Done").length;
 
   const [owner, setOwner] = useState("");
+  const [unresolved, setUnresolved] = useState(false);
   const [deadline, setDeadline] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
-  const [formState, setFormState] = useState<FormState | null>(null);
+  const { discardDialog, formState, setFormState, submit, isDeleteConfirmOpen, setIsDeleteConfirmOpen, deleting, deleteError } = useWorkEditor<FormState>();
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
-  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   /** 카드를 끌고 있는 동안 놓을 수 있는 칸(상태) — 칸을 강조하는 데 쓴다. */
   const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null);
   // 휴대폰은 한 번에 한 칸만 — 위 상태 탭으로 고른다.
   const isMobile = useIsMobile();
   const [mobileStatus, setMobileStatus] = useState<TaskStatus>(STATUS_ORDER[0]);
-  const statusTabsId = useId();
   const isTasksLoading = supabaseMode && supabaseTasks.isLoading;
 
   // 알림(NotificationBell)에서 /kanban?task=<id>로 들어오면 그 작업 서랍을 연다. 작업이 목록에
   // 들어온 뒤에 한 번만 열고 주소에서 지운다 — 서랍을 닫은 뒤 새로고침해도 다시 열리지 않게.
   const router = useRouter();
+  const recover = useSearchParams().get("recover");
+  useEffect(() => {
+    if (!recover || !activeProjectId) return;
+    const item = readyWork.get(recover);
+    if (item?.kind !== "task" || item.project !== activeProjectId || item.user !== currentUser.id || !getRecovery(recover)) return;
+    const task: Task = { ...item.input, id: item.target ?? "", updatedAt: item.version,
+      assignee: { name: "", role: "" } };
+    if (setFormState({ mode: item.target ? "edit" : "create", task, recovery: item })) {
+      readyWork.delete(recover);
+      router.replace("/kanban", { scroll: false });
+    }
+  }, [recover, activeProjectId, currentUser, router, setFormState]);
   const fromChat = useSearchParams().get("fromChat");
   useEffect(() => {
     if (!fromChat || (supabaseMode && !activeProjectId)) return;
@@ -145,10 +162,14 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
 
   const today = todayString();
   const ownerKey = (task: Task) => supabaseMode ? task.assigneeId ?? "none" : task.assignee.name;
-  const owners = new Map(tasks.map(task => [ownerKey(task), task.assignee.name]));
+  const owners = supabaseMode
+    ? new Map(projectMembers.map(m => [m.id, projectMembers.some(other => other.name === m.name && m.id !== other.id)
+      ? m.name + " · " + m.id.slice(-6) : m.name]))
+    : new Map(tasks.map(task => [ownerKey(task), task.assignee.name]));
+  const chosenOwner = owner === "me" ? (supabaseMode ? currentUser.id : currentUser.assignee.name) : owner;
   const visibleTasks = sprintTasks.filter(task =>
     (priorityFilter === "ALL" || task.priority === priorityFilter) &&
-    (!owner || ownerKey(task) === owner) &&
+    (!owner || ownerKey(task) === chosenOwner) && (!unresolved || task.status !== "Done") &&
     (!deadline || (dueGroup(task.dueDate, today) === deadline && (deadline !== "late" || task.status !== "Done")))
   );
 
@@ -196,8 +217,6 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
     supabaseMode,
     formState,
-    setFormState,
-    setIsDeleteConfirmOpen,
     supabaseSaveTask: supabaseTasks.saveTask,
     supabaseDeleteTask: supabaseTasks.deleteTask,
     mockAddTask,
@@ -207,7 +226,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHeader compact
         title="칸반 보드"
         description={selectedSprint ? describeSprint(selectedSprint) : "진행 중인 작업을 상태별로 확인하세요"}
         action={
@@ -223,6 +242,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
       />
     <HydrationGate>
       <div className="flex flex-col gap-4">
+      {membersError && <p role="alert" className="text-sm text-rose-400">{membersError}</p>}
       {supabaseMode && supabaseTasks.error && (
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-400">
           {supabaseTasks.error}
@@ -245,28 +265,50 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
       />
 
       {isMobile && sprints.length > 0 && (
-        <select aria-label="스프린트 선택" value={selection} onChange={e => setSprintSelection(e.target.value)}
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm text-zinc-100">
-          <option value="all">전체 작업</option>
-          <option value="backlog">백로그</option>
-          {sprints.map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-        </select>
+        <Select aria-label="스프린트 선택" value={selection} onChange={setSprintSelection}
+          className={toolbarSelect}
+          options={[
+            { value: "all", label: "전체 작업" },
+            { value: "backlog", label: "백로그" },
+            ...sprints.map(sprint => ({ value: sprint.id, label: sprint.name })),
+          ]}
+        />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <PriorityFilter value={priorityFilter} onChange={setPriorityFilter} />
-        <select aria-label="담당자 필터" className="max-w-40 rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm" value={owner} onChange={e => setOwner(e.target.value)}>
-          <option value="">모든 담당자</option>
-          {[...owners].map(([id,name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <select aria-label="마감일 필터" className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm" value={deadline} onChange={e => setDeadline(e.target.value)}>
-          <option value="">모든 마감일</option><option value="late">기한 지남</option><option value="today">오늘 마감</option>
-          <option value="upcoming">예정</option><option value="none">마감일 미정</option>
-        </select>
-        {(owner || deadline || priorityFilter !== "ALL") && (
-          <button type="button" className="text-xs text-cyan-400" onClick={() => { setOwner(""); setDeadline(""); setPriorityFilter("ALL"); }}>
-            {visibleTasks.length}건 · 필터 초기화
-          </button>
-        )}
+        <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-[308px]">
+          <Select aria-label="담당자 필터" value={owner} onChange={setOwner}
+            icon={<UserRound className="h-4 w-4" />} className={toolbarSelect}
+            options={[
+              { value: "", label: "모든 담당자" },
+              { value: "me", label: "내 담당" },
+              { value: "none", label: "미배정" },
+              ...[...owners].map(([id, name]) => ({ value: id, label: name || "미배정" })),
+            ]}
+          />
+          <Select aria-label="마감일 필터" value={deadline} onChange={setDeadline}
+            icon={<CalendarDays className="h-4 w-4" />} className={toolbarSelect}
+            options={[
+              { value: "", label: "모든 마감일" }, { value: "late", label: "기한 지남" },
+              { value: "today", label: "오늘 마감" }, { value: "upcoming", label: "예정" },
+              { value: "none", label: "마감일 미정" },
+            ]}
+          />
+        </div>
+        <label className="flex items-center gap-1.5 text-xs text-zinc-400">
+          미완료만<Switch label="미완료만" size="sm" checked={unresolved} onChange={setUnresolved} />
+        </label>
+        <PersonalFilters<BoardFilter> screen="kanban" projectId={activeProjectId} owners={[...owners.keys()]}
+          sprints={[...knownSprintIds]} presets={boardPresets}
+          current={{ owner, unresolved, priority: priorityFilter, deadline,
+            sprint: sprintSelection ?? (runningSprintId ? "current" : selection) }}
+          apply={f => {setOwner(f.owner); setUnresolved(f.unresolved); setDeadline(f.deadline); setPriorityFilter(f.priority); setSprintSelection(f.sprint);}} />
+        {sprintSelection === "current" && !runningSprintId && <span className="text-xs text-amber-400">현재 진행 중인 스프린트가 없어요.</span>}
+        <button type="button" disabled={!owner && !deadline && !unresolved && priorityFilter === "ALL" && sprintSelection === null}
+          className="whitespace-nowrap text-xs tabular-nums text-cyan-400 transition-colors disabled:text-zinc-500"
+          onClick={() => { setOwner(""); setDeadline(""); setPriorityFilter("ALL"); setUnresolved(false); setSprintSelection(null); }}>
+          {visibleTasks.length}건 · 필터 초기화
+        </button>
       </div>
 
       {selectedSprint && <SprintReport key={selectedSprint.id} sprint={selectedSprint} tasks={sprintTasks} today={today} />}
@@ -275,7 +317,8 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
           한 칸을 화면 폭 그대로 보여 주고, 칸마다 개수를 탭에 단다. 탭 줄은 상단 바 아래에 붙어 있다. */}
       {isMobile && (
         <div className="sticky top-[var(--topbar-h)] z-20 -mx-4 -my-2 bg-zinc-950 px-4 py-2">
-          <div role="tablist" aria-label="작업 상태" className="grid grid-cols-4 gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+          <div role="tablist" aria-label="작업 상태" className="relative grid grid-cols-4 gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+            <SegmentedIndicator value={mobileStatus} />
             {STATUS_ORDER.map((status) => {
               const isSelected = status === mobileStatus;
               return (
@@ -289,7 +332,6 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                     isSelected ? "text-zinc-100" : "text-zinc-500"
                   }`}
                 >
-                  {isSelected && <SegmentedIndicator layoutId={statusTabsId} />}
                   <span className="relative max-w-full truncate px-1">{STATUS_LABELS[status]}</span>
                   {/* 옮긴 카드는 이 화면에서 사라지므로, 옮겨 간 탭의 개수가 굴러 바뀌는 게 어디로 갔는지 알려 준다. */}
                   <AnimatedNumber value={tasksByStatus.get(status)?.length ?? 0} className="relative text-[11px] text-zinc-500" />
@@ -337,7 +379,9 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                 </div>
 
                 {/* 좌우 여백은 카드 가장자리에 걸친 이동 버튼이 잘리지 않게 하기 위함이다. */}
-                <div className="scrollbar-subtle -mx-3 flex-1 space-y-2 px-3 pb-2 pt-0.5 md:overflow-y-auto">
+                <motion.div layoutScroll
+                  className="relative scrollbar-subtle -mx-3 flex min-h-0 flex-1 flex-col gap-2 px-3 pb-2 pt-0.5 [overflow-anchor:none] md:overflow-y-auto md:[scrollbar-gutter:stable]">
+                  {/* 퇴장 중인 카드는 흐름에서 빠진다. flex gap은 남은 카드에만 즉시 적용된다. */}
                   {/* 보드에 들어올 때는 카드가 바로 보이고, 추가·이동·삭제될 때만 움직인다. */}
                   <AnimatePresence mode="popLayout" initial={false}>
                     {columnTasks.map((task) => (
@@ -363,7 +407,7 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
                       {isTasksLoading ? "불러오는 중..." : isDropTarget ? "여기에 놓기" : "작업 없음"}
                     </p>
                   )}
-                </div>
+                </motion.div>
               </div>
             );
           })}
@@ -374,14 +418,15 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         open={formState !== null}
         mode={formState?.mode ?? "create"}
         task={formState?.task}
+        recovery={formState?.recovery}
         source={formState?.source}
         projectMembers={supabaseMode ? projectMembers : undefined}
         domains={supabaseMode ? supabaseDomains.domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}
         defaultSprintId={selectedSprint?.id}
         onClose={() => setFormState(null)}
-        onSubmit={handleFormSubmit}
-        onRequestDelete={formState?.mode === "edit" ? () => setIsDeleteConfirmOpen(true) : undefined}
+        onSubmit={(values) => submit(() => handleFormSubmit(values))}
+        onRequestDelete={formState?.mode === "edit" && !formState.recovery ? () => setIsDeleteConfirmOpen(true) : undefined}
       />
 
       <ConfirmMoveModal
@@ -402,10 +447,13 @@ export function KanbanBoard({ deepLinkTaskId }: { deepLinkTaskId: string | null 
         onShift={sprintsApi.shiftSprints}
       />
 
+      <DeleteConfirmModal {...discardDialog} />
       <DeleteConfirmModal
         open={isDeleteConfirmOpen}
         onCancel={() => setIsDeleteConfirmOpen(false)}
-        onConfirm={handleDeleteConfirmed}
+        isConfirming={deleting}
+        error={deleteError}
+        onConfirm={() => void submit(handleDeleteConfirmed, true)}
       />
       </div>
     </HydrationGate>

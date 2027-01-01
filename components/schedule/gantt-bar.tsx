@@ -23,7 +23,7 @@ interface GanttBarProps {
 export function GanttBar({ layout, colorClassName, onClick, size = "md" }: GanttBarProps) {
   /** 툴팁 위치 — 값이 있으면 툴팁이 떠 있다. */
   const [tooltipPos, setTooltipPos] = useState<{ left: number; top: number } | null>(null);
-  const barRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLButtonElement>(null);
 
   const hoverTimerRef = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(hoverTimerRef.current), []);
@@ -57,7 +57,10 @@ export function GanttBar({ layout, colorClassName, onClick, size = "md" }: Gantt
       className="absolute inset-y-0 flex items-center"
       style={{ left: layout.left, width: layout.width }}
     >
-      <motion.div
+      <motion.button
+        type="button"
+        disabled={!onClick}
+        aria-label={layout.title + " · " + layout.rangeLabel}
         ref={barRef}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}

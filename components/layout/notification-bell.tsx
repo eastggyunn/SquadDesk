@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Bell, Settings } from "lucide-react";
@@ -27,7 +27,6 @@ export function NotificationBell({ userId }: { userId: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [view, setView] = useState<"list" | "settings">("list");
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const filterIndicatorId = useId();
 
   function openNotification(notification: AppNotification) {
     inbox.markRead([notification.id]);
@@ -151,6 +150,7 @@ export function NotificationBell({ userId }: { userId: string }) {
           >
             <div className="flex items-center justify-between gap-2 px-1 pb-2">
               <div role="radiogroup" aria-label="알림 필터" className={segmentedGroup}>
+                <SegmentedIndicator value={inbox.filter} />
                 {FILTERS.map(({ value, label }) => {
                   const isActive = inbox.filter === value;
                   return (
@@ -164,7 +164,6 @@ export function NotificationBell({ userId }: { userId: string }) {
                         isActive ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
                       }`}
                     >
-                      {isActive && <SegmentedIndicator layoutId={filterIndicatorId} />}
                       <span className="relative">
                         {label}
                         {value === "unread" && unreadCount > 0 && ` ${unreadCount}`}
@@ -195,7 +194,10 @@ export function NotificationBell({ userId }: { userId: string }) {
               </div>
             </div>
 
-            {notifications.length === 0 ? (
+            {inbox.error && <p role="alert" className="p-2 text-xs text-rose-400">{inbox.error}{" "}
+              <button className="underline" onClick={inbox.refresh}>다시 불러오기</button>
+            </p>}
+            {notifications.length === 0 && !inbox.error ? (
               <p className="px-2 py-6 text-center text-sm text-zinc-500">
                 {inbox.filter === "unread" ? "안 읽은 알림이 없습니다." : "새 알림이 없습니다."}
               </p>
@@ -208,7 +210,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                   onOpen={openNotification}
                   onRemove={(id) => inbox.remove([id])}
                 />
-                {inbox.hasMore && (
+                {notifications.length > 0 && inbox.hasMore && (
                   <button
                     type="button"
                     onClick={inbox.loadMore}

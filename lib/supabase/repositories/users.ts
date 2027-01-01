@@ -16,9 +16,15 @@ export async function fetchUsersById(
 ): Promise<Map<string, Pick<UserRow, "name" | "job_roles">>> {
   const ids = uniqueIds(userIds);
   if (ids.length === 0) return new Map();
-  const { data, error } = await supabase.rpc("list_project_display_users", { p_project_id: projectId, p_user_ids: ids });
-  if (error) throw error;
-  return new Map((data ?? []).map((user) => [user.id, user]));
+  const users = new Map<string, Pick<UserRow, "name" | "job_roles">>();
+  for (let start = 0; start < ids.length; start += 100) {
+    const { data, error } = await supabase.rpc("list_project_display_users", {
+      p_project_id: projectId, p_user_ids: ids.slice(start, start + 100),
+    });
+    if (error) throw error;
+    for (const user of data ?? []) users.set(user.id, user);
+  }
+  return users;
 }
 
 export interface ProfileUpdate {
@@ -26,6 +32,7 @@ export interface ProfileUpdate {
   jobRoles: JobRole[];
   statusMessage: string | null;
   avatarPath: string | null;
+  previousAvatarPath?: string | null;
 }
 
 /** 내 프로필 저장 — RLS(users_update_self)가 본인 행만 허용한다. */
@@ -38,8 +45,20 @@ export async function updateMyProfile(supabase: Client, userId: string, update: 
       status_message: update.statusMessage,
       avatar_url: update.avatarPath,
     })
-    .eq("id", userId);
+    .eq("id", userId).select("id").single();
   if (error) throw error;
+  const old = ownAvatarPath(update.previousAvatarPath ?? null, userId);
+  if (old && old !== update.avatarPath) {
+    try {
+      const latest = await supabase.from("users").select("avatar_url").eq("id", userId).single();
+      if (!latest.error && latest.data && ownAvatarPath(latest.data.avatar_url, userId) !== old) {
+        const cleanup = await supabase.storage.from(AVATARS_BUCKET).remove([old]);
+        if (cleanup.error) console.warn("이전 프로필 사진 정리 실패");
+      }
+    } catch {
+      console.warn("이전 프로필 사진 정리 실패");
+    }
+  }
 }
 
 const AVATARS_BUCKET = "avatars";

@@ -1,5 +1,7 @@
 "use client";
 
+import { GuestExit } from "@/components/auth/guest-exit";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Loader2, MailWarning, type LucideIcon } from "lucide-react";
@@ -33,7 +35,7 @@ const BLOCKED_STATES: Record<
   },
   revoked: {
     title: "취소된 초대입니다",
-    detail: "이 초대는 프로젝트 owner가 취소했습니다. 초대한 분에게 문의해주세요.",
+    detail: "이 초대는 프로젝트 소유자가 취소했습니다. 초대한 분에게 문의해주세요.",
     Icon: AlertTriangle,
     iconClassName: "text-amber-400",
   },
@@ -65,7 +67,7 @@ const BLOCKED_STATES: Record<
   archived: {
     title: "보관된 프로젝트입니다",
     detail:
-      "이 프로젝트는 보관되어 지금은 참여할 수 없습니다. owner가 프로젝트를 복원한 뒤 다시 시도해주세요. 초대 링크는 그대로 유효합니다.",
+      "이 프로젝트는 보관되어 지금은 참여할 수 없습니다. 소유자가 프로젝트를 복원한 뒤 다시 시도해주세요. 초대 링크는 그대로 유효합니다.",
     Icon: AlertTriangle,
     iconClassName: "text-amber-400",
   },
@@ -148,6 +150,12 @@ export function InviteAcceptView({ token }: { token: string }) {
     );
   }
 
+  if (currentUser.isGuest) {
+    return <Panel icon={<AlertTriangle className="h-6 w-6" />} title="초대받은 계정으로 참여하기">
+      <GuestExit expanded destination={"/invite/" + encodeURIComponent(token)} />
+    </Panel>;
+  }
+
   if (isLoading) {
     return (
       <Panel icon={<Loader2 className="h-6 w-6 animate-spin text-zinc-500" />} title="초대 정보를 확인하는 중입니다">
@@ -164,7 +172,7 @@ export function InviteAcceptView({ token }: { token: string }) {
       >
         <p>이제 이 프로젝트의 작업·버그·채팅에 접근할 수 있습니다.</p>
         <Link
-          href="/"
+          href={"/dashboard?project=" + acceptedProject.id}
           className={`mt-4 ${primaryButton}`}
         >
           대시보드로 이동
@@ -213,7 +221,7 @@ export function InviteAcceptView({ token }: { token: string }) {
     <Panel icon={<CheckCircle2 className="h-6 w-6 text-cyan-400" />} title={`${invitation.project_name} 초대`}>
       <p>
         <span className="font-medium text-zinc-200">{invitation.project_name}</span> 프로젝트에{" "}
-        <span className="font-medium text-zinc-200">{invitation.invited_role}</span> 역할로 초대되었습니다.
+        <span className="font-medium text-zinc-200">{invitation.invited_role === "owner" ? "소유자" : "멤버"}</span> 역할로 초대되었습니다.
       </p>
       {currentUser.email && <p className="mt-2 text-xs text-zinc-500">수락 계정: {currentUser.email}</p>}
 

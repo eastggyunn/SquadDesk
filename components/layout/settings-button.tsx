@@ -57,13 +57,13 @@ export function SettingsButton({ isSignedIn }: { isSignedIn: boolean }) {
             },
             {
               id: "motion",
-              label: "애니메이션 줄이기",
+              label: fullMotion.systemReduced ? "앱에서 줄이기" : "애니메이션 줄이기",
               icon: <Gauge className="h-4 w-4" />,
               checked: !fullMotion.userEnabled,
               onSelect: () => fullMotion.change(!fullMotion.userEnabled),
             },
           ],
-          footer: "글래스 효과·시간대 배경을 끄거나 애니메이션을 줄이면 화면이 더 가벼워져요.",
+          footer: fullMotion.systemReduced ? "시스템에서 애니메이션 줄이기 적용 중입니다. 위 스위치는 앱 자체 설정입니다." : "글래스 효과·시간대 배경을 끄거나 애니메이션을 줄이면 화면이 더 가벼워져요.",
         },
         ...(isSignedIn
           ? [

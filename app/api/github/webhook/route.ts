@@ -1,5 +1,6 @@
+import { recordRun } from "@/lib/operations";
 import { NextResponse, type NextRequest } from "next/server";
-import { getGitHubAppEnv } from "@/lib/github/app-auth";
+import { getGitHubAppEnv, invalidateInstallationToken } from "@/lib/github/app-auth";
 import { listRunArtifacts } from "@/lib/github/api";
 import { insertBuilds } from "@/lib/github/builds-store";
 import {
@@ -22,7 +23,7 @@ type ServiceClient = NonNullable<ReturnType<typeof tryCreateServiceSupabaseClien
 
 /** 결과를 응답하면서 한 줄 로그로 남긴다 — Vercel Logs에서 이벤트 처리 결과를 확인하려고. */
 function respond(body: Record<string, unknown>, status = 200) {
-  (status === 200 ? console.log : console.error)(`[github-webhook] ${status} ${JSON.stringify(body)}`);
+  (status === 200 ? console.log : console.error)(`[github-webhook] ${status}`);
   return NextResponse.json(body, { status });
 }
 
@@ -32,63 +33,98 @@ function respond(body: Record<string, unknown>, status = 200) {
  * 설치·저장소 변경은 연결 상태에 반영한다. 처리할 것이 없는 이벤트도 200으로 끝낸다.
  */
 export async function POST(request: NextRequest) {
-  const rawBody = await request.text();
-  if (!verifyWebhookSignature(rawBody, request.headers.get("x-hub-signature-256"), getGitHubAppEnv().webhookSecret)) {
-    return respond({ error: "invalid signature" }, 401);
+  let secret: string;
+  try {
+    secret = getGitHubAppEnv().webhookSecret;
+  } catch {
+    return respond({ error: "GitHub App configuration unavailable" }, 503);
   }
 
   const event = request.headers.get("x-github-event");
-  if (event === "ping") return respond({ event, ok: true });
-  const payload = JSON.parse(rawBody) as { action?: string };
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+    if (!verifyWebhookSignature(rawBody, request.headers.get("x-hub-signature-256"), secret)) {
+      return respond({ error: "invalid signature" }, 401);
+    }
+  } catch {
+    return respond({error:"invalid request"}, 400);
+  }
+
+  // 서명을 확인한 요청만 계측한다. 헤더와 본문, 저장소 이름은 지표에 전달하지 않는다.
+  const service = tryCreateServiceSupabaseClient();
+  async function finish(body: Record<string, unknown>, status = 200) {
+    if (service) await recordRun(service, "webhook", typeof body.inserted === "number" ? body.inserted : 0,
+      status >= 400 ? 1 : 0, status === 400 ? "invalid_payload" : status >= 500 ? "processing" : null);
+    return respond(body, status);
+  }
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return finish({ event, error: "invalid JSON" }, 400);
+  }
+  if (event === "ping") return finish({ event, ok: true });
+  if (!event || !["workflow_run", "release", "installation", "installation_repositories", "repository"].includes(event)) {
+    return finish({ event, ignored: "unhandled event" });
+  }
+  if (typeof payload?.action !== "string" ||
+      (event !== "repository" && !Number.isSafeInteger(payload.installation?.id)) ||
+      (["workflow_run", "release", "repository"].includes(event) &&
+        (!Number.isSafeInteger(payload.repository?.id) || typeof payload.repository.full_name !== "string")) ||
+      (event === "workflow_run" && (!Number.isSafeInteger(payload.workflow_run?.id) || typeof payload.workflow_run.path !== "string")) ||
+      (event === "release" && (!Number.isSafeInteger(payload.release?.id) || !Array.isArray(payload.release.assets))) ||
+      (event === "installation_repositories" && payload.action === "removed" && !Array.isArray(payload.repositories_removed)) ||
+      (event === "installation" && ["created", "new_permissions_accepted"].includes(payload.action) && !payload.installation.account)) {
+    return finish({ event, error: "invalid event payload" }, 400);
+  }
 
   // 실패·진행 중 실행은 DB를 보기 전에 버린다 — 대부분의 workflow_run 이벤트가 여기서 끝난다.
   if (event === "workflow_run") {
     const run = (payload as WorkflowRunEvent).workflow_run;
     if (payload.action !== "completed" || run.conclusion !== "success") {
-      return respond({ event, ignored: run.conclusion ?? payload.action });
+      return finish({ event, ignored: run.conclusion ?? payload.action });
     }
   }
 
-  const service = tryCreateServiceSupabaseClient();
-  if (!service) return respond({ error: "SUPABASE_SERVICE_ROLE_KEY가 설정되지 않았습니다." }, 500);
-
   try {
+    if (!service) return finish({ error: "service unavailable" }, 503);
     switch (event) {
       case "workflow_run":
-        return respond({ event, ...(await handleWorkflowRun(service, payload as WorkflowRunEvent)) });
+        return finish({ event, ...(await handleWorkflowRun(service, payload as WorkflowRunEvent)) });
       case "release":
-        return respond({ event, ...(await handleRelease(service, payload as ReleaseEvent)) });
+        return finish({ event, ...(await handleRelease(service, payload as ReleaseEvent)) });
       case "installation":
-        return respond({ event, ...(await handleInstallation(service, payload as InstallationEvent)) });
+        invalidateInstallationToken(payload.installation.id);
+        return finish({ event, ...(await handleInstallation(service, payload as InstallationEvent)) });
       case "installation_repositories":
-        return respond({
+        invalidateInstallationToken(payload.installation.id);
+        return finish({
           event,
           ...(await handleInstallationRepositories(service, payload as InstallationRepositoriesEvent)),
         });
       case "repository":
-        return respond({ event, ...(await handleRepository(service, payload as RepositoryEvent)) });
+        return finish({ event, ...(await handleRepository(service, payload as RepositoryEvent)) });
       default:
-        return respond({ event, ignored: "unhandled event" });
+        return finish({ event, ignored: "unhandled event" });
     }
-  } catch (error) {
+  } catch {
     // 500을 돌려주면 GitHub 앱 설정의 Recent Deliveries에서 실패로 보이고 재전송할 수 있다.
-    return respond({ event, error: error instanceof Error ? error.message : String(error) }, 500);
+    return finish({ event, error: "event processing failed" }, 500);
   }
 }
 
 /** 이 저장소를 연결한(해제되지 않은) 모든 프로젝트. 같은 저장소를 여러 프로젝트가 받을 수 있다. */
-async function activeLinks(service: ServiceClient, repoId: number) {
-  const { data, error } = await service
-    .from("project_repositories")
-    .select("id, project_id, build_source, workflow_path, branch_filter, installation_id, repo_full_name")
-    .eq("repo_id", repoId)
-    .is("disconnected_at", null);
+async function activeLinks(service: ServiceClient, repoId: number, installationId: number) {
+  const { data, error } = await service.rpc("active_build_links", {
+    p_repo_id: repoId, p_installation_id: installationId,
+  });
   if (error) throw error;
   return data ?? [];
 }
 
 async function handleWorkflowRun(service: ServiceClient, event: WorkflowRunEvent) {
-  const links = (await activeLinks(service, event.repository.id)).filter((link) => acceptsWorkflowRun(event, link));
+  const links = (await activeLinks(service, event.repository.id, event.installation.id)).filter((link) => acceptsWorkflowRun(event, link));
   if (links.length === 0) return { ignored: "no matching repository link" };
 
   // artifact 목록은 저장소 단위라 한 번만 조회한다(어느 연결의 설치로 읽어도 같다).
@@ -99,7 +135,7 @@ async function handleWorkflowRun(service: ServiceClient, event: WorkflowRunEvent
 }
 
 async function handleRelease(service: ServiceClient, event: ReleaseEvent) {
-  const links = (await activeLinks(service, event.repository.id)).filter((link) => acceptsRelease(event, link));
+  const links = (await activeLinks(service, event.repository.id, event.installation.id)).filter((link) => acceptsRelease(event, link));
   if (links.length === 0) return { ignored: "no matching repository link" };
 
   let inserted = 0;

@@ -12,10 +12,13 @@ import { buildDownloadHref, buildTitle, type BuildLinkTarget } from "@/lib/supab
 import { formatFileSize, formatRelativeTime } from "@/lib/format";
 import { primaryButtonSm } from "@/components/ui/button-styles";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { BuildQA } from "./build-qa";
+import { secondaryButtonSm } from "@/components/ui/button-styles";
 import { motionActive, SPRING } from "@/lib/motion";
 import { BuildLinkControls, type LinkableTask } from "./build-link-controls";
 
 interface BuildListProps {
+  members: {id: string; name: string}[];
   byBuild: Map<string, BuildBug[]>;
   builds: BuildRow[];
   repositories: ProjectRepositoryRow[];
@@ -46,6 +49,7 @@ export function repoShortName(repository: ProjectRepositoryRow): string {
 
 /** 빌드 목록: 버전·커밋·브랜치·크기·시각 + 다운로드/GitHub 링크. 거르기는 글래스 패널(BuildsPanel)이 맡는다. */
 export function BuildList({
+  members,
   byBuild,
   builds,
   repositories,
@@ -61,6 +65,7 @@ export function BuildList({
   onUnlink,
 }: BuildListProps) {
   const highlightRef = useRef<HTMLLIElement>(null);
+  const [qaId, setQaId] = useState<string | null>(null);
   const [activeHighlightId, setActiveHighlightId] = useState(highlightBuildId);
   const repositoryById = new Map(repositories.map((repo) => [repo.id, repo]));
   const linksByBuild = new Map<string, BuildLinkRow[]>();
@@ -72,16 +77,21 @@ export function BuildList({
       (sprintFilter === ALL_FILTER || linksByBuild.get(build.id)?.some((link) => link.sprint_id === sprintFilter))
   );
 
+  const targetVisible = visibleBuilds.some(row => row.id === highlightBuildId);
+  useEffect(() => { setActiveHighlightId(highlightBuildId); }, [highlightBuildId]);
   useEffect(() => {
-    setActiveHighlightId(highlightBuildId);
-    if (!highlightBuildId) return;
-    const timer = setTimeout(() => setActiveHighlightId(null), HIGHLIGHT_MS);
-    return () => clearTimeout(timer);
-  }, [highlightBuildId]);
-
-  useEffect(() => {
-    highlightRef.current?.scrollIntoView({ block: "center", behavior: motionActive() ? "smooth" : "instant" });
-  }, [activeHighlightId, builds.length]);
+    if (!targetVisible || !activeHighlightId || !highlightRef.current) return;
+    const target = highlightRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      timer = setTimeout(() => setActiveHighlightId(null), HIGHLIGHT_MS);
+    });
+    observer.observe(target);
+    target.scrollIntoView({ block: "center", behavior: motionActive() ? "smooth" : "instant" });
+    return () => { observer.disconnect(); clearTimeout(timer); };
+  }, [activeHighlightId, targetVisible]);
 
   if (builds.length === 0) {
     if (isLoading) return null;
@@ -98,7 +108,7 @@ export function BuildList({
       <h2 className="text-sm font-medium text-zinc-300">
         빌드 <AnimatedNumber value={visibleBuilds.length} className="font-normal text-zinc-500" />
       </h2>
-
+      <p className="mb-2 text-xs text-zinc-400">최근 50개와 연결된 빌드, 링크로 연 빌드가 표시됩니다.</p>
       <ul className="flex flex-col divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80">
         {/* 실시간으로 새 빌드가 들어올 때만 펼쳐진다 — 첫 표시와 필터 전환(key로 새로 마운트)은 움직이지 않는다. */}
         <AnimatePresence key={`${repositoryFilter}-${branchFilter}-${sprintFilter}`} initial={false}>
@@ -168,6 +178,8 @@ export function BuildList({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
+                    <button className={secondaryButtonSm} aria-expanded={qaId === build.id}
+                      onClick={() => setQaId(qaId === build.id ? null : build.id)}>QA</button>
                     {unavailableReason ? (
                       <span className="text-xs text-zinc-500">{unavailableReason}</span>
                     ) : (
@@ -188,6 +200,7 @@ export function BuildList({
                     </a>
                   </div>
                 </div>
+                {qaId === build.id && <BuildQA build={build} members={members} />}
               </motion.li>
             );
           })}

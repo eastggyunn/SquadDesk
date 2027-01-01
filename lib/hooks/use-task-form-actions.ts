@@ -1,4 +1,9 @@
+import { getBrowserSupabaseClient } from "@/lib/supabase/client";
 import { useRef } from "react";
+import { useCurrentUser } from "@/components/providers/current-user-provider";
+import { useActiveProject } from "@/lib/supabase/use-active-project";
+import { savedTarget, trackSave } from "@/lib/recovery/work";
+import type { WorkEntry } from "@/lib/recovery/store";
 import type { SavedAttachmentTarget } from "@/lib/supabase/repositories/attachments";
 import type { Task } from "@/lib/types";
 import type { TaskDraft } from "@/lib/store/tasks-store";
@@ -6,6 +11,7 @@ import type { TaskFormValues } from "@/components/kanban/task-form-drawer";
 import type { TaskWriteInput } from "@/lib/supabase/repositories/tasks";
 
 interface TaskFormState {
+  recovery?: WorkEntry;
   mode: "create" | "edit";
   task?: Task;
 }
@@ -13,10 +19,8 @@ interface TaskFormState {
 interface UseTaskFormActionsArgs<T extends TaskFormState> {
   supabaseMode: boolean;
   formState: T | null;
-  setFormState: (state: T | null) => void;
-  setIsDeleteConfirmOpen: (open: boolean) => void;
   supabaseSaveTask: (input: TaskWriteInput, files: Map<string, File>, saved: SavedAttachmentTarget) => Promise<void>;
-  supabaseDeleteTask: (taskId: string, updatedAt?: string) => void;
+  supabaseDeleteTask: (taskId: string, updatedAt?: string) => Promise<void>;
   mockAddTask: (draft: TaskDraft) => void;
   mockUpdateTask: (taskId: string, draft: TaskDraft) => void;
   mockDeleteTask: (taskId: string) => void;
@@ -31,8 +35,6 @@ interface UseTaskFormActionsArgs<T extends TaskFormState> {
 export function useTaskFormActions<T extends TaskFormState>({
   supabaseMode,
   formState,
-  setFormState,
-  setIsDeleteConfirmOpen,
   supabaseSaveTask,
   supabaseDeleteTask,
   mockAddTask,
@@ -40,6 +42,8 @@ export function useTaskFormActions<T extends TaskFormState>({
   mockDeleteTask,
 }: UseTaskFormActionsArgs<T>) {
   const savedRecords = useRef(new WeakMap<T, SavedAttachmentTarget>());
+  const { id: user } = useCurrentUser();
+  const { activeProject } = useActiveProject();
 
   async function handleFormSubmit(values: TaskFormValues) {
     if (supabaseMode) {
@@ -57,14 +61,29 @@ export function useTaskFormActions<T extends TaskFormState>({
         attachments: values.attachments,
       };
       if (!formState) return;
-      const saved = savedRecords.current.get(formState) ?? {
-        id: formState.task?.id,
-        updatedAt: formState.task?.updatedAt,
-        knownAttachments: new Set(formState.task?.attachments?.map((attachment) => attachment.id)),
-      };
+      const saved = savedRecords.current.get(formState) ?? savedTarget(formState.task, formState.recovery);
       savedRecords.current.set(formState, saved);
-      await supabaseSaveTask(input, values.pendingFiles, saved);
-      setFormState(null);
+      const recovery = trackSave(user, activeProject?.id, saved, { kind: "task", input }, values.pendingFiles,
+        values.publications.map(({ attachment, requestId, categoryId }) => ({ id: attachment.id, requestId, categoryId })));
+      try {
+        await supabaseSaveTask(input, values.pendingFiles, saved);
+        if (values.publications.length) recovery.publish();
+        for (const { attachment, categoryId, requestId } of values.publications) {
+          const result = await getBrowserSupabaseClient().rpc("publish_task_attachment", {
+            p_request: requestId, p_category: categoryId, p_attachment: attachment.id, p_label: input.title,
+          });
+          if (result.error) throw new Error("파일 게시에 실패했습니다. 분류를 확인하고 다시 시도해 주세요.");
+          recovery.publish(requestId);
+        }
+        recovery.success();
+      } catch (error) {
+        recovery.failed();
+        if (saved.body && saved.id) {
+          const detail = error instanceof Error ? error.message : "첨부 상태를 확인해 주세요.";
+          throw new Error("저장된 본문이 있습니다. 변경 사항과 첨부를 확인하고 다시 시도해 주세요. " + detail);
+        }
+        throw error;
+      }
       return;
     }
 
@@ -87,16 +106,12 @@ export function useTaskFormActions<T extends TaskFormState>({
     } else {
       mockAddTask(draft);
     }
-
-    setFormState(null);
   }
 
-  function handleDeleteConfirmed() {
+  async function handleDeleteConfirmed() {
     if (!formState?.task) return;
-    if (supabaseMode) supabaseDeleteTask(formState.task.id, savedRecords.current.get(formState)?.updatedAt ?? formState.task.updatedAt);
+    if (supabaseMode) await supabaseDeleteTask(formState.task.id, savedRecords.current.get(formState)?.updatedAt ?? formState.task.updatedAt);
     else mockDeleteTask(formState.task.id);
-    setIsDeleteConfirmOpen(false);
-    setFormState(null);
   }
 
   return { handleFormSubmit, handleDeleteConfirmed };

@@ -19,7 +19,7 @@ import { HoverHighlight, useHoverTarget } from "@/components/ui/hover-highlight"
  * 레일 맨 위 프로젝트 아이콘 — 누르면 옆으로 워크스페이스 홈·프로젝트 설정 바로가기, 프로젝트 전환·생성,
  * 보관된 프로젝트 복원 팝오버가 열린다. 이름 변경·보관은 프로젝트 설정 화면(/settings)에서 한다.
  * 모달은 팝오버 밖에 두어, 팝오버가 닫혀도(모달을 띄우며 닫는다) 모달 상태가 남는다. 복원 버튼은 그 프로젝트의
- * owner에게만 보인다 — 실제 차단은 RPC(restore_project 등)와 projects RLS가 한다.
+ * 소유자에게만 보인다 — 실제 차단은 RPC(restore_project 등)와 projects RLS가 한다.
  * 보관된 프로젝트는 활성 선택 목록에서 분리해 접이식 목록으로만 보여준다.
  */
 export function ProjectSwitcher() {
@@ -156,7 +156,7 @@ export function ProjectSwitcher() {
                       <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={project.name}>
                         {project.name}
                       </span>
-                      {/* 역할은 프로젝트마다 다르다 — 그 프로젝트의 owner에게만 복원 버튼을 준다. */}
+                      {/* 역할은 프로젝트마다 다르다 — 그 프로젝트의 소유자에게만 복원 버튼을 준다. */}
                       {project.role === "owner" && (
                         <IconButton label={`${project.name} 복원`} onClick={() => restore(project.id)}>
                           <RotateCcw className="h-3 w-3" />

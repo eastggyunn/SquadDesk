@@ -1,3 +1,4 @@
+import { createProjectCache } from "@/lib/supabase/hooks/project-cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Upload } from "tus-js-client";
 import type { Attachment, AttachmentKind } from "@/lib/types";
@@ -5,6 +6,7 @@ import { inferAttachmentKind } from "@/components/kanban/attachment-icon";
 import { clearUploadProgress, reportUploadProgress, setUploadActive } from "@/lib/upload-progress";
 import type { AttachmentRow, AttachmentTargetType, Database } from "../schema";
 import { getSupabaseEnv } from "../env";
+import { browserSessionSignal } from "../client";
 
 type Client = SupabaseClient<Database>;
 
@@ -69,6 +71,8 @@ async function uploadResumable(
 ): Promise<void> {
   const { url, anonKey } = getSupabaseEnv();
 
+  browserSessionSignal.throwIfAborted();
+  let cancel: () => void;
   await new Promise<void>((resolve, reject) => {
     const upload = new Upload(file, {
       endpoint: `${url}/storage/v1/upload/resumable`,
@@ -86,6 +90,7 @@ async function uploadResumable(
       fingerprint: async (f) => ["squaddesk", storagePath, f.size, f.lastModified].join(":"),
       onBeforeRequest: async (req) => {
         const { data } = await supabase.auth.getSession();
+        browserSessionSignal.throwIfAborted();
         if (data.session) req.setHeader("authorization", `Bearer ${data.session.access_token}`);
       },
       onProgress: (bytesSent, bytesTotal) => onProgress(bytesTotal > 0 ? bytesSent / bytesTotal : 0),
@@ -93,11 +98,17 @@ async function uploadResumable(
       onError: reject,
     });
 
+    cancel = () => {
+      void upload.abort().catch(() => {});
+      reject(browserSessionSignal.reason);
+    };
+    browserSessionSignal.addEventListener("abort", cancel, { once: true });
     upload.findPreviousUploads().then((previous) => {
+      if (browserSessionSignal.aborted) return;
       if (previous.length > 0) upload.resumeFromPreviousUpload(previous[0]);
       upload.start();
     }, reject);
-  });
+  }).finally(() => browserSessionSignal.removeEventListener("abort", cancel));
 }
 
 interface AttachmentTarget {
@@ -112,9 +123,9 @@ interface AttachmentTarget {
  * 아직 attachments 행이 없어 "어디에도 연결되지 않은" 파일이다. 폼을 저장하면 uploadAttachment가
  * 다시 올리지 않고 행만 추가하고, 폼을 닫거나 목록에서 빼면 discardStagedUpload로 지운다.
  * upload-progress처럼 모듈 단위로 둬 tasks/bugs 저장 경로에 따로 실어 나르지 않는다.
- * (행이 없는 Storage 파일 삭제는 can_delete_attachment_object가 허용한다 — 00000000000019.)
+ * 미등록 파일은 임시 유효 시간 내에 본인만 삭제할 수 있다.
  */
-const stagedPaths = new Map<string, string>();
+const stagedPaths = createProjectCache<string>();
 
 /** 파일을 Storage에만 먼저 올린다(진행률은 id로 upload-progress에 알린다). 실패하면 한국어 메시지로 던진다. */
 export async function stageAttachmentUpload(
@@ -252,19 +263,10 @@ export async function insertLinkAttachment(
   if (error) throw new Error(`링크 첨부를 저장하지 못했습니다: ${ctx.name}`);
 }
 
-export async function deleteAttachmentRow(
-  supabase: Client,
-  row: { id: string; storage_path: string | null }
-): Promise<void> {
-  if (row.storage_path) {
-    const { error: removeError } = await supabase.storage.from(ATTACHMENTS_BUCKET).remove([row.storage_path]);
-    if (removeError) throw new Error("첨부파일 삭제에 실패했습니다. 다시 시도해주세요.");
-  }
-  const { error } = await supabase.from("attachments").delete().eq("id", row.id);
-  if (error) throw new Error("첨부파일 정보를 삭제하지 못했습니다. 다시 시도해주세요.");
-}
-
 export interface SavedAttachmentTarget {
+  recoveryKey?: string;
+  progress?: (attachmentId?: string) => void;
+  progressed?: boolean;
   updatedAt?: string;
   id?: string;
   createId?: string;
@@ -313,7 +315,8 @@ export async function syncAttachments(
   ctx: AttachmentTarget,
   finalAttachments: Attachment[],
   pendingFiles: Map<string, File>,
-  knownAttachments: Set<string>
+  knownAttachments: Set<string>,
+  complete?: (id: string) => void
 ): Promise<void> {
   const { data: existingRows, error } = await supabase
     .from("attachments")
@@ -326,7 +329,10 @@ export async function syncAttachments(
   const existingById = new Map((existingRows ?? []).map((row) => [row.id, row]));
   const finalIds = new Set(finalAttachments.map((attachment) => attachment.id));
   for (const id of finalIds) {
-    if (existingById.has(id)) stagedPaths.delete(id);
+    if (existingById.has(id)) {
+      stagedPaths.delete(id);
+      if (pendingFiles.has(id)) complete?.(id);
+    }
   }
 
   const toAdd = finalAttachments.filter((attachment) => !existingById.has(attachment.id));
@@ -335,6 +341,7 @@ export async function syncAttachments(
     knownAttachments.add(attachment.id);
     if (file) {
       await uploadAttachment(supabase, { ...ctx, id: attachment.id, file });
+      complete?.(attachment.id);
     } else if (attachment.url) {
       await insertLinkAttachment(supabase, {
         ...ctx,
@@ -348,13 +355,10 @@ export async function syncAttachments(
 
   for (const row of existingRows ?? []) {
     if (!knownAttachments.has(row.id) || finalIds.has(row.id)) continue;
-    if (ctx.targetType === "task" || ctx.targetType === "bug") {
-      // DB 트리거가 같은 트랜잭션에서 Storage 정리를 예약한다.
-      const { error } = await supabase.from("attachments").delete().eq("id", row.id).select("id").single();
-      if (error) throw error;
-    } else {
-      await deleteAttachmentRow(supabase, row);
-    }
+    // 모든 유형의 파일은 DB 트리거가 커밋 후 정리하도록 예약한다.
+    const { error } = await supabase.from("attachments").delete()
+      .eq("project_id", ctx.projectId).eq("id", row.id).select("id").single();
+    if (error) throw error;
   }
 }
 

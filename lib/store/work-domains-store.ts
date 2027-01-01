@@ -6,6 +6,7 @@ import { persist } from "zustand/middleware";
 export interface WorkDomain {
   id: string;
   label: string;
+  updatedAt?: string;
 }
 
 export const WORK_DOMAINS_STORE_KEY = "extraction-ops-work-domains";

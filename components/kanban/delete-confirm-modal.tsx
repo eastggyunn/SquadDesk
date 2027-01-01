@@ -7,7 +7,6 @@ import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { withObjectParticle } from "@/lib/format";
 import { secondaryButton } from "@/components/ui/button-styles";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 /** "danger"는 되돌릴 수 없는 삭제(기본값), "neutral"은 되돌릴 수 있는 동작(예: 채널 보관)의 시각 언어를 쓴다. */
 type ConfirmTone = "danger" | "neutral";
@@ -24,6 +23,7 @@ interface DeleteConfirmModalProps {
   tone?: ConfirmTone;
   /** true면 확인 버튼을 비활성화하고 라벨을 "삭제 중..."으로 바꾼다 — 연타로 인한 중복 실행 방지용. */
   isConfirming?: boolean;
+  error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -33,7 +33,7 @@ const TONE_STYLES: Record<ConfirmTone, { panel: string; icon: string; iconWrap: 
     panel: "border-red-500/30",
     icon: "text-red-400",
     iconWrap: "bg-red-500/15",
-    confirmButton: "bg-red-500 text-zinc-50 hover:bg-red-400",
+    confirmButton: "bg-red-700 text-white hover:bg-red-800",
   },
   neutral: {
     panel: "border-zinc-700",
@@ -51,12 +51,12 @@ export function DeleteConfirmModal({
   confirmLabel = "삭제",
   tone = "danger",
   isConfirming = false,
+  error,
   onCancel,
   onConfirm,
 }: DeleteConfirmModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>
         {open && (
           <DeleteConfirmModalContent
@@ -65,6 +65,7 @@ export function DeleteConfirmModal({
             confirmLabel={confirmLabel}
             tone={tone}
             isConfirming={isConfirming}
+            error={error}
             onCancel={onCancel}
             onConfirm={onConfirm}
           />
@@ -80,6 +81,7 @@ function DeleteConfirmModalContent({
   confirmLabel,
   tone,
   isConfirming,
+  error,
   onCancel,
   onConfirm,
 }: {
@@ -88,6 +90,7 @@ function DeleteConfirmModalContent({
   confirmLabel: string;
   tone: ConfirmTone;
   isConfirming: boolean;
+  error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -115,6 +118,7 @@ function DeleteConfirmModalContent({
       >
         <div
           role="alertdialog"
+          aria-label={description}
           aria-modal="true"
           onClick={(event) => event.stopPropagation()}
           className={`w-full max-w-sm rounded-xl border bg-zinc-900 p-5 text-center shadow-2xl ${styles.panel}`}
@@ -126,11 +130,13 @@ function DeleteConfirmModalContent({
           </span>
           <p className="mt-3 text-sm text-zinc-200">{description}</p>
           <p className="mt-1 text-xs text-zinc-500">{helperText}</p>
+          {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
 
           <div className="mt-5 flex gap-2">
             <button
               type="button"
               onClick={onCancel}
+              disabled={isConfirming}
               className={`flex-1 ${secondaryButton}`}
             >
               취소

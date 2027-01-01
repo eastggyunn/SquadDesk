@@ -1,9 +1,9 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import type { SyncedAsset, SyncedAssetCategory } from "@/lib/store/synced-assets-store";
 import type { Attachment } from "@/lib/types";
-import type { Database } from "../schema";
+import type { AssetSyncRow, AttachmentRow, Database } from "../schema";
 import { mapAssetCategoryRowToCategory, mapAttachmentRowToAttachment, mapLatestAssetSyncRowToSyncedAsset } from "../mappers";
-import { ATTACHMENTS_BUCKET, deleteAttachmentRow, uploadAttachment } from "./attachments";
+import { uploadAttachment } from "./attachments";
 
 type Client = SupabaseClient<Database>;
 
@@ -62,34 +62,8 @@ export async function findAssetCategoryByLabel(
   return data ? mapAssetCategoryRowToCategory(data) : null;
 }
 
-/**
- * 카테고리를 삭제한다. 이 카테고리 전용으로 대시보드에서 직접 업로드한 첨부
- * (target_type='asset_category')만 Storage 객체·메타데이터를 정리하고, 작업/
- * 버그/채팅에서 동기화된 원본 첨부(target_type이 그쪽인 행)는 손대지 않는다.
- *
- * Storage 오브젝트 삭제는 Postgres 트랜잭션과 원래 원자적으로 묶을 수 없는
- * 별도 시스템 호출이라 먼저 처리하고, "attachments 메타데이터 행 + 카테고리
- * 행" 삭제는 순수 Postgres 상태라 remove_asset_category RPC 한 트랜잭션으로
- * 묶어 원자성을 보장한다(둘을 앱에서 따로 delete하면 첫 번째만 성공하고 두
- * 번째가 실패했을 때 회복하기 애매한 중간 상태가 남을 수 있다). asset_syncs
- * 이력은 category_id의 on delete cascade로 RPC 안에서 함께 정리된다.
- */
+/** 분류 삭제와 전용 파일 정리 예약은 한 트랜잭션에서 처리한다. */
 export async function removeAssetCategory(supabase: Client, categoryId: string): Promise<void> {
-  const { data: dashboardAttachments, error } = await supabase
-    .from("attachments")
-    .select("storage_path")
-    .eq("target_type", "asset_category")
-    .eq("target_id", categoryId);
-  if (error) throw error;
-
-  const storagePaths = (dashboardAttachments ?? [])
-    .map((row) => row.storage_path)
-    .filter((path): path is string => Boolean(path));
-  if (storagePaths.length > 0) {
-    const { error: removeError } = await supabase.storage.from(ATTACHMENTS_BUCKET).remove(storagePaths);
-    if (removeError) throw removeError;
-  }
-
   const { error: rpcError } = await supabase.rpc("remove_asset_category", { p_category_id: categoryId });
   if (rpcError) throw rpcError;
 }
@@ -147,22 +121,25 @@ export interface AssetSyncHistoryEntry {
  * 있게 한다 — 화면 전체를 실패시키지 않는다.
  */
 export async function listAssetSyncHistory(supabase: Client, categoryId: string): Promise<AssetSyncHistoryEntry[]> {
-  const { data: syncRows, error } = await supabase
-    .from("asset_syncs")
-    .select("*")
-    .eq("category_id", categoryId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  if (!syncRows || syncRows.length === 0) return [];
-
-  const attachmentIds = Array.from(new Set(syncRows.map((row) => row.attachment_id)));
-  const { data: attachmentRows, error: attachmentError } = await supabase
-    .from("attachments")
-    .select("*")
-    .in("id", attachmentIds);
-  if (attachmentError) throw attachmentError;
-
-  const attachmentsById = new Map((attachmentRows ?? []).map((row) => [row.id, row]));
+  const syncRows: AssetSyncRow[] = [];
+  for (;;) {
+    const last = syncRows.at(-1);
+    let query = supabase.from("asset_syncs").select("*").eq("category_id", categoryId)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(500);
+    if (last) query = query.or("created_at.lt." + last.created_at +
+      ",and(created_at.eq." + last.created_at + ",id.lt." + last.id + ")");
+    const { data, error } = await query;
+    if (error) throw error;
+    syncRows.push(...data);
+    if (data.length < 500) break;
+  }
+  const attachmentIds = Array.from(new Set(syncRows.map(row => row.attachment_id)));
+  const attachmentsById = new Map<string, AttachmentRow>();
+  for (let start = 0; start < attachmentIds.length; start += 100) {
+    const { data, error } = await supabase.from("attachments").select("*").in("id", attachmentIds.slice(start, start + 100));
+    if (error) throw error;
+    for (const row of data) attachmentsById.set(row.id, row);
+  }
 
   return syncRows.map((row) => {
     const attachmentRow = attachmentsById.get(row.attachment_id);
@@ -210,7 +187,7 @@ export async function uploadAndSyncAsset(
   /** 호출부가 미리 만든 첨부 id — 화면이 이 id로 업로드 진행률을 구독한다(lib/upload-progress). */
   attachmentId: string
 ): Promise<void> {
-  const { storagePath } = await uploadAttachment(supabase, {
+  await uploadAttachment(supabase, {
     projectId,
     targetType: "asset_category",
     targetId: categoryId,
@@ -222,7 +199,15 @@ export async function uploadAndSyncAsset(
   try {
     await syncExistingAttachment(supabase, categoryId, attachmentId, sourceLabel);
   } catch (err) {
-    await deleteAttachmentRow(supabase, { id: attachmentId, storage_path: storagePath });
+    // 응답만 유실된 경우 게시된 버전을 보존한다. 확인까지 실패해도 최초 오류를 유지한다.
+    try {
+      const check = await supabase.rpc("reconcile_asset_upload", {
+        p_attachment_id: attachmentId, p_category_id: categoryId,
+      });
+      if (!check.error && check.data) return;
+    } catch {
+      // 결과를 모르는 파일을 브라우저에서 삭제하지 않는다.
+    }
     throw err;
   }
 }
@@ -233,6 +218,7 @@ export async function uploadAndSyncAsset(
  * 버그/채팅 첨부라면 그쪽 화면에도 바뀐 이름이 함께 반영된다 — 의도된 동작이다.
  */
 export async function renameAttachment(supabase: Client, attachmentId: string, name: string): Promise<void> {
-  const { error } = await supabase.from("attachments").update({ original_filename: name }).eq("id", attachmentId);
+  const { error } = await supabase.from("attachments").update({ original_filename: name })
+    .eq("id", attachmentId).select("id").single();
   if (error) throw error;
 }

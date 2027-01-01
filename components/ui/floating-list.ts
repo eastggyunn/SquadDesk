@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { revealFrom } from "@/lib/motion";
-
+import { observePosition, placeFloating, viewportBounds } from "@/lib/floating-position";
 // Select(드롭다운)와 Combobox(입력 + 추천 목록)가 같은 모양·동작의 떠 있는 목록을 쓰도록 모은 부분.
 
 const GAP = 6;
@@ -10,12 +10,12 @@ const MAX_LIST_HEIGHT = 280;
 const ESTIMATED_ITEM_HEIGHT = 40;
 
 export const FLOATING_LIST_CLASSNAME =
-  "z-[90] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900/95 p-1 shadow-2xl";
+  "z-[90] overflow-y-auto rounded-xl border border-zinc-700 bg-surface-popover p-1 shadow-panel";
 
 /** hasIndicator: 줄 배경을 따로 미끄러지는 하이라이트(layoutId)로 그릴 때는 줄 자체 배경을 빼 둔다. */
 export function floatingOptionClassName(isActive: boolean, isDisabled = false, hasIndicator = false) {
   const activeClass = hasIndicator ? "text-zinc-50" : "bg-zinc-800 text-zinc-50";
-  return `relative flex cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm ${
+  return `relative flex cursor-pointer items-center justify-between gap-3 break-words [overflow-wrap:anywhere] rounded-lg px-2.5 py-2 text-sm ${
     isDisabled ? "cursor-default text-zinc-600" : isActive ? activeClass : "text-zinc-300"
   }`;
 }
@@ -23,14 +23,14 @@ export function floatingOptionClassName(isActive: boolean, isDisabled = false, h
 interface FloatingPosition {
   left: number;
   width: number;
+  maxHeight: number;
   top?: number;
   bottom?: number;
   openUp: boolean;
 }
 
 /**
- * 기준 요소(anchor) 바로 아래에 목록 자리를 잡고(공간이 모자라면 위로), 바깥을 누르거나
- * 바깥이 스크롤되거나 창 크기가 바뀌면 onClose를 부른다. 반환값을 motion.ul에 그대로 펼친다.
+ * 기준 요소, 화면 크기, 키보드 변화에 맞춰 배치하고 바깥을 누르면 닫는다.
  */
 export function useFloatingList({
   isOpen,
@@ -49,17 +49,21 @@ export function useFloatingList({
   onCloseRef.current = onClose;
 
   useLayoutEffect(() => {
-    if (!isOpen) return;
-    const rect = anchorRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const spaceBelow = window.innerHeight - rect.bottom;
+    const anchor = anchorRef.current;
+    if (!isOpen || !anchor) {
+      setPosition(null);
+      return;
+    }
     const needed = Math.min(MAX_LIST_HEIGHT, itemCount * ESTIMATED_ITEM_HEIGHT + 8);
-    const openUp = spaceBelow < needed && rect.top > spaceBelow;
-    setPosition({
-      left: rect.left,
-      width: rect.width,
-      openUp,
-      ...(openUp ? { bottom: window.innerHeight - rect.top + GAP } : { top: rect.bottom + GAP }),
+    return observePosition(anchor, null, () => {
+      const rect = anchor.getBoundingClientRect();
+      const bounds = viewportBounds();
+      const width = Math.min(Math.max(144, rect.width), bounds.right - bounds.left);
+      const pos = placeFloating(rect, { width, height: needed }, bounds, "bottom", "start", GAP);
+      setPosition({
+        left: pos.left, width, openUp: pos.up, maxHeight: Math.min(MAX_LIST_HEIGHT, pos.maxHeight),
+        ...(pos.up ? { bottom: window.innerHeight - Math.min(rect.top - GAP, bounds.bottom) } : { top: pos.top }),
+      });
     });
   }, [isOpen, itemCount, anchorRef]);
 
@@ -71,20 +75,9 @@ export function useFloatingList({
       onCloseRef.current();
     }
     // 목록이 기준 요소에서 떨어져 떠 보이지 않도록 바깥이 움직이면 닫는다(목록 안 스크롤은 제외).
-    function handleScroll(event: Event) {
-      if (listRef.current?.contains(event.target as Node)) return;
-      onCloseRef.current();
-    }
-    function handleResize() {
-      onCloseRef.current();
-    }
     document.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("scroll", handleScroll, true);
-    window.addEventListener("resize", handleResize);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("scroll", handleScroll, true);
-      window.removeEventListener("resize", handleResize);
     };
   }, [isOpen, anchorRef]);
 
@@ -96,8 +89,8 @@ export function useFloatingList({
           left: position.left,
           top: position.top,
           bottom: position.bottom,
-          minWidth: position.width,
-          maxHeight: MAX_LIST_HEIGHT,
+          width: position.width,
+          maxHeight: position.maxHeight,
           transformOrigin: position.openUp ? "50% 100%" : "50% 0%",
         } satisfies CSSProperties,
       }

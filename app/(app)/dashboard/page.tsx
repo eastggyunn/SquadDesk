@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { segmentedGroup } from "@/components/ui/button-styles";
+import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { PersonalWork } from "@/components/dashboard/personal-work";
 
 import { HydrationGate } from "@/components/ui/hydration-gate";
@@ -60,7 +62,7 @@ function DashboardBody({ personal }: { personal: boolean }) {
   if (personal) return <PersonalWork key={activeProjectId + ":" + currentUser.id} project={activeProjectId}
     user={currentUser.id} demo={supabaseMode ? undefined : {
       tasks: myMockTasks,
-      bugs: mockBugs.filter(bug => bug.reporter.name === currentUser.assignee.name && !["Resolved", "Closed"].includes(bug.status)),
+      bugs: mockBugs.filter(bug => (bug.assigneeId === "me" || bug.reporter.name === currentUser.assignee.name) && !["Resolved", "Closed"].includes(bug.status)).map(bug => ({ ...bug, reporterId: bug.reporter.name === currentUser.assignee.name ? "me" : undefined })),
     }} />;
 
   return (
@@ -98,17 +100,20 @@ export default function HomePage() {
   const [personal, setPersonal] = useState(false);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHeader compact
         title={
           <HydrationGate>
             <DashboardTitle />
           </HydrationGate>
         }
         description={personal ? "마감일별 작업과 미해결 버그" : "팀 프로젝트 현황을 한눈에 확인하세요"}
-        action={<div className="flex gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+        action={<div role="group" aria-label="대시보드 보기" className={segmentedGroup}>
+          <SegmentedIndicator value={personal} />
           {["팀 현황", "내 업무"].map((label, i) => (
             <button key={label} type="button" aria-pressed={personal === Boolean(i)} onClick={() => setPersonal(Boolean(i))}
-              className="rounded-lg px-3 py-2 text-sm text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-white">{label}</button>
+              className="motion-segment relative whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-[color,transform] hover:text-zinc-200 aria-pressed:text-zinc-50">
+              <span className="relative">{label}</span>
+            </button>
           ))}
         </div>}
       />

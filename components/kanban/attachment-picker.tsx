@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Download, ExternalLink, Eye, RotateCw, X } from "lucide-react";
 import type { Attachment } from "@/lib/types";
@@ -182,6 +183,7 @@ export function AttachmentPicker({
           disabled={disabled}
           onChange={(event) => setLinkInput(event.target.value)}
           onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
             if (event.key === "Enter") {
               event.preventDefault();
               handleAddLink();

@@ -1,6 +1,5 @@
 "use client";
 
-import { useId } from "react";
 import type { TaskPriority } from "@/lib/types";
 import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
 import { segmentedGroup, segmentedItem } from "@/components/ui/button-styles";
@@ -20,19 +19,19 @@ interface PriorityFilterProps {
 }
 
 export function PriorityFilter({ value, onChange }: PriorityFilterProps) {
-  const indicatorId = useId();
   return (
     <div className={segmentedGroup}>
+      <SegmentedIndicator value={value} />
       {FILTERS.map((filter) => (
         <button
           key={filter.value}
           type="button"
+          aria-pressed={value === filter.value}
           onClick={() => onChange(filter.value)}
           className={`relative ${segmentedItem} border-transparent ${
             value === filter.value ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
           }`}
         >
-          {value === filter.value && <SegmentedIndicator layoutId={indicatorId} />}
           <span className="relative">{filter.label}</span>
         </button>
       ))}

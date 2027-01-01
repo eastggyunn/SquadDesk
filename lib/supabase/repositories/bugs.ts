@@ -19,7 +19,7 @@ export async function enrichBugs(supabase: Client, rows: BugRow[]): Promise<Bug[
   if (rows.length === 0) return [];
 
   const [usersById, attachmentsByBugId] = await Promise.all([
-    fetchUsersById(supabase, rows[0].project_id, rows.map((row) => row.reporter_id)),
+    fetchUsersById(supabase, rows[0].project_id, rows.flatMap(row => [row.reporter_id, row.assignee_id])),
     listAttachmentsForTargets(
       supabase,
       "bug",
@@ -30,6 +30,7 @@ export async function enrichBugs(supabase: Client, rows: BugRow[]): Promise<Bug[
   return rows.map((row) =>
     mapBugRowToBug({
       ...row,
+      assignee: row.assignee_id ? usersById.get(row.assignee_id) ?? null : null,
       reporter: row.reporter_id ? (usersById.get(row.reporter_id) ?? null) : null,
       attachments: attachmentsByBugId.get(row.id) ?? [],
     })
@@ -66,6 +67,7 @@ export async function countOpenBugs(supabase: Client, projectId: string): Promis
 }
 
 export interface BugWriteInput {
+  assigneeId?: string;
   title: string;
   severity: BugSeverity;
   location: string;
@@ -78,16 +80,10 @@ export interface BugWriteInput {
   attachments: Attachment[];
 }
 
-export async function saveBug(
-  supabase: Client,
-  projectId: string,
-  currentUserId: string,
-  input: BugWriteInput,
-  pendingFiles: Map<string, File>,
-  saved: SavedAttachmentTarget
-): Promise<void> {
-  const fields = {
+export function bugFields(input: BugWriteInput) {
+  return {
     title: input.title,
+    assignee_id: input.assigneeId || null,
     severity: input.severity,
     location: input.location,
     status: input.status,
@@ -97,6 +93,17 @@ export async function saveBug(
     found_build_id: input.foundBuildId || null,
     fixed_build_id: input.fixedBuildId || null,
   };
+}
+
+export async function saveBug(
+  supabase: Client,
+  projectId: string,
+  currentUserId: string,
+  input: BugWriteInput,
+  pendingFiles: Map<string, File>,
+  saved: SavedAttachmentTarget
+): Promise<void> {
+  const fields = bugFields(input);
   const body = JSON.stringify(fields);
   async function confirmSave(id: string, creating: boolean) {
     const { data, error } = await supabase.from("bugs").select("*")
@@ -128,12 +135,15 @@ export async function saveBug(
     saved.body = body;
   }
 
+  saved.progressed = true;
+  saved.progress?.();
   await syncAttachments(
     supabase,
     { projectId, targetType: "bug", targetId: saved.id, uploadedBy: currentUserId },
     input.attachments,
     pendingFiles,
-    saved.knownAttachments
+    saved.knownAttachments,
+    saved.progress
   );
 }
 

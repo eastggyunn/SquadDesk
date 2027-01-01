@@ -31,20 +31,24 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
 
   const channels = supabaseMode ? supabaseChannels.channels : mockChannels;
 
+  const [isInfoOpen, setIsInfoOpen] = useState(true);
   const [activeChannelId, setActiveChannelId] = useState<string>(deepLinkChannelId ?? GENERAL_CHANNEL_ID);
 
   // 알림에서 /chat?channel=<id>로 들어오면 채널 목록이 들어온 뒤 그 채널을 열고 주소에서 지운다
   // (kanban의 ?task와 같은 방식). 이미 /chat에 있다가 들어와도 열리도록 effect로 맞춘다.
   const router = useRouter();
   const messageId = useSearchParams().get("message");
+  const threadId = useSearchParams().get("thread");
+  const [reply, setReply] = useState<{ channel: string; thread: string } | null>(null);
   const [source, setSource] = useState<{ channel: string; message: string } | null>(null);
   useEffect(() => {
     if (!deepLinkChannelId) return;
     if (!channels.some((channel) => channel.id === deepLinkChannelId)) return;
     setActiveChannelId(deepLinkChannelId);
+    setReply(threadId ? { channel: deepLinkChannelId, thread: threadId } : null);
     setSource(messageId ? { channel: deepLinkChannelId, message: messageId } : null);
     router.replace("/chat", { scroll: false });
-  }, [deepLinkChannelId, messageId, channels, router]);
+  }, [deepLinkChannelId, messageId, threadId, channels, router]);
 
   // 활성 채널이 보관되었거나 목록에 없으면(전환 직후 등) 첫 채널을 보여준다.
   const activeChannel = channels.find((channel) => channel.id === activeChannelId) ?? channels[0];
@@ -56,7 +60,7 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
       setActiveChannelId(channel.id);
       return true;
     }
-    mockAddChannel(name);
+    setActiveChannelId(mockAddChannel(name).id);
     return true;
   }
 
@@ -107,7 +111,10 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
 
       {activeChannel ? (
         <ChatRoom
-          key={activeChannel.id}
+          key={activeChannel.id + ":" + (reply?.channel === activeChannel.id ? reply.thread : "")}
+          initialThread={reply?.channel === activeChannel.id ? reply.thread : undefined}
+          isInfoOpen={isInfoOpen}
+          setIsInfoOpen={setIsInfoOpen}
           channelName={activeChannel.name}
           sourceChannelId={activeChannel.id}
           sourceMessageId={source?.channel === activeChannel.id ? source.message : undefined}
@@ -117,12 +124,13 @@ export function ChatWorkspace({ deepLinkChannelId }: { deepLinkChannelId: string
           projectId={activeProjectId}
           projectMembers={projectMembersState.members}
           projectMembersLoading={projectMembersState.isLoading}
+          membersError={projectMembersState.error}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center text-sm text-zinc-600">
-          {supabaseMode && supabaseChannels.isLoading
+          {supabaseChannels.error || (supabaseMode && supabaseChannels.isLoading
             ? "채널 목록을 불러오는 중입니다..."
-            : "채널이 없습니다. 새 채널을 추가해보세요."}
+            : "채널이 없습니다. 새 채널을 추가해보세요.")}
         </div>
       )}
     </div>

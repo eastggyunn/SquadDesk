@@ -20,6 +20,7 @@ interface TaskListPanelProps {
 }
 
 function describeSchedule(task: Task, isBarless: boolean, isInferred: boolean) {
+  if (isBarless && (isInferred || task.startDate || task.dueDate)) return task.assignee.name + " · 표시 기간 밖";
   if (isBarless) return `${task.assignee.name} · 기간 미정`;
   if (isInferred) return `${task.assignee.name} · 스프린트 기간`;
   return task.assignee.name;

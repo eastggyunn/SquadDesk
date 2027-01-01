@@ -34,7 +34,19 @@ assert.ok((await bucket.download(file)).error);
 assert.ifError((await bucket.upload(file, backup, { contentType: "text/plain" })).error);
 assert.equal(hash(await download()), hash(bytes));
 assert.ok((await outsider.storage.from("attachments").download(file)).error);
-console.log("Storage recovery and outsider denial verified");
+const { data: task } = await owner.from("tasks").select("id").limit(1).single().throwOnError();
+const id = file.split("/")[1];
+const { data: { user } } = await owner.auth.getUser();
+await owner.from("attachments").insert({
+  id, project_id: project.id, target_id: task.id, target_type: "task",
+  original_filename: "probe.txt", storage_path: file, uploaded_by: user.id,
+}).throwOnError();
+assert.equal(hash(await download()), hash(bytes));
+assert.ifError((await bucket.createSignedUrl(file, 60)).error);
+await owner.from("attachments").delete().eq("id", id).select("id").single().throwOnError();
+assert.ok((await bucket.download(file)).error);
+assert.ok((await bucket.createSignedUrl(file, 60)).error);
+console.log("Storage recovery, outsider denial and read denial after deletion verified");
 
 const browser = await chromium.launch();
 try {
@@ -54,8 +66,22 @@ try {
     await button("+ QA 항목 추가").click();
     await page.getByLabel("QA 항목 1", { exact: true }).fill("CI QA");
     await page.getByLabel("CI QA 통과").check();
+    const taskRoute = api + "/rest/v1/tasks*";
+    const patch = request => request.method() === "PATCH" && request.url().startsWith(api + "/rest/v1/tasks?");
+    await page.route(taskRoute, async route => {
+      if (!patch(route.request())) return route.continue();
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      await route.fulfill({ status: 503, json: { message: "QA controlled failure" } });
+    });
+    const started = page.waitForRequest(patch);
     await button("저장").click();
-    await button("저장").waitFor({ state: "hidden" });
+    await started;
+    await page.keyboard.press("Escape");
+    await button("다시 시도").waitFor();
+    assert.ok(await page.getByLabel("CI QA 통과").isChecked());
+    await page.unroute(taskRoute);
+    await button("다시 시도").click();
+    await page.getByLabel("CI QA 통과").waitFor({ state: "hidden" });
     await page.goto(site + href);
     await page.getByLabel("CI QA 통과").waitFor();
     assert.ok(await page.getByLabel("CI QA 통과").isChecked());

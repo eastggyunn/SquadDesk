@@ -21,7 +21,7 @@ export async function listWorkDomains(supabase: Client, projectId: string): Prom
     .from("work_domains")
     .select("*")
     .eq("project_id", projectId)
-    .order("sort_order", { ascending: true });
+    .order("sort_order").order("id");
   if (error) throw error;
   return (data ?? []).map(mapWorkDomainRowToWorkDomain);
 }
@@ -65,16 +65,15 @@ export async function deleteWorkDomain(supabase: Client, projectId: string, doma
   if (error) throw error;
 }
 
-/**
- * 드래그 정렬 결과를 sort_order로 일괄 반영한다. upsert는 NOT NULL인 label/project_id
- * 없이 부분 컬럼만 보내면 충돌 시에도 제약 위반 여지가 있어(PostgREST가 INSERT ...
- * ON CONFLICT 문을 만드는 방식과 얽힘) 안전하게 행별 update를 병렬로 보낸다.
- */
-export async function reorderWorkDomains(supabase: Client, projectId: string, orderedIds: string[]): Promise<void> {
-  const results = await Promise.all(
-    orderedIds.map((id, index) => supabase.from("work_domains").update({ sort_order: index })
-      .eq("project_id", projectId).eq("id", id).select("id").single())
-  );
-  const failed = results.find((result) => result.error);
-  if (failed?.error) throw failed.error;
+export async function reorderWorkDomains(supabase: Client, projectId: string, domains: WorkDomain[]) {
+  const { data, error } = await supabase.rpc("reorder_work_domains", {
+    p_project: projectId,
+    p_ids: domains.map(row => row.id),
+    p_versions: domains.map(row => {
+      if (!row.updatedAt) throw new Error("업무 영역을 다시 불러와 주세요.");
+      return row.updatedAt;
+    }),
+  });
+  if (error) throw new Error(error.message);
+  return data.map(mapWorkDomainRowToWorkDomain);
 }

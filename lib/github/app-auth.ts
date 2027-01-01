@@ -91,6 +91,10 @@ export function createAppJwt(): string {
 
 // 서버리스 인스턴스가 살아 있는 동안만 유지된다 — 만료 5분 전이면 새로 받는다.
 const installationTokenCache = new Map<number, { token: string; expiresAt: number }>();
+export function invalidateInstallationToken(id: number) {
+  installationTokenCache.delete(id);
+}
+
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 export async function getInstallationToken(installationId: number): Promise<string> {
@@ -100,6 +104,7 @@ export async function getInstallationToken(installationId: number): Promise<stri
   const response = await fetch(`${GITHUB_API}/app/installations/${installationId}/access_tokens`, {
     method: "POST",
     headers: githubHeaders(createAppJwt()),
+    signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   });
   if (!response.ok) {
@@ -118,6 +123,7 @@ export async function exchangeOAuthCode(code: string): Promise<string | null> {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }),
+    signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   });
   if (!response.ok) return null;
@@ -130,6 +136,7 @@ export async function userCanAccessInstallation(userToken: string, installationI
   for (let page = 1; ; page += 1) {
     const response = await fetch(`${GITHUB_API}/user/installations?per_page=100&page=${page}`, {
       headers: githubHeaders(userToken),
+      signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
     if (!response.ok) return false;
@@ -149,6 +156,7 @@ export async function revokeUserToken(userToken: string): Promise<void> {
       Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
     },
     body: JSON.stringify({ access_token: userToken }),
+    signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   }).catch(() => undefined);
 }

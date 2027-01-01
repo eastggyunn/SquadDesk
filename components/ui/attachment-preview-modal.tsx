@@ -6,7 +6,6 @@ import { ModalPortal } from "./modal-portal";
 import { useSignedPreviewUrl } from "@/lib/hooks/use-signed-preview-url";
 import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 interface AttachmentPreviewModalProps {
   open: boolean;
@@ -29,9 +28,8 @@ interface AttachmentPreviewModalProps {
  * 한 단계 위에서 항상 그 위에 그려지게 한다(AnchoredPopover와 같은 상위 티어).
  */
 export function AttachmentPreviewModal({ open, fileName, resolveUrl, onClose }: AttachmentPreviewModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>
         {open && <AttachmentPreviewModalContent fileName={fileName} resolveUrl={resolveUrl} onClose={onClose} />}
       </AnimatePresence>

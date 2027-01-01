@@ -1,5 +1,8 @@
 "use client";
+import { recoveryFiles, type WorkEntry } from "@/lib/recovery/store";
 
+import { useBugMembers } from "./use-bug-members";
+import { isImeComposing } from "@/lib/ime";
 import type { ChatWorkDraft } from "@/lib/chat-work-draft";
 
 import { useState, type FormEvent } from "react";
@@ -15,6 +18,8 @@ import { buildTitle, buildDownloadHref } from "@/lib/supabase/repositories/build
 import { useLinkableTasks } from "@/lib/supabase/hooks/use-linkable-tasks";
 
 export interface BugFormValues {
+  assigneeId?: string;
+  assignee?: { name: string; role: string };
   title: string;
   severity: BugSeverity;
   location: string;
@@ -39,6 +44,7 @@ const FIELD_CLASSNAME =
 const LOCATION_SUGGESTIONS = ["로비", "인게임 맵", "인벤토리", "상점", "결과 화면", "설정 메뉴"];
 
 export interface BugFormProps {
+  recovery?: WorkEntry;
   mode: "create" | "edit";
   bug?: Bug;
   source?: ChatWorkDraft;
@@ -49,8 +55,10 @@ export interface BugFormProps {
   onRequestDelete?: () => void;
 }
 
-export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
+export function BugForm({ recovery, mode, bug, source, projectId, onClose, onSubmit, onRequestDelete }: BugFormProps) {
   const [severity, setSeverity] = useState<BugSeverity>(bug?.severity ?? "Medium");
+  const { members, error: membersError } = useBugMembers(projectId ?? null);
+  const [assigneeId, setAssigneeId] = useState(bug?.assigneeId ?? "");
   const [status, setStatus] = useState<BugStatus>(bug?.status ?? "Open");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -62,7 +70,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
     [bug?.foundBuildId, bug?.fixedBuildId].filter((id): id is string => !!id));
   const [taskSearch, setTaskSearch] = useState("");
   const [selectedTask, setSelectedTask] = useState({ id: bug?.taskId ?? "", title: "연결된 작업" });
-  const taskOptions = useLinkableTasks(projectId ?? null, taskSearch.trim(), selectedTask.id || undefined);
+  const { tasks: taskOptions, error: taskError } = useLinkableTasks(projectId ?? null, taskSearch.trim(), selectedTask.id || undefined);
   const {
     attachments,
     setAttachments,
@@ -75,22 +83,31 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
     handleDownload,
     resolvePreviewUrl,
   } = useAttachmentUploadState(bug?.attachments ?? [], {
+    recovered: recovery && recoveryFiles(recovery.key),
     stageProjectId: isSupabaseMode ? projectId : null,
   });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting || isUploading) return;
     const formData = new FormData(event.currentTarget);
 
+    const title = String(formData.get("title") ?? "").trim();
+    const location = String(formData.get("location") ?? "").trim();
+    const reproductionSteps = String(formData.get("reproductionSteps") ?? "").trim();
+    if (!title || !location || !reproductionSteps) return setSubmitError("제목, 발생 위치와 재현 단계를 입력해 주세요.");
+    const member = members.find(m => m.id === assigneeId);
     setSubmitError(null);
     setIsSubmitting(true);
     try {
       await onSubmit({
-        title: String(formData.get("title") ?? ""),
+        title,
+        assigneeId: assigneeId || undefined,
+        assignee: member && { name: member.name, role: member.role },
         severity,
-        location: String(formData.get("location") ?? ""),
+        location,
         status,
-        reproductionSteps: String(formData.get("reproductionSteps") ?? ""),
+        reproductionSteps,
         consoleLog: String(formData.get("consoleLog") ?? ""),
         attachments,
         pendingFiles,
@@ -112,6 +129,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
         </h2>
         <button
           type="button"
+          aria-label="버그 편집창 닫기"
           onClick={onClose}
           disabled={isSubmitting}
           className="rounded-md p-1.5 text-zinc-500 transition-transform duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-icon-press disabled:cursor-not-allowed disabled:opacity-50"
@@ -120,7 +138,8 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+      <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="mt-5">
+        <fieldset disabled={isSubmitting} className="min-w-0 space-y-5">
         <div>
           <label htmlFor="title" className="text-sm font-medium text-zinc-400">
             버그 제목
@@ -164,6 +183,17 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
         </div>
 
         <div>
+          <label htmlFor="bug-assignee" className="text-sm text-zinc-400">담당자</label>
+          <Select id="bug-assignee" className={FIELD_CLASSNAME} value={assigneeId} onChange={setAssigneeId}
+            options={[{ value: "", label: "미배정" },
+              ...(assigneeId && !members.some(m => m.id === assigneeId)
+                ? [{ value: assigneeId, label: bug?.assignee?.name ?? "담당자 확인 중" }] : []),
+              ...members.map(m => ({ value: m.id, label: m.label }))]} />
+          {membersError && <p role="alert" className="text-sm text-rose-400">{membersError}</p>}
+          {bug && <p className="mt-2 text-xs text-zinc-400">등록자 · {bug.reporter.name}</p>}
+        </div>
+
+        <div>
           <label htmlFor="location" className="text-sm font-medium text-zinc-400">
             발생 위치
           </label>
@@ -191,6 +221,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
               maxLength={100}
               onChange={(event) => setTaskSearch(event.target.value)}
               onKeyDown={(event) => {
+                if (isImeComposing(event)) return;
                 if (event.key === "Enter") event.preventDefault();
               }}
             />
@@ -210,6 +241,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
           </div>
         )}
 
+        {taskError && <p role="alert" className="text-sm text-red-400">{taskError}</p>}
         {buildsError && <p role="alert" className="text-sm text-red-400">{buildsError}</p>}
         {(builds.length > 0 || foundBuildId || fixedBuildId) && ([
           ["foundBuildId", "발견 빌드", foundBuildId, setFoundBuildId],
@@ -252,7 +284,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
             rows={5}
             defaultValue={bug?.consoleLog}
             placeholder="NullReferenceException: ..."
-            className="mt-1.5 w-full resize-none rounded-lg border border-zinc-700 bg-black/40 px-4 py-3 font-mono text-xs text-emerald-400/90 placeholder:text-zinc-700 focus:border-cyan-500 focus:outline-none"
+            className="mt-1.5 w-full resize-none rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 font-mono text-xs text-emerald-400 placeholder:text-zinc-500 focus:border-cyan-500 focus:outline-none"
           />
         </div>
 
@@ -320,6 +352,7 @@ export function BugForm({ mode, bug, source, projectId, onClose, onSubmit, onReq
             </button>
           </div>
         </div>
+        </fieldset>
       </form>
     </div>
   );

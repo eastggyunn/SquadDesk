@@ -11,8 +11,15 @@ export const primaryButtonSm = `${BASE} rounded-lg bg-cyan-500 px-3 py-1.5 text-
 /** 취소 등 보조 액션. */
 export const secondaryButton = `${BASE} rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100`;
 
-/** 칸반 우선순위 필터, 일정 보기 단위처럼 여러 개 중 하나를 고르는 토글 묶음. */
-export const segmentedGroup = "flex w-fit items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1";
+/** 선택형 필터는 토글 묶음과 같은 높이와 표면을 쓴다. */
+export const toolbarSelect =
+  "h-10 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-100 hover:border-zinc-700 hover:bg-zinc-900 aria-expanded:border-cyan-500/60";
+
+/** 검색 필드는 오른쪽을 고정하고 왼쪽 끝만 펼친다. */
+export const searchSurface =
+  "flex h-9 items-center overflow-hidden rounded-full bg-surface-hover text-sm text-zinc-400 transition-[width,background-color] duration-300 ease-[var(--ease-ui)]";
+
+export const segmentedGroup = "relative flex w-fit items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1";
 export const segmentedItem =
   "motion-segment rounded-lg border px-3 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color]";
 

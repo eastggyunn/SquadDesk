@@ -1,5 +1,6 @@
 "use client";
 
+import { isImeComposing } from "@/lib/ime";
 import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Download, Eye, History, Pencil, Plus, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
@@ -74,6 +75,7 @@ export function SyncedAssetsWidget() {
   }
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (isImeComposing(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       handleCreateCategory();
@@ -314,6 +316,7 @@ function SyncedAssetCard({
   }
 
   function handleRenameKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (isImeComposing(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       commitRename();

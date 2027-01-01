@@ -78,17 +78,18 @@ export function useBuildLinks(projectId: string | null): UseBuildLinksResult {
 
   const unlink = useCallback(
     async (linkId: string) => {
+      if (!projectId) return;
       setError(null);
       // 칩이 바로 사라지게 먼저 지우고, 실패하면 다시 읽어 되돌린다.
       setLinks((current) => current.filter((row) => row.id !== linkId));
       try {
-        await unlinkBuild(getBrowserSupabaseClient(), linkId);
+        await unlinkBuild(getBrowserSupabaseClient(), projectId, linkId);
       } catch {
         setError("빌드 연결을 해제하지 못했습니다.");
         await refetch();
       }
     },
-    [refetch]
+    [refetch, projectId]
   );
 
   return { links, error, link, unlink };

@@ -1,5 +1,5 @@
 import "server-only";
-import { createAppJwt, getInstallationToken, GITHUB_API, githubHeaders, GitHubApiError } from "./app-auth";
+import { createAppJwt, getInstallationToken, invalidateInstallationToken, GITHUB_API, githubHeaders, GitHubApiError } from "./app-auth";
 import { workflowPathOf, type GitHubArtifact, type GitHubWorkflowRun } from "./webhook";
 
 /**
@@ -7,13 +7,18 @@ import { workflowPathOf, type GitHubArtifact, type GitHubWorkflowRun } from "./w
  */
 
 async function request<T>(path: string, token: string): Promise<T> {
-  const response = await fetch(`${GITHUB_API}${path}`, { headers: githubHeaders(token), cache: "no-store" });
+  const response = await fetch(`${GITHUB_API}${path}`, { headers: githubHeaders(token), signal: AbortSignal.timeout(10_000), cache: "no-store" });
   if (!response.ok) throw new GitHubApiError(response.status, `GitHub API 호출 실패 (${path})`);
   return (await response.json()) as T;
 }
 
 async function installationRequest<T>(installationId: number, path: string): Promise<T> {
-  return request<T>(path, await getInstallationToken(installationId));
+  try {
+    return await request<T>(path, await getInstallationToken(installationId));
+  } catch (error) {
+    if (error instanceof GitHubApiError && [401, 403].includes(error.status)) invalidateInstallationToken(installationId);
+    throw error;
+  }
 }
 
 export type GitHubInstallationInfo = {
@@ -63,13 +68,18 @@ export async function getInstalledRepository(installationId: number, repoId: num
 }
 
 export async function hasRepositoryReadAccess(installationId: number, repo: GitHubRepository, accountId: number): Promise<boolean> {
-  const account = await installationRequest<{ id: number; login: string }>(installationId, `/user/${accountId}`);
-  if (account.id !== accountId) return false;
-  const result = await installationRequest<{ permission: string; user: { id: number } }>(
-    installationId,
-    `/repos/${repo.full_name}/collaborators/${encodeURIComponent(account.login)}/permission`
-  );
-  return result.user?.id === accountId && ["read", "write", "admin"].includes(result.permission);
+  try {
+    const account = await installationRequest<{ id: number; login: string }>(installationId, `/user/${accountId}`);
+    if (account.id !== accountId) return false;
+    const result = await installationRequest<{ permission: string; user: { id: number } }>(
+      installationId,
+      `/repos/${repo.full_name}/collaborators/${encodeURIComponent(account.login)}/permission`
+    );
+    return result.user?.id === accountId && ["read", "write", "admin"].includes(result.permission);
+  } catch (error) {
+    if (error instanceof GitHubApiError && error.status === 404) return false;
+    throw error;
+  }
 }
 
 export type GitHubWorkflow = { id: number; name: string; path: string; state: string };
@@ -126,7 +136,7 @@ export type DownloadTarget = { kind: "artifact"; artifactId: number } | { kind: 
 
 /**
  * 다운로드용 임시 서명 URL(수 분 유효)을 받는다. 파일은 우리 서버를 거치지 않는다.
- * 보관 기간이 지나 GitHub이 404/410을 주면 null.
+ * GitHub이 410을 반환한 경우에만 만료로 처리한다.
  */
 export async function getDownloadUrl(
   installationId: number,
@@ -140,8 +150,10 @@ export async function getDownloadUrl(
   const headers = githubHeaders(await getInstallationToken(installationId));
   if (target.kind === "release_asset") headers.Accept = "application/octet-stream";
 
-  const response = await fetch(`${GITHUB_API}${path}`, { headers, redirect: "manual", cache: "no-store" });
-  if (response.status === 404 || response.status === 410) return null;
+  const response = await fetch(`${GITHUB_API}${path}`, { headers, redirect: "manual", signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  if (response.status === 401 || response.status === 403) invalidateInstallationToken(installationId);
+  // 404는 권한 부족과 구별할 수 없어 만료를 확정하지 않는다.
+  if (response.status === 410) return null;
   const location = response.headers.get("location");
   if (response.status >= 300 && response.status < 400 && location) return location;
   throw new GitHubApiError(response.status, `다운로드 주소 발급 실패 (${path})`);

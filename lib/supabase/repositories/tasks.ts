@@ -74,15 +74,8 @@ export interface TaskWriteInput {
   attachments: Attachment[];
 }
 
-export async function saveTask(
-  supabase: Client,
-  projectId: string,
-  currentUserId: string,
-  input: TaskWriteInput,
-  pendingFiles: Map<string, File>,
-  saved: SavedAttachmentTarget
-): Promise<void> {
-  const fields = {
+export function taskFields(input: TaskWriteInput) {
+  return {
     title: input.title,
     description: input.description || null,
     status: input.status,
@@ -94,6 +87,17 @@ export async function saveTask(
     domain_id: input.domainId || null,
     sprint_id: input.sprintId || null,
   };
+}
+
+export async function saveTask(
+  supabase: Client,
+  projectId: string,
+  currentUserId: string,
+  input: TaskWriteInput,
+  pendingFiles: Map<string, File>,
+  saved: SavedAttachmentTarget
+): Promise<void> {
+  const fields = taskFields(input);
   const body = JSON.stringify(fields);
   async function confirmSave(id: string, creating: boolean) {
     const { data, error } = await supabase.from("tasks").select("*")
@@ -125,12 +129,15 @@ export async function saveTask(
     saved.body = body;
   }
 
+  saved.progressed = true;
+  saved.progress?.();
   await syncAttachments(
     supabase,
     { projectId, targetType: "task", targetId: saved.id, uploadedBy: currentUserId },
     input.attachments,
     pendingFiles,
-    saved.knownAttachments
+    saved.knownAttachments,
+    saved.progress
   );
 }
 

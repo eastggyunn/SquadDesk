@@ -10,6 +10,7 @@ import { getAvatarColor } from "@/lib/avatar-color";
 import { useHasMounted } from "@/lib/hooks/use-has-mounted";
 import { NAV_ITEMS, isNavItemActive } from "./nav-items";
 import { NotificationBell } from "./notification-bell";
+import { PanelToggle } from "./context-panel";
 import { CommandSearch } from "./command-search";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 
@@ -18,6 +19,7 @@ const EXTRA_PAGE_LABELS: Record<string, string> = {
   "/": "워크스페이스 홈",
   "/settings": "프로젝트 설정",
   "/profile": "내 프로필",
+  "/recovery": "저장 복구함",
 };
 
 const MAX_AVATARS = 5;
@@ -37,8 +39,8 @@ export function TopBar() {
   const memberNames = useMemo(
     () =>
       supabaseMode
-        ? remoteMembers.map((member) => member.name)
-        : Array.from(new Set(mockTasks.map((task) => task.assignee.name))),
+        ? remoteMembers.map(({ id, name }) => ({ id, name }))
+        : Array.from(new Set(mockTasks.map((task) => task.assignee.name))).map(name => ({ id: name, name })),
     [supabaseMode, remoteMembers, mockTasks]
   );
 
@@ -46,32 +48,35 @@ export function TopBar() {
     NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname))?.label ?? EXTRA_PAGE_LABELS[pathname ?? ""];
   // 워크스페이스 홈은 특정 프로젝트 화면이 아니다 — 프로젝트 이름 대신 툴 이름을 둔다.
   const projectName =
-    pathname === "/" || pathname === "/profile" ? "SquadDesk" : ((supabaseMode ? activeProject?.name : null) ?? "SquadDesk 데모");
+    pathname === "/" || pathname === "/profile" || pathname === "/recovery" ? "SquadDesk" : ((supabaseMode ? activeProject?.name : null) ?? "SquadDesk 데모");
   const visible = hasMounted ? memberNames.slice(0, MAX_AVATARS) : [];
   const hiddenCount = hasMounted ? memberNames.length - visible.length : 0;
 
   return (
     // 휴대폰은 앱 상단 바처럼 화면 맨 위에 붙어 있다(노치만큼 내려 그리고, 스크롤해도 남는다). 바탕을 깔아 아래로 지나가는 내용을 가린다.
     <div className="sticky top-0 z-30 -mx-4 mb-3 flex h-[var(--topbar-h)] items-center justify-between gap-3 border-b border-surface-hairline bg-zinc-950 px-4 pt-[env(safe-area-inset-top)] md:static md:mx-0 md:mb-8 md:h-11 md:gap-4 md:bg-transparent md:px-0 md:pb-4 md:pt-0">
-      <p className="min-w-0 truncate text-sm text-zinc-500">
-        {/* 휴대폰은 좁아서 지금 화면 이름만 — 프로젝트 이름은 메뉴 서랍 맨 위 아이콘에 있다. */}
-        <span className={pageLabel ? "max-md:hidden" : undefined}>{projectName}</span>
-        {pageLabel && (
-          <>
-            <span className="mx-1.5 text-zinc-700 max-md:hidden">/</span>
-            <span className="font-medium text-zinc-200 max-md:text-base max-md:font-semibold max-md:text-zinc-50">{pageLabel}</span>
-          </>
-        )}
-      </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <PanelToggle />
+        <p className="min-w-0 truncate text-sm text-zinc-500">
+          {/* 휴대폰은 좁아서 지금 화면 이름만 — 프로젝트 이름은 메뉴 서랍 맨 위 아이콘에 있다. */}
+          <span className={pageLabel ? "max-md:hidden" : undefined}>{projectName}</span>
+          {pageLabel && (
+            <>
+              <span className="mx-1.5 text-zinc-700 max-md:hidden">/</span>
+              <span className="font-medium text-zinc-200 max-md:text-base max-md:font-semibold max-md:text-zinc-50">{pageLabel}</span>
+            </>
+          )}
+        </p>
+      </div>
 
       <div className="flex shrink-0 items-center gap-2 md:gap-3">
         <CommandSearch />
         {supabaseMode && currentUser.id && <NotificationBell userId={currentUser.id} />}
         {visible.length > 0 && (
           <div className="flex shrink-0 items-center max-md:hidden" aria-label={`멤버 ${memberNames.length}명`}>
-            {visible.map((name) => (
+            {visible.map(({ id, name }) => (
               // 아바타 색이 반투명이라 겹친 부분이 비치지 않도록 불투명 바탕을 한 겹 깐다.
-              <span key={name} title={name} className="-ml-1.5 rounded-full bg-zinc-900 ring-2 ring-zinc-900 first:ml-0">
+              <span key={id} title={name} className="-ml-1.5 rounded-full bg-zinc-900 ring-2 ring-zinc-900 first:ml-0">
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-medium ${getAvatarColor(name)}`}
                 >

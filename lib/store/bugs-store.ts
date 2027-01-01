@@ -1,11 +1,14 @@
 "use client";
 
+import { todayString } from "@/lib/sprint-utils";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Assignee, Attachment, Bug, BugSeverity, BugStatus } from "@/lib/types";
 import { MOCK_BUGS } from "@/lib/mock-bugs";
 
 export interface BugDraft {
+  assigneeId?: string;
+  assignee?: Assignee;
   title: string;
   severity: BugSeverity;
   location: string;
@@ -36,7 +39,7 @@ export const useBugsStore = create<BugsState>()(
             {
               ...draft,
               id: crypto.randomUUID(),
-              createdAt: new Date().toISOString().slice(0, 10),
+              createdAt: todayString(),
               reporter,
             },
             ...state.bugs,

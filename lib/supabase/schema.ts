@@ -43,6 +43,8 @@ export type NotificationDigestBatchRow = {
   lease_until: string | null;
   attempted_at: string | null;
   payload_hash: string | null;
+  review_at: string | null;
+  review_reason: string | null;
 };
 
 export type ProjectRow = {
@@ -324,6 +326,8 @@ export type NotificationDigestRow = {
   task_title: string | null;
   bug_id: string | null;
   bug_title: string | null;
+  build_id: string | null;
+  build_name: string | null;
   channel_id: string | null;
   channel_name: string | null;
   excerpt: string | null;
@@ -422,6 +426,7 @@ export type Database = {
       users: Table<UserRow>;
       projects: Table<ProjectRow>;
       project_members: Table<ProjectMemberRow>;
+      membership_revisions: Table<{ user_id: string; changed_at: string }>;
       project_invitations: Table<ProjectInvitationRow>;
       work_domains: Table<WorkDomainRow>;
       sprints: Table<SprintRow>;
@@ -440,6 +445,9 @@ export type Database = {
         attachment_id: string;
         project_id: string;
         storage_path: string;
+        queued_at: string;
+        quarantined_at: string | null;
+        quarantine_reason: string | null;
       }>;
       asset_categories: Table<AssetCategoryRow>;
       asset_syncs: Table<AssetSyncRow & { project_id: string }>;
@@ -448,11 +456,20 @@ export type Database = {
       project_repositories: Table<ProjectRepositoryRow>;
       builds: Table<BuildRow>;
       build_links: Table<BuildLinkRow>;
+      personal_filters: Table<import("../personal-filters").SavedFilter>;
     };
     Views: {
       latest_asset_syncs: View<AssetSyncRow>;
     };
     Functions: {
+      previous_qa_builds: { Args: { p_project:string; p_build:string }; Returns: Pick<BuildRow,"id"|"name"|"version_label">[] };
+      record_service_run: {Args:{p_job:string; p_processed:number; p_sent:number; p_failed:number; p_issue:string | null}; Returns:undefined};
+      service_overview: {Args:{p_days:number}; Returns:unknown};
+      preview_build_qa: { Args: { p_project: string; p_build: string; p_previous: string[] }; Returns: import("../build-qa").QaCandidate[] };
+      confirm_build_qa: { Args: { p_project: string; p_build: string; p_previous: string[]; p_expected: import("../build-qa").QaCandidate[] }; Returns: undefined };
+      read_build_qa: { Args: { p_project: string; p_build: string }; Returns: import("../build-qa").QaItem[] };
+      review_build_qa: { Args: { p_project: string; p_build: string; p_item: string; p_revision: number; p_verdict: string; p_reason: string }; Returns: undefined };
+      search_workspace: { Args: { p_project: string; p_query: string; p_kind?: string; p_offset?: number }; Returns: import("../workspace-search").SearchRow[] };
       claim_notification_digest_batch: { Args: { p_ids: string[] }; Returns: NotificationDigestBatchRow[] };
       finish_notification_digest_batch: {
         Args: { p_id: string; p_sent_ids: string[]; p_lease_until: string };
@@ -510,6 +527,31 @@ export type Database = {
       accept_project_invitation: {
         Args: { p_token: string };
         Returns: AcceptInvitationRow[];
+      };
+      ack_attachment_cleanup: {
+        Args: { p_ids: string[] };
+        Returns: number;
+      };
+      publish_task_attachment: {
+        Args: { p_request: string; p_category: string; p_attachment: string; p_label: string };
+        Returns: boolean;
+      };
+      is_project_writable: { Args: { p_project_id: string }; Returns: boolean };
+      reorder_work_domains: {
+        Args: { p_project: string; p_ids: string[]; p_versions: string[] };
+        Returns: WorkDomainRow[];
+      };
+      pending_attachment_cleanup: {
+        Args: Record<never, never>;
+        Returns: { attachment_id: string; project_id: string; storage_path: string; queued_at: string; in_use: boolean }[];
+      };
+      reconcile_asset_upload: {
+        Args: { p_category_id: string; p_attachment_id: string };
+        Returns: boolean;
+      };
+      active_build_links: {
+        Args: { p_repo_id: number; p_installation_id: number };
+        Returns: ProjectRepositoryRow[];
       };
       remove_asset_category: {
         Args: { p_category_id: string };

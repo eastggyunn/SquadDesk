@@ -58,7 +58,7 @@ export function MembersView() {
         <div className="flex items-start gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-3">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
           <p className="text-sm text-zinc-400">
-            읽기 전용입니다. 멤버 초대·역할 변경·제거는 프로젝트 owner만 할 수 있습니다.
+            읽기 전용입니다. 멤버 초대·역할 변경·제거는 프로젝트 소유자만 할 수 있습니다.
           </p>
         </div>
       )}

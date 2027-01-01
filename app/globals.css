@@ -25,7 +25,7 @@
   --accent-100: 250 250 251;
   --accent-200: 242 243 245;
   --accent-300: 232 233 236;
-  --accent-400: 242 243 245;
+  --accent-400: 255 255 255;
   --accent-500: 242 243 245;
   --accent-600: 214 216 220;
   --accent-700: 120 123 130;
@@ -63,16 +63,14 @@
   --progress-gradient: linear-gradient(90deg, #f78fb3 0%, #fba08a 25%, #fbbf77 48%, #6ee0b4 74%, #7fb2fa 100%);
   --panel-shadow: 0 24px 60px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.05);
   --raised-shadow: 0 6px 16px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.08);
-  /* 왼쪽 아이콘 레일 — 두 테마 모두 어두운 유리 기둥이다(라이트에선 바탕과 대비되는 짙은 회색). */
+  /* 툴팁 등 어두운 보조 표면 */
   --rail-bg: rgb(8 8 10 / 0.72);
-  /* 휴대폰 메뉴 서랍처럼 흐림 없이 본문 위에 뜨는 레일 바탕 — 불투명. */
-  --rail-solid: rgb(12 12 14);
-  --rail-active: rgb(255 255 255 / 0.1);
-  --rail-icon: rgb(126 129 136);
-  --rail-fg: rgb(255 255 255);
+  --rail-active: rgb(var(--neutral-50) / 0.11);
+  --rail-icon: rgb(var(--neutral-400));
+  --rail-fg: rgb(var(--neutral-50));
   --rail-edge-top: rgb(255 255 255 / 0.16);
   --rail-edge-bottom: rgb(255 255 255 / 0.03);
-  --rail-shadow: 0 18px 40px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --rail-shadow: var(--raised-shadow);
 
   color-scheme: dark;
 }
@@ -143,13 +141,8 @@
   --panel-shadow: 0 24px 60px rgb(30 32 38 / 0.12), inset 0 1px 0 #fff;
   --raised-shadow: 0 6px 16px rgb(30 32 38 / 0.08), inset 0 1px 0 #fff;
   --rail-bg: rgb(28 29 32 / 0.82);
-  --rail-solid: rgb(28 29 32);
-  --rail-active: rgb(255 255 255 / 0.14);
-  --rail-icon: rgb(164 167 173);
-  --rail-fg: rgb(255 255 255);
   --rail-edge-top: rgb(255 255 255 / 0.22);
   --rail-edge-bottom: rgb(255 255 255 / 0.04);
-  --rail-shadow: 0 18px 40px rgb(20 22 26 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.08);
 
   color-scheme: light;
 }
@@ -206,13 +199,8 @@
     --panel-shadow: 0 24px 60px rgb(30 32 38 / 0.12), inset 0 1px 0 #fff;
     --raised-shadow: 0 6px 16px rgb(30 32 38 / 0.08), inset 0 1px 0 #fff;
     --rail-bg: rgb(28 29 32 / 0.82);
-    --rail-solid: rgb(28 29 32);
-    --rail-active: rgb(255 255 255 / 0.14);
-    --rail-icon: rgb(164 167 173);
-    --rail-fg: rgb(255 255 255);
     --rail-edge-top: rgb(255 255 255 / 0.22);
     --rail-edge-bottom: rgb(255 255 255 / 0.04);
-    --rail-shadow: 0 18px 40px rgb(20 22 26 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.08);
 
     color-scheme: light;
   }
@@ -252,6 +240,9 @@
   }
 }
 
+/* 긴 목록에서 스크롤 잠금 또는 필터 적용 시에도 본문 폭을 유지한다. */
+html { scrollbar-gutter: stable; }
+
 * {
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--neutral-700)) transparent;
@@ -278,7 +269,7 @@
 
 /* 유리 재질 — 뒤를 흐리고 채도를 살짝 올려 바탕의 색 번짐이 은은하게 비친다. 가장자리는 위가 밝은
    그라데이션 1px 선(마스크로 테두리만 남긴 ::before). 바탕색은 쓰는 쪽이 토큰(bg-surface-*, bg-rail)으로 준다.
-   .glass = 밝은 유리(패널·본문 판·팝오버), .glass-dark = 어두운 유리(레일·툴팁). */
+   .glass = 밝은 유리(패널·본문 판·팝오버), .glass-dark = 어두운 유리(툴팁). */
 @layer components {
   .glass,
   .glass-dark {
@@ -353,6 +344,7 @@ body {
 html[data-motion="off"] { --motion: 0; }
 @media (prefers-reduced-motion: reduce) { :root { --motion: 0; } }
 
+@media (min-width: 768px) {
 @supports (color: light-dark(white, black)) {
   html[data-ambient-time]:not([data-live="off"], [data-glass="off"]) {
     background: var(--ambient-base);
@@ -398,6 +390,7 @@ html[data-motion="off"] { --motion: 0; }
     background-attachment: fixed;
   }
 }
+}
 
 @keyframes view-in {
   from { opacity: .12; transform: translateY(7px); }
@@ -426,10 +419,6 @@ html[data-motion="off"] { --motion: 0; }
   backdrop-filter: blur(3px);
 }
 
-:is([class*="transition-"], .transition):not(.transition-none) {
-  transition-duration: calc(220ms * var(--motion));
-  transition-timing-function: var(--ease-ui);
-}
 
 html[data-motion="on"] .motion-button:not(:disabled):active { transform: scale(.965); }
 html[data-motion="on"] :is(.motion-icon-button, .motion-icon-press):not(:disabled):active { scale: .92; }
@@ -441,7 +430,6 @@ html[data-motion="on"] .motion-facet:not(:disabled):active { transform: scale(.9
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html[data-motion="on"] .motion-button:not(:disabled):hover:not(:active) {
     transform: translateY(-1.5px);
-    box-shadow: 0 0 0 3px #7969e31a, 0 7px 16px #483d8a22, inset 0 1px 0 #fff;
   }
   html[data-motion="on"] .motion-button:not(:disabled):hover:not(:active) > svg {
     transform: translateY(-.5px) scale(1.06);
@@ -473,8 +461,10 @@ html[data-motion="off"] *::after {
 }
 
 .motion-progress {
-  width: var(--target-width);
-  transition: width calc(.45s * var(--motion)) var(--spring);
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--progress));
+  transition: transform calc(.45s * var(--motion)) var(--ease-ui);
 }
 @starting-style {
   .motion-progress { width: 0; }
@@ -535,9 +525,6 @@ html[data-motion="off"] *::after {
     background-image: none;
     background-attachment: scroll;
   }
-  .live-backdrop {
-    display: none;
-  }
   /* 본문 판의 겉모습(바탕·광택·그림자·테두리선)을 걷는다 — 내용이 바로 바탕 위에 놓인다. */
   #app-main::after,
   #app-main::before {
@@ -554,7 +541,7 @@ html[data-motion="off"] *::after {
     flex-direction: column;
     overflow: hidden;
     border-radius: 0 24px 24px 0;
-    background-color: var(--rail-solid);
+    background-color: var(--surface-popover);
     box-shadow: var(--rail-shadow);
     opacity: 0;
     transform: translateX(-34px) scale(.98);
@@ -600,6 +587,10 @@ html[data-motion="off"] *::after {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.25rem;
     margin-top: 0.25rem;
+  }
+  @media (max-height: 540px) {
+    div[data-nav-drawer] { overflow-y: auto; overscroll-behavior: contain; }
+    div[data-nav-drawer][data-has-panel] [data-panel-window] { flex: none; height: 75dvh; }
   }
   /* 하위 항목 패널 — 서랍의 남은 높이를 채운다. 데스크톱의 자리 너비·잘림 경계·위치는 인라인 스타일이라 !important로 푼다. */
   [data-panel-window] {
@@ -664,3 +655,71 @@ html[data-motion="off"] *::after {
 }
 
 .motion-drawer :is(header, h1, h2) { touch-action: pan-x; }
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+html[data-glass="off"] .motion-backdrop { backdrop-filter: none; background: rgb(0 0 0 / 48%); }
+html[data-motion="off"] .animate-spin { animation: auth-spin 1.4s linear infinite !important; }
+:where(button, a, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--accent-400));
+  outline-offset: -2px;
+}
+.bug-list, .bug-toolbar { container-type: inline-size; }
+.bug-controls { max-width: calc(100% - 3rem); }
+.bug-search { max-width: 100%; }
+@container (max-width: 420px) {
+  .bug-controls [role="combobox"] { gap: .25rem; padding-inline: .5rem; }
+  .bug-controls [role="combobox"] > span[aria-hidden="true"] { display: none; }
+}
+@container (max-width: 640px) {
+  .bug-search:not(:focus-within) { width: 2.25rem; }
+  .bug-search:not(:focus-within) input { color: transparent; cursor: pointer; padding: 0; }
+  .bug-search:not(:focus-within) input::placeholder { color: transparent; }
+  .bug-search:not(:focus-within) svg { left: .625rem; }
+  .bug-search:not(:focus-within) button { display: none; }
+  .bug-search:not(:focus-within):has(button)::after {
+    content: "";
+    position: absolute;
+    top: .375rem;
+    right: .375rem;
+    width: .375rem;
+    height: .375rem;
+    border-radius: 50%;
+    background: currentColor;
+    pointer-events: none;
+  }
+  .bug-controls:has(+ .bug-search:focus-within) { opacity: 0; pointer-events: none; }
+  .bug-search:focus-within { width: 100%; }
+}
+.bug-grid {
+  display: grid;
+  grid-template-columns: 34px auto minmax(0, 1fr);
+  row-gap: .375rem;
+}
+.bug-status { grid-row: 1 / 3; }
+.bug-title { grid-column: 2 / -1; grid-row: 1; }
+.bug-extra, .bug-heading { display: none; }
+@container (min-width: 540px) {
+  .bug-grid { display: grid; grid-template-columns: 34px 76px minmax(0, 1fr) minmax(112px, 20%); }
+  .bug-label { display: none; }
+  .bug-status, .bug-title { grid-area: auto; }
+}
+@container (min-width: 820px) {
+  .bug-grid { grid-template-columns: 34px 76px minmax(0, 1fr) 15% 12% 15%; }
+  .bug-extra { display: block; }
+}
+
+@media (max-width: 767px) {
+  .motion-drawer :is(header, h1, h2) { touch-action: none; }
+}
+.message-more { display: none; }
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .message-more { display: inline-flex; }
+  .message-actions { display: none; }
+  [data-bubble-column] { flex-shrink: 1; }
+}

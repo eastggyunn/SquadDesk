@@ -45,21 +45,26 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!supabase) return null;
 
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (authError || !user) {
+    throw new Error(!authError || [401, 403].includes(authError.status ?? 0) || authError.name === "AuthSessionMissingError" ? "session" : "load");
+  }
 
-  const [{ data: profile }, { data: memberships }] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: memberships, error: memberError }] = await Promise.all([
     supabase.from("users").select("*").eq("id", user.id).maybeSingle(),
     supabase.from("project_members").select("*").eq("user_id", user.id),
   ]);
+
+  if (profileError || memberError || !profile || !memberships) throw new Error("load");
 
   const roleByProjectId = new Map<string, ProjectMemberRole>(
     (memberships ?? []).map((membership) => [membership.project_id, membership.role])
   );
   const projectIds = Array.from(roleByProjectId.keys());
-  const { data: projectRows } =
-    projectIds.length > 0 ? await supabase.from("projects").select("*").in("id", projectIds) : { data: [] };
+  const { data: projectRows, error: projectsError } =
+    projectIds.length > 0 ? await supabase.from("projects").select("*").in("id", projectIds) : { data: [], error: null };
+  if (projectsError || projectRows?.length !== projectIds.length) throw new Error("load");
 
   const fallbackName = user.email?.split("@")[0] ?? "사용자";
   const avatarPath = ownAvatarPath(profile?.avatar_url ?? null, user.id);

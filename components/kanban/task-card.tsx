@@ -1,7 +1,7 @@
 "use client";
 
-import { forwardRef, useState, type DragEvent, type PointerEvent } from "react";
-import { motion } from "framer-motion";
+import { forwardRef, useState, type DragEvent } from "react";
+import { motion, useIsPresent } from "framer-motion";
 import { Bone, ChevronLeft, ChevronRight, Clock, Figma, Paperclip } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { LIST_MOTION } from "@/lib/motion";
@@ -13,16 +13,10 @@ import { PriorityBadge } from "./priority-badge";
 
 /** 카드 가장자리에 걸친 이전·다음 단계 이동 버튼 — 마우스로 카드에 올렸을 때만. 터치 기기는 카드 아래 이동 줄을 쓴다. */
 const MOVE_BUTTON =
-  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 motion-icon-press touch:hidden";
+  "absolute top-1/2 z-10 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-950/90 p-1 text-zinc-400 opacity-0 shadow-lg transition-[opacity,color,transform] duration-150 hover:text-cyan-400 group-hover:opacity-100 group-focus-within:opacity-100 motion-icon-press touch:hidden";
 /** 터치 기기의 카드 아래 이동 버튼 — 가장자리 화살표는 손가락으로 누르기 작고, 어디로 가는지도 보이지 않았다. */
 const TOUCH_MOVE_BUTTON =
   "flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-400 transition-[color,background-color,transform] duration-150 motion-control-press active:bg-zinc-800";
-
-// Keeps a press on an inner button from also triggering the card's whileTap. Must run in
-// the capture phase: React's bubble handlers fire only after framer's native card listener.
-const stopButtonPress = (event: PointerEvent) => {
-  if ((event.target as Element).closest("button")) event.stopPropagation();
-};
 
 /** "2026-10-11" → "10/11". 오늘이면 "오늘", 완료 전인데 지났으면 빨갛게 표시한다. */
 function describeDue(dueDate: string, isDone: boolean) {
@@ -51,6 +45,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   { task, domainLabel, isFirstColumn, isLastColumn, onEdit, onRequestMove, onDragStart, onDragEnd },
   ref
 ) {
+  const isPresent = useIsPresent();
   const initials = task.assignee.name.slice(0, 1);
   const figmaAttachment = task.attachments?.find((item) => item.kind === "figma");
   const spineAttachment = task.attachments?.find((item) => item.kind === "spine");
@@ -67,24 +62,23 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   return (
     <motion.div
       ref={ref}
-      layout
+      layout="position"
       layoutId={task.id}
-      initial={{ opacity: 0.25, y: 9 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={LIST_MOTION}
-      whileTap={{ scale: 0.98 }}
-      // whileTap auto-adds tabIndex=0; keep cards out of the tab order as before.
-      tabIndex={-1}
-      onPointerDownCapture={stopButtonPress}
+      inert={!isPresent}
+      data-task-card
       onClick={() => onEdit(task)}
-      className="group relative cursor-pointer select-none outline-none"
+      className="group relative shrink-0 cursor-pointer select-none outline-none"
     >
       {/* 네이티브 끌어 놓기는 안쪽 div가 맡는다 — motion.div의 onDragStart는 framer 제스처용이라 겹치지 않게.
           draggable이라 빠르게 끌어도 글자 선택이 아니라 카드 이동으로 처리된다. */}
       <div
         draggable
         onDragStart={(event) => {
+          event.currentTarget.querySelector<HTMLButtonElement>("[data-task-title]")?.focus({ preventScroll: true });
           onDragStart(event);
           setIsDragging(true);
         }}
@@ -106,7 +100,8 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
             event.stopPropagation();
             onRequestMove(task, "prev");
           }}
-          title="이전 단계로 이동"
+          aria-label={task.title + " 이전 단계로 이동"}
+            title="이전 단계로 이동"
           className={`${MOVE_BUTTON} left-0 -translate-x-1/2`}
         >
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -120,7 +115,8 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
             event.stopPropagation();
             onRequestMove(task, "next");
           }}
-          title="다음 단계로 이동"
+          aria-label={task.title + " 다음 단계로 이동"}
+            title="다음 단계로 이동"
           className={`${MOVE_BUTTON} right-0 translate-x-1/2`}
         >
           <ChevronRight className="h-3.5 w-3.5" />
@@ -129,7 +125,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
 
       <div className="relative">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium leading-snug text-zinc-100">{task.title}</p>
+        <button type="button" data-task-title className="min-w-0 break-words text-left text-sm font-medium leading-snug text-zinc-100">{task.title}</button>
         {!!task.qaChecks?.length && <span className="shrink-0 text-[11px] text-cyan-400">QA {task.qaChecks.filter(item => item.done).length}/{task.qaChecks.length}</span>}
         <PriorityBadge priority={task.priority} showLabel={false} />
       </div>
@@ -220,6 +216,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
             status && (
               <button
                 key={direction}
+                  aria-label={task.title + " · " + STATUS_LABELS[status] + " 단계로 이동"}
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();

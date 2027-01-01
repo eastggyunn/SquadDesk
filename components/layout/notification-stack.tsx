@@ -292,14 +292,14 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
     current.dx = current.originX + dx;
     current.samples.push({ t: event.timeStamp, x: event.clientX });
     if (current.samples.length > 20) current.samples.shift();
-    if (motionActive()) paint(id, current.dx);
+    paint(id, current.dx); // 손가락을 따라가는 직접 조작은 모션 설정과 무관하게 표시한다.
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>, id: string) {
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
-    if (current.axis !== "x") {
+    if (event.type !== "pointerup" || current.axis !== "x") {
       if (swipeX.current.get(id)) snapBack(id, 0);
       return;
     }
@@ -315,6 +315,7 @@ export function NotificationStack({ notifications, onOpen, onRemove }: Notificat
   }
 
   function handleCardKeyDown(event: KeyboardEvent<HTMLElement>, notification: AppNotification) {
+    if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
     if (event.key === "Enter") {
       onOpen(notification);
     } else if (event.key === "Delete" || event.key === "Backspace") {

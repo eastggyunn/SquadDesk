@@ -1,8 +1,8 @@
 "use client";
 
-import { motionActive } from "@/lib/motion";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWorkEditor } from "@/lib/hooks/use-work-editor";
 import { Plus } from "lucide-react";
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import type { Task } from "@/lib/types";
@@ -13,7 +13,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { useActiveProject } from "@/lib/supabase/use-active-project";
 import { useSupabaseTasks } from "@/lib/supabase/hooks/use-supabase-tasks";
 import { useSupabaseWorkDomains } from "@/lib/supabase/hooks/use-supabase-work-domains";
-import { useProjectMembers } from "@/lib/supabase/hooks/use-project-members";
+import { useProjectMembersWithStatus } from "@/lib/supabase/hooks/use-project-members";
 import { useCurrentUser } from "@/components/providers/current-user-provider";
 import { useTaskFormActions } from "@/lib/hooks/use-task-form-actions";
 import { DeleteConfirmModal } from "@/components/kanban/delete-confirm-modal";
@@ -24,10 +24,11 @@ import { GanttChart } from "./gantt-chart";
 import { ViewModeControls } from "./view-mode-controls";
 import { SprintFilter, type SprintFilterMode } from "./sprint-filter";
 import { buildScheduleGroups, getRunningSprintKeys } from "./schedule-groups";
-import { getDateX, getRowLayout, getTimelineRange, type ScheduleRow, type ViewMode } from "./gantt-utils";
+import { getDateX, VIEW_MODE_UNIT_WIDTH, getRowLayout, getTimelineRange, type ScheduleRow, type ViewMode } from "./gantt-utils";
 import { useSprints } from "@/lib/hooks/use-sprints";
 import { isDatedSprint } from "@/lib/sprint-utils";
-import { primaryButton } from "@/components/ui/button-styles";
+import { SegmentedIndicator } from "@/components/ui/segmented-indicator";
+import { primaryButton, segmentedGroup, segmentedItem } from "@/components/ui/button-styles";
 import { PageHeader } from "@/components/layout/page-header";
 
 interface FormState {
@@ -50,7 +51,7 @@ export function ScheduleView() {
 
   const supabaseTasks = useSupabaseTasks(activeProjectId, currentUser.id);
   const supabaseDomains = useSupabaseWorkDomains(activeProjectId);
-  const projectMembers = useProjectMembers(activeProjectId);
+  const { members: projectMembers, error: membersError } = useProjectMembersWithStatus(activeProjectId);
 
   const tasks = supabaseMode ? supabaseTasks.tasks : mockTasks;
   const mockDomains = useWorkDomainsStore((state) => state.domains);
@@ -60,8 +61,7 @@ export function ScheduleView() {
   const visibleTasks = domainFilter.visibleTasks;
 
   const [viewMode, setViewMode] = useState<ViewMode>("month");
-  const [formState, setFormState] = useState<FormState | null>(null);
-  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const { discardDialog, formState, setFormState, submit, isDeleteConfirmOpen, setIsDeleteConfirmOpen, deleting, deleteError } = useWorkEditor<FormState>();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { sprints } = useSprints(activeProjectId);
@@ -117,10 +117,16 @@ export function ScheduleView() {
     });
   }
 
-  const range = useMemo(
-    () => getTimelineRange(tasks, datedSprints.flatMap((sprint) => [sprint.startDate, sprint.endDate])),
-    [tasks, datedSprints]
-  );
+  const [center, setCenter] = useState(() => new Date());
+  const range = useMemo(() => getTimelineRange(center), [center]);
+  const periods = useMemo(() => {
+    const months = new Set<string>();
+    const add = (value?: string | null) => { if (value) months.add(value.slice(0, 7)); };
+    rows.forEach(row => { add(row.startDate); add(row.endDate); });
+    datedSprints.forEach(sprint => { add(sprint.startDate); add(sprint.endDate); });
+    return [...months].sort();
+  }, [rows, datedSprints]);
+  const selectedMonth = center.getFullYear() + "-" + String(center.getMonth() + 1).padStart(2, "0");
   const barlessTaskIds = useMemo(
     () => new Set(rows.filter((row) => !getRowLayout(row, viewMode, range)).map((row) => row.task.id)),
     [rows, viewMode, range]
@@ -129,28 +135,34 @@ export function ScheduleView() {
   const isMobile = useIsMobile();
   const [mobileChart, setMobileChart] = useState(false);
   const listMode = isMobile && !mobileChart;
-  const isGanttVisible = !listMode && !(supabaseMode && supabaseTasks.isLoading) && visibleTasks.length > 0;
+  const isGanttVisible = !listMode && !(supabaseMode && supabaseTasks.isLoading) && visibleGroups.length > 0;
 
-  function scrollToToday(behavior: ScrollBehavior) {
+  useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!container) return;
-    const todayX = getDateX(new Date(), viewMode, range);
-    container.scrollTo({ left: Math.max(todayX - 160, 0), behavior });
-  }
-
-  useEffect(() => {
-    if (!hasMounted || !isGanttVisible) return;
-    scrollToToday("auto");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasMounted, viewMode, isGanttVisible]);
+    const taskList = container?.firstElementChild;
+    if (!hasMounted || !isGanttVisible || !container || !taskList) return;
+    // 날짜 열의 중앙을 고정 작업 목록을 제외한 실제 화면 중앙에 맞춘다.
+    const unit = VIEW_MODE_UNIT_WIDTH[viewMode];
+    const column = Math.floor(getDateX(center, viewMode, range) / unit);
+    let previousWidth = 0;
+    const align = () => {
+      const width = container.clientWidth - taskList.clientWidth;
+      if (width === previousWidth) return;
+      previousWidth = width;
+      container.scrollLeft = Math.max(0, (column + 0.5) * unit - width / 2);
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(container);
+    observer.observe(taskList);
+    return () => observer.disconnect();
+  }, [hasMounted, viewMode, isGanttVisible, center, range]);
 
   const handleSelectTask = useCallback((task: Task) => setFormState({ mode: "edit", task }), []);
 
   const { handleFormSubmit, handleDeleteConfirmed } = useTaskFormActions({
     supabaseMode,
     formState,
-    setFormState,
-    setIsDeleteConfirmOpen,
     supabaseSaveTask: supabaseTasks.saveTask,
     supabaseDeleteTask: supabaseTasks.deleteTask,
     mockAddTask,
@@ -159,15 +171,29 @@ export function ScheduleView() {
   });
 
   const header = (
-    <PageHeader
+    <PageHeader compact
       title="일정 관리"
       description="작업 기간을 로드맵 형태로 한눈에 확인하세요"
-      action={
-        <button type="button" onClick={() => setFormState({ mode: "create" })} className={primaryButton}>
-          <Plus className="h-4 w-4" />
-          새 작업 추가
-        </button>
-      }
+      action={(!supabaseMode || activeProjectId) && (
+        <>
+          {isMobile && (
+            <div role="group" aria-label="일정 표시 방식" className={segmentedGroup}>
+              <SegmentedIndicator value={mobileChart} />
+              {["목록", "로드맵"].map((label, index) => (
+                <button type="button" key={label} aria-label={label + " 보기"} aria-pressed={mobileChart === Boolean(index)}
+                  onClick={() => setMobileChart(Boolean(index))}
+                  className={`relative ${segmentedItem} border-transparent text-zinc-500 aria-pressed:text-zinc-100`}>
+                  <span className="relative">{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={() => setFormState({ mode: "create" })} className={primaryButton}>
+            <Plus className="h-4 w-4" />
+            새 작업 추가
+          </button>
+        </>
+      )}
     />
   );
 
@@ -186,7 +212,8 @@ export function ScheduleView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="mb-2">{header}</div>
+      <div className="md:mb-2">{header}</div>
+      {membersError && <p role="alert" className="text-sm text-rose-400">{membersError}</p>}
       {supabaseMode && supabaseTasks.error && (
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-red-400">
           {supabaseTasks.error}
@@ -201,14 +228,13 @@ export function ScheduleView() {
           pickedKeys={pickedKeys}
           onTogglePicked={togglePicked}
         />
-        {isMobile && (
-          <button type="button" className="rounded-lg border border-zinc-700 px-3 py-2 text-sm"
-            onClick={() => setMobileChart(!mobileChart)}>{listMode ? "로드맵 보기" : "목록 보기"}</button>
-        )}
         {!listMode && <ViewModeControls
+          months={periods}
+          selectedMonth={selectedMonth}
+          onChangeMonth={month => setCenter(new Date(month + "-01T00:00:00"))}
           viewMode={viewMode}
           onChangeViewMode={setViewMode}
-          onToday={() => scrollToToday(motionActive() ? "smooth" : "instant")}
+          onToday={() => setCenter(new Date())}
         />}
       </div>
 
@@ -287,14 +313,17 @@ export function ScheduleView() {
         domains={supabaseMode ? supabaseDomains.domains : undefined}
         projectId={supabaseMode ? activeProjectId : undefined}
         onClose={() => setFormState(null)}
-        onSubmit={handleFormSubmit}
+        onSubmit={(values) => submit(() => handleFormSubmit(values))}
         onRequestDelete={formState?.mode === "edit" ? () => setIsDeleteConfirmOpen(true) : undefined}
       />
 
+      <DeleteConfirmModal {...discardDialog} />
       <DeleteConfirmModal
         open={isDeleteConfirmOpen}
         onCancel={() => setIsDeleteConfirmOpen(false)}
-        onConfirm={handleDeleteConfirmed}
+        isConfirming={deleting}
+        error={deleteError}
+        onConfirm={() => void submit(handleDeleteConfirmed, true)}
       />
     </div>
   );

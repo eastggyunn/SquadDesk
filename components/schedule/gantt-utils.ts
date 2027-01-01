@@ -49,53 +49,13 @@ export function formatLongDate(value: string) {
   return `${year}. ${month}. ${day}`;
 }
 
-function getDateBounds(dates: (string | null | undefined)[]) {
-  let earliest: Date | undefined;
-  let latest: Date | undefined;
-
-  dates.forEach((value) => {
-    const date = parseDate(value);
-    if (!date) return;
-    if (!earliest || date < earliest) earliest = date;
-    if (!latest || date > latest) latest = date;
-  });
-
-  return { earliest, latest };
-}
-
-/**
- * The timeline always spans at least 6 months on either side of today, and
- * widens further if any task falls outside that window — so today's marker
- * and every task bar are guaranteed to land somewhere on the scrollable canvas.
- */
-export function getTimelineRange(tasks: Task[], extraDates: (string | null)[] = []): TimelineRange {
-  const today = new Date();
-  const { earliest, latest } = getDateBounds([...tasks.flatMap((task) => [task.startDate, task.dueDate]), ...extraDates]);
-
-  const anchorStart = earliest && earliest < today ? earliest : today;
-  const anchorEnd = latest && latest > today ? latest : today;
-
+/** 한 번에 기준 월 전후 6개월만 계산한다. 긴 일정은 막대의 보이는 구간만 그린다. */
+export function getTimelineRange(center: Date = new Date()): TimelineRange {
   return {
-    start: new Date(anchorStart.getFullYear(), anchorStart.getMonth() - 6, 1),
-    end: new Date(anchorEnd.getFullYear(), anchorEnd.getMonth() + 7, 0),
+    start: new Date(center.getFullYear(), center.getMonth() - 6, 1),
+    end: new Date(center.getFullYear(), center.getMonth() + 7, 0),
   };
 }
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function monthIndex(date: Date) {
   return date.getFullYear() * 12 + date.getMonth();
@@ -186,7 +146,7 @@ export function getPrimaryColumns(mode: ViewMode, range: TimelineRange): Primary
       const month = idx % 12;
       columns.push({
         key: `${year}-${month}`,
-        label: `${MONTH_NAMES[month]} ${year}`,
+        label: `${year}년 ${month + 1}월`,
         width: unitWidth,
         isCurrent: year === today.getFullYear() && month === today.getMonth(),
       });
@@ -201,7 +161,7 @@ export function getPrimaryColumns(mode: ViewMode, range: TimelineRange): Primary
     const quarter = (idx % 4) + 1;
     columns.push({
       key: `${year}-Q${quarter}`,
-      label: `Q${quarter} ${year}`,
+      label: `${year}년 ${quarter}분기`,
       width: unitWidth,
       isCurrent: quarterIndex(today) === idx,
     });
@@ -234,7 +194,7 @@ export function getSecondaryGroups(mode: ViewMode, range: TimelineRange): Second
 
     groups.push({
       key: `${year}-${month}`,
-      label: `${MONTH_ABBR[month]} ${year}`,
+      label: `${year}년 ${month + 1}월`,
       width: daysInGroup * unitWidth,
     });
 

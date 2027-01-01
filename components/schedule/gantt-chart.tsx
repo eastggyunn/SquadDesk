@@ -114,7 +114,7 @@ function GanttChartComponent({ groups, expandedKeys, viewMode, range, onSelectTa
         ))}
 
         {/* 막대 위에는 오되, 날짜 헤더(z-10)와 왼쪽 고정 작업 목록(z-20) 아래로 지나가야 가로·세로 스크롤 때 그 위를 가리지 않는다. */}
-        <div className="absolute inset-y-0 z-[5] w-px bg-blue-500" style={{ left: todayX }} />
+        {todayX >= 0 && todayX < totalWidth && <div className="absolute inset-y-0 z-[5] w-px bg-blue-500" style={{ left: todayX }} />}
 
         {groupLayouts.map(({ group, sprintLayout, taskLayouts }) => (
           <div key={group.key}>

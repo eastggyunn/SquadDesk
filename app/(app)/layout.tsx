@@ -9,10 +9,14 @@ import { LiveBackdrop } from "@/components/layout/live-backdrop";
 import { ProjectFromUrl } from "@/components/layout/project-from-url";
 import { ProjectContent } from "@/components/layout/project-content";
 import { CurrentUserProvider } from "@/components/providers/current-user-provider";
+import { WorkspaceError } from "@/components/layout/workspace-error";
 import { getCurrentUser } from "@/lib/supabase/current-user";
+import { isOperator } from "@/lib/operations";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const currentUser = await getCurrentUser();
+  const currentUser = await getCurrentUser().catch((error: unknown) =>
+    error instanceof Error && error.message === "session" ? "session" as const : "load" as const);
+  if (typeof currentUser === "string") return <WorkspaceError expired={currentUser === "session"} />;
 
   return (
     <CurrentUserProvider value={currentUser}>
@@ -25,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ContextPanelProvider>
       {/* overflow-x-clip: 패널을 접을 때 본문이 잠깐 오른쪽으로 밀려 있어도 가로 스크롤이 생기지 않게(sticky는 그대로 둔다). */}
       <div className="flex min-h-screen overflow-x-clip">
-        <Sidebar currentUser={currentUser} />
+        <Sidebar currentUser={currentUser} operator={isOperator(currentUser)} />
         {/* 메인 콘텐츠도 사이드바처럼 바탕 위에 떠 있는 둥근 글래스 패널이다. */}
         {/* 휴대폰은 판 없이 화면 가장자리까지 채우고(globals.css), 아래는 하단 탭 바(MobileTabBar) 자리만큼 비운다. */}
         <main id="app-main" className="glass glass-flat min-w-0 flex-1 md:m-3 md:rounded-3xl">

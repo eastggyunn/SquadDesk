@@ -129,7 +129,7 @@ function ProjectCard({ id, name, meta, isActive, archived, actions = [], onOpen,
 
 /**
  * 워크스페이스 홈(/) — 로그인하면 먼저 보이는 내 프로젝트 목록. 카드를 누르면 그 프로젝트로 들어가고,
- * 카드 메뉴(⋯)에서 설정·이름 변경·보관·복원을 한다. 이름 변경·보관·복원은 그 프로젝트의 owner에게만 보인다
+ * 카드 메뉴(⋯)에서 설정·이름 변경·보관·복원을 한다. 이름 변경·보관·복원은 그 프로젝트의 소유자에게만 보인다
  * (실제 차단은 RPC가 한다). 데모 모드에는 프로젝트가 하나뿐이라 그 카드 하나만 둔다.
  */
 export function WorkspaceHome() {
@@ -223,7 +223,7 @@ export function WorkspaceHome() {
                     key={project.id}
                     id={project.id}
                     name={project.name}
-                    meta={`${isOwner ? "owner" : "member"}${project.id === activeProject?.id ? " · 최근에 본 프로젝트" : ""}`}
+                    meta={`${isOwner ? "소유자" : "멤버"}${project.id === activeProject?.id ? " · 최근에 본 프로젝트" : ""}`}
                     isActive={project.id === activeProject?.id}
                     actions={isOwner ? ["settings", "rename", "archive"] : ["settings"]}
                     onOpen={() => openProject(project.id)}
@@ -257,7 +257,7 @@ export function WorkspaceHome() {
                 key={project.id}
                 id={project.id}
                 name={project.name}
-                meta={project.role === "owner" ? "읽기 전용 · 메뉴에서 복원" : "읽기 전용 · owner만 복원할 수 있어요"}
+                meta={project.role === "owner" ? "읽기 전용 · 메뉴에서 복원" : "읽기 전용 · 소유자만 복원할 수 있어요"}
                 archived
                 actions={project.role === "owner" ? ["restore"] : []}
                 onAction={(action) => handleAction(project, action)}
@@ -285,7 +285,7 @@ export function WorkspaceHome() {
         tone="neutral"
         confirmLabel="보관"
         description={`'${archiveTarget?.name ?? ""}' 프로젝트를 보관하시겠습니까?`}
-        helperText="작업·버그·채팅·첨부 파일은 그대로 남고, 보관 중에는 읽기 전용이 됩니다. owner가 언제든 복원할 수 있습니다."
+        helperText="작업·버그·채팅·첨부 파일은 그대로 남고, 보관 중에는 읽기 전용이 됩니다. 소유자가 언제든 복원할 수 있습니다."
         onCancel={() => setArchiveTarget(null)}
         onConfirm={handleArchive}
       />

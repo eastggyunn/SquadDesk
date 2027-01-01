@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ClipboardList, Flag, Link2, Search, X } from "lucide-react";
 import type { Sprint } from "@/lib/types";
@@ -22,7 +22,7 @@ interface BuildLinkControlsProps {
   onUnlink: (linkId: string) => void;
 }
 
-/** 빌드 행의 연결 칩(태스크·스프린트) + [연결] 팝오버. */
+/** 빌드 행의 연결 칩(작업·스프린트) + [연결] 팝오버. */
 export function BuildLinkControls({ links, tasks, sprints, onLink, onUnlink }: BuildLinkControlsProps) {
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -107,7 +107,6 @@ function BuildLinkPicker({
   linkedSprintIds: Set<string>;
   onPick: (target: BuildLinkTarget) => void;
 }) {
-  const indicatorId = useId();
   const [kind, setKind] = useState<"task" | "sprint">("task");
   const [query, setQuery] = useState("");
   const keyword = query.trim().toLowerCase();
@@ -121,17 +120,18 @@ function BuildLinkPicker({
   return (
     <div className="flex flex-col gap-2">
       <div className={`${segmentedGroup} w-full`}>
+        <SegmentedIndicator value={kind} />
         {(["task", "sprint"] as const).map((value) => (
           <button
             key={value}
             type="button"
+            aria-pressed={kind === value}
             onClick={() => setKind(value)}
             className={`relative flex-1 ${segmentedItem} border-transparent ${
               kind === value ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            {kind === value && <SegmentedIndicator layoutId={indicatorId} />}
-            <span className="relative">{value === "task" ? "태스크" : "스프린트"}</span>
+            <span className="relative">{value === "task" ? "작업" : "스프린트"}</span>
           </button>
         ))}
       </div>
@@ -142,7 +142,7 @@ function BuildLinkPicker({
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="태스크 검색"
+            placeholder="작업 검색"
             className="w-full bg-transparent text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
           />
         </label>
@@ -150,7 +150,7 @@ function BuildLinkPicker({
       <ul className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
         {options.length === 0 && (
           <li className="px-2 py-3 text-center text-xs text-zinc-500">
-            {kind === "task" ? "연결할 태스크가 없습니다." : "스프린트가 없습니다. 칸반 보드에서 만들 수 있습니다."}
+            {kind === "task" ? "연결할 작업가 없습니다." : "스프린트가 없습니다. 칸반 보드에서 만들 수 있습니다."}
           </li>
         )}
         {options.map((option) => (

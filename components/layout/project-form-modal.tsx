@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { useEscapeKey } from "@/lib/hooks/use-escape-key";
 import { AnimatePresence, motion } from "framer-motion";
 import { FolderPlus, Pencil } from "lucide-react";
 import { PROJECT_NAME_MAX_LENGTH, validateProjectName } from "@/lib/supabase/repositories/projects";
@@ -8,7 +9,6 @@ import { ErrorAlert } from "@/components/ui/error-alert";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { primaryButton, secondaryButton } from "@/components/ui/button-styles";
 import { FADE, MODAL_MOTION } from "@/lib/motion";
-import { useOverlayDepth } from "@/lib/store/overlay-store";
 
 export type ProjectFormMode = "create" | "rename";
 
@@ -49,9 +49,8 @@ const COPY: Record<ProjectFormMode, { title: string; label: string; placeholder:
 
 /** 프로젝트 생성 / 이름 변경 입력 모달. */
 export function ProjectFormModal({ open, ...props }: ProjectFormModalProps) {
-  useOverlayDepth(open);
   return (
-    <ModalPortal>
+    <ModalPortal open={open}>
       <AnimatePresence>{open && <ProjectFormModalContent {...props} />}</AnimatePresence>
     </ModalPortal>
   );
@@ -72,13 +71,7 @@ function ProjectFormModalContent({
   const [validationError, setValidationError] = useState<string | null>(null);
   const copy = COPY[mode];
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,7 +124,7 @@ function ProjectFormModalContent({
             </label>
             <input
               id="project-name"
-              autoFocus
+              data-initial-focus
               value={name}
               onChange={(event) => {
                 setName(event.target.value);

@@ -1,5 +1,7 @@
 "use client";
 
+import { PROJECT_NAME_MAX_LENGTH, validateProjectName } from "@/lib/supabase/repositories/projects";
+
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,7 +31,7 @@ function Card({ title, description, children }: { title: string; description: st
   );
 }
 
-/** 프로젝트 설정(/settings) — 레일 맨 위 프로젝트 아이콘 메뉴에서 들어온다. 이름 변경·보관은 owner만. */
+/** 프로젝트 설정(/settings) — 레일 맨 위 프로젝트 아이콘 메뉴에서 들어온다. 이름 변경·보관은 소유자만. */
 export function ProjectSettingsView() {
   const supabaseMode = isSupabaseConfigured();
   const router = useRouter();
@@ -55,11 +57,11 @@ export function ProjectSettingsView() {
 
   const isOwner = activeProject.role === "owner";
   const trimmedName = name.trim();
-  const isDuplicate = projects.some((project) => project.id !== activeProject.id && project.name === trimmedName);
+  const nameError = validateProjectName(name, projects.filter(p => p.id !== activeProject.id).map(p => p.name));
 
   async function handleRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeProject || !trimmedName || isDuplicate || isSubmitting) return;
+    if (!activeProject || !trimmedName || Boolean(nameError) || isSubmitting) return;
     setSaved(await rename(activeProject.id, trimmedName));
   }
 
@@ -84,7 +86,7 @@ export function ProjectSettingsView() {
         </span>
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold text-zinc-50">{activeProject.name}</p>
-          <p className="text-xs text-zinc-500">내 역할 · {isOwner ? "owner" : "member"}</p>
+          <p className="text-xs text-zinc-500">내 역할 · {isOwner ? "소유자" : "멤버"}</p>
         </div>
       </div>
 
@@ -102,23 +104,23 @@ export function ProjectSettingsView() {
                     clearError();
                   }}
                   disabled={!isOwner}
-                  maxLength={60}
+                  maxLength={PROJECT_NAME_MAX_LENGTH}
                   className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
                 />
               </label>
               {isOwner && (
                 <button
                   type="submit"
-                  disabled={!trimmedName || trimmedName === activeProject.name || isDuplicate || isSubmitting}
+                  disabled={!trimmedName || trimmedName === activeProject.name || Boolean(nameError) || isSubmitting}
                   className={primaryButton}
                 >
                   {isSubmitting ? "저장 중..." : "저장"}
                 </button>
               )}
             </form>
-            {isDuplicate && <p className="mt-2 text-xs text-red-400">같은 이름의 프로젝트가 이미 있어요.</p>}
+            {nameError && <p className="mt-2 text-xs text-red-400">{nameError}</p>}
             {saved && <p className="mt-2 text-xs text-emerald-400">이름을 바꿨어요.</p>}
-            {!isOwner && <p className="mt-2 text-xs text-zinc-500">이름은 owner만 바꿀 수 있어요.</p>}
+            {!isOwner && <p className="mt-2 text-xs text-zinc-500">이름은 소유자만 바꿀 수 있어요.</p>}
             <ErrorAlert message={error} className="mt-3" />
           </Card>
 
@@ -159,7 +161,7 @@ export function ProjectSettingsView() {
         tone="neutral"
         confirmLabel="보관"
         description={`'${activeProject.name}' 프로젝트를 보관하시겠습니까?`}
-        helperText="작업·버그·채팅·첨부 파일은 그대로 남고, 보관 중에는 읽기 전용이 됩니다. owner가 언제든 복원할 수 있습니다."
+        helperText="작업·버그·채팅·첨부 파일은 그대로 남고, 보관 중에는 읽기 전용이 됩니다. 소유자가 언제든 복원할 수 있습니다."
         onCancel={() => setIsArchiveConfirmOpen(false)}
         onConfirm={handleArchive}
       />

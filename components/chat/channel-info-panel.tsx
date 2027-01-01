@@ -94,7 +94,7 @@ export function ChannelInfoPanel({ channelName, members, onlineIds, messages, on
   }
 
   return (
-    <div className="flex h-full w-[272px] flex-col">
+    <div className="flex h-full w-full flex-col">
       <div className="flex items-center justify-between border-b border-zinc-800/60 px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-sm font-medium text-zinc-100">채널 정보</h2>
@@ -103,7 +103,7 @@ export function ChannelInfoPanel({ channelName, members, onlineIds, messages, on
         <button
           type="button"
           onClick={onClose}
-          title="채널 정보 닫기"
+          aria-label="채널 정보 닫기"
           className="rounded-full p-1.5 text-zinc-500 transition-[transform,background-color,color] duration-150 hover:bg-zinc-800 hover:text-zinc-200 motion-control-press"
         >
           <X className="h-4 w-4" />

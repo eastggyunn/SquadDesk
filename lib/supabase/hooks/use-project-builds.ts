@@ -20,6 +20,9 @@ interface UseProjectBuildsResult {
  */
 export function useProjectBuilds(projectId: string | null, linkedIds: string[] = []): UseProjectBuildsResult {
   const linkedKey = [...new Set(linkedIds)].sort().join(",");
+  const [loadedProject, setLoadedProject] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const key = JSON.stringify([projectId, linkedKey]);
   const [builds, setBuilds] = useState<BuildRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,15 +40,16 @@ export function useProjectBuilds(projectId: string | null, linkedIds: string[] =
       try {
         const rows = await listProjectBuilds(withAbortSignal(getBrowserSupabaseClient(), signal), projectId, linkedKey ? linkedKey.split(",") : []);
         if (!isCurrent()) return;
+        setLoadedProject(projectId);
         setBuilds(rows);
         setError(null);
       } catch {
         if (isCurrent()) setError("빌드 목록을 불러오지 못했습니다.");
       } finally {
-        if (isCurrent()) setIsLoading(false);
+        if (isCurrent()) { setLoadedKey(key); setIsLoading(false); }
       }
     },
-    [projectId, beginRequest, linkedKey]
+    [projectId, beginRequest, linkedKey, key]
   );
 
   useEffect(() => {
@@ -75,5 +79,9 @@ export function useProjectBuilds(projectId: string | null, linkedIds: string[] =
     };
   }, [projectId, refetch]);
 
-  return { builds, isLoading, error };
+  return {
+    builds: projectId && loadedProject === projectId ? builds : [],
+    isLoading: !!projectId && (isLoading || loadedKey !== key),
+    error: loadedKey === key ? error : null,
+  };
 }
